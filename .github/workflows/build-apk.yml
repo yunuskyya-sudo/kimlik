@@ -4,28 +4,43 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - name: Kodu indir
+        uses: actions/checkout@v4
+
+      - name: Java 21 kur
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
-      - uses: android-actions/setup-android@v3
-      - name: Debug imza anahtari
+
+      - name: Android SDK kur
+        uses: android-actions/setup-android@v3
+
+      - name: Gradle 9.3.1 kur
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+
+      - name: Debug imza anahtari olustur
         run: |
           if [ ! -f debug.keystore ]; then
             keytool -genkeypair -keystore debug.keystore -storepass android \
               -keypass android -alias androiddebugkey -keyalg RSA \
               -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           fi
+
       - name: APK derle
-        run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug --stacktrace
-      - uses: actions/upload-artifact@v4
+        run: gradle assembleDebug --stacktrace
+
+      - name: APK dosyasini yukle
+        uses: actions/upload-artifact@v4
         with:
           name: KimlikIz-apk
           path: app/build/outputs/apk/debug/*.apk
