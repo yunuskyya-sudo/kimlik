@@ -1,0 +1,48 @@
+package com.example.notification
+
+import android.content.Context
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import com.example.KimlikIzApplication
+import java.util.concurrent.TimeUnit
+
+class RescheduleRemindersWorker(
+    appContext: Context,
+    params: WorkerParameters
+) : CoroutineWorker(appContext, params) {
+
+    override suspend fun doWork(): Result {
+        val app = applicationContext as? KimlikIzApplication ?: return Result.success()
+        val schedules = app.container.reminderRepository.getEnabledSchedulesOnce()
+        app.container.reminderScheduler.rescheduleAll(schedules)
+        return Result.success()
+    }
+
+    companion object {
+        private const val UNIQUE_ONE_TIME = "kimlik_iz_reschedule_now"
+        private const val UNIQUE_PERIODIC = "kimlik_iz_daily_reschedule"
+
+        fun enqueueImmediate(context: Context) {
+            val request = OneTimeWorkRequestBuilder<RescheduleRemindersWorker>().build()
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                UNIQUE_ONE_TIME,
+                ExistingWorkPolicy.REPLACE,
+                request
+            )
+        }
+
+        fun ensureDailyPeriodic(context: Context) {
+            val request = PeriodicWorkRequestBuilder<RescheduleRemindersWorker>(12, TimeUnit.HOURS).build()
+            WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+                UNIQUE_PERIODIC,
+                ExistingPeriodicWorkPolicy.KEEP,
+                request
+            )
+        }
+    }
+}

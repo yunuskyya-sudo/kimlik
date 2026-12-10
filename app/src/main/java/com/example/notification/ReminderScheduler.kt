@@ -1,0 +1,334 @@
+package com.example.notification
+
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import com.example.data.local.ReminderMode
+import com.example.data.local.entity.ReminderScheduleEntity
+import com.example.domain.model.LocalDayHelper
+import java.util.Calendar
+import kotlin.math.abs
+import kotlin.random.Random
+
+/**
+ * Yuksek Frekansli Birlesik Bildirim Zamanlama Motoru:
+ * - Gunde 2, 20 veya 100 kez farkindalik hatirlaticisi destekler!
+ * - Android AlarmManager kota sinirini asmamak icin "Kayan Pencere" (Rolling Window: sonraki 12 alarm)
+ *   kullanir; her bildirim caldiginda siradaki pencere otomatik zincirlenir.
+ * - Aralikli (5 dk - 360 dk), Sabit Saatler (sinirsiz saat listesi) ve Rastgele Aralik (1 - 100 kez/gun)
+ *   modlarinin tamaminda Sessiz Saatler / Rahatsiz Etme filtresi uygulanir.
+ */
+class ReminderScheduler(private val context: Context) {
+
+    private val alarmManager: AlarmManager
+        get() = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+
+    fun canScheduleExactAlarms(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            alarmManager.canScheduleExactAlarms()
+        } else {
+            true
+        }
+    }
+
+    fun rescheduleAll(schedules: List<ReminderScheduleEntity>) {
+        cancelSlotRange(BASE_AWARENESS_REQ_CODE, ROLLING_WINDOW_SLOTS)
+
+        val now = System.currentTimeMillis()
+        for (schedule in schedules) {
+            if (!schedule.isEnabled) continue
+            when (schedule.mode) {
+                ReminderMode.HABIT -> {
+                    val habitId = schedule.habitId ?: continue
+                    val nextTrigger = computeNextDailyTrigger(
+                        minuteOfDay = schedule.startMinute,
+                        quietStart = schedule.quietStartMinute,
+                        quietEnd = schedule.quietEndMinute,
+                        quietDaysMask = schedule.quietDaysMask,
+                        nowMillis = now
+                    ) ?: continue
+                    scheduleExactOrInexact(
+                        requestCode = BASE_HABIT_REQ_CODE + (habitId % 5000).toInt(),
+                        triggerAtMillis = nextTrigger,
+                        intent = Intent(context, ReminderAlarmReceiver::class.java).apply {
+                            putExtra(ReminderAlarmReceiver.EXTRA_MODE, ReminderMode.HABIT.name)
+                            putExtra(ReminderAlarmReceiver.EXTRA_HABIT_ID, habitId)
+                            putExtra(ReminderAlarmReceiver.EXTRA_LABEL, schedule.label)
+                        }
+                    )
+                }
+
+                ReminderMode.AWARENESS_INTERVAL -> {
+                    val triggers = computeIntervalTriggers(schedule, now).take(ROLLING_WINDOW_SLOTS)
+                    scheduleAwarenessTriggers(triggers, schedule.label)
+                }
+
+                ReminderMode.AWARENESS_FIXED -> {
+                    val triggers = computeFixedTriggers(schedule, now).take(ROLLING_WINDOW_SLOTS)
+                    scheduleAwarenessTriggers(triggers, schedule.label)
+                }
+
+                ReminderMode.AWARENESS_RANDOM -> {
+                    val triggers = computeRandomTriggers(schedule, now).take(ROLLING_WINDOW_SLOTS)
+                    scheduleAwarenessTriggers(triggers, schedule.label)
+                }
+            }
+        }
+    }
+
+    /**
+     * Kullanicinin sectigi ayara gore gunde yaklasik kac farkindalik bildirimi gelecegini hesaplar.
+     */
+    fun estimateDailyAwarenessCount(schedule: ReminderScheduleEntity): Int {
+        if (!schedule.isEnabled) return 0
+        val start = schedule.startMinute.coerceIn(0, 1439)
+        val end = schedule.endMinute.coerceIn(start, 1439)
+        return when (schedule.mode) {
+            ReminderMode.AWARENESS_INTERVAL -> {
+                val step = schedule.intervalMinutes.coerceAtLeast(5)
+                var count = 0
+                var m = start
+                while (m <= end) {
+                    if (!isMinuteInQuietHours(m, schedule.quietStartMinute, schedule.quietEndMinute)) {
+                        count++
+                    }
+                    m += step
+                }
+                count
+            }
+            ReminderMode.AWARENESS_FIXED -> {
+                schedule.fixedMinutesCsv
+                    .split(",")
+                    .mapNotNull { it.trim().toIntOrNull() }
+                    .filter { it in 0..1439 && !isMinuteInQuietHours(it, schedule.quietStartMinute, schedule.quietEndMinute) }
+                    .distinct()
+                    .size
+            }
+            ReminderMode.AWARENESS_RANDOM -> schedule.randomCountPerDay.coerceIn(1, 100)
+            ReminderMode.HABIT -> 1
+        }
+    }
+
+    private fun scheduleAwarenessTriggers(triggers: List<Long>, label: String) {
+        triggers.forEachIndexed { index, triggerMillis ->
+            scheduleExactOrInexact(
+                requestCode = BASE_AWARENESS_REQ_CODE + index,
+                triggerAtMillis = triggerMillis,
+                intent = Intent(context, ReminderAlarmReceiver::class.java).apply {
+                    putExtra(ReminderAlarmReceiver.EXTRA_MODE, ReminderMode.AWARENESS_INTERVAL.name)
+                    putExtra(ReminderAlarmReceiver.EXTRA_LABEL, label)
+                }
+            )
+        }
+    }
+
+    private fun scheduleExactOrInexact(requestCode: Int, triggerAtMillis: Long, intent: Intent) {
+        val pendingIntent = PendingIntent.getBroadcast(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        try {
+            if (canScheduleExactAlarms()) {
+                alarmManager.setExactAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP,
+                    triggerAtMillis,
+                    pendingIntent
+                )
+            } else {
+                alarmManager.setAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP,
+                    triggerAtMillis,
+                    pendingIntent
+                )
+            }
+        } catch (_: SecurityException) {
+            alarmManager.setAndAllowWhileIdle(
+                AlarmManager.RTC_WAKEUP,
+                triggerAtMillis,
+                pendingIntent
+            )
+        }
+    }
+
+    private fun cancelSlotRange(baseCode: Int, count: Int) {
+        for (i in 0 until count) {
+            val intent = Intent(context, ReminderAlarmReceiver::class.java)
+            val pending = PendingIntent.getBroadcast(
+                context,
+                baseCode + i,
+                intent,
+                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+            )
+            if (pending != null) {
+                alarmManager.cancel(pending)
+                pending.cancel()
+            }
+        }
+    }
+
+    internal fun isMinuteInQuietHours(minuteOfDay: Int, quietStart: Int, quietEnd: Int): Boolean {
+        if (quietStart == quietEnd) return false
+        return if (quietStart < quietEnd) {
+            minuteOfDay in quietStart until quietEnd
+        } else {
+            minuteOfDay >= quietStart || minuteOfDay < quietEnd
+        }
+    }
+
+    private fun computeNextDailyTrigger(
+        minuteOfDay: Int,
+        quietStart: Int,
+        quietEnd: Int,
+        quietDaysMask: Int,
+        nowMillis: Long
+    ): Long? {
+        for (dayOffset in 0..7) {
+            val cal = calendarForDayOffset(nowMillis, dayOffset, minuteOfDay)
+            if (cal.timeInMillis <= nowMillis + 15_000L) continue
+            val dayBit = LocalDayHelper.currentDayOfWeekBit(cal.timeInMillis)
+            if ((quietDaysMask and dayBit) != 0) continue
+            if (isMinuteInQuietHours(minuteOfDay, quietStart, quietEnd)) continue
+            return cal.timeInMillis
+        }
+        return null
+    }
+
+    internal fun computeIntervalTriggers(
+        schedule: ReminderScheduleEntity,
+        nowMillis: Long
+    ): List<Long> {
+        // 5 dakikaya kadar ince simdiki an araligi desteklenir (orn. 08:00-22:00 her 10 dk = 85 kez/gun!)
+        val interval = schedule.intervalMinutes.coerceAtLeast(5)
+        val start = schedule.startMinute.coerceIn(0, 1439)
+        val end = schedule.endMinute.coerceIn(start, 1439)
+        val results = mutableListOf<Long>()
+
+        for (dayOffset in 0..1) {
+            var minute = start
+            while (minute <= end) {
+                val cal = calendarForDayOffset(nowMillis, dayOffset, minute)
+                if (cal.timeInMillis > nowMillis + 20_000L) {
+                    val dayBit = LocalDayHelper.currentDayOfWeekBit(cal.timeInMillis)
+                    val isQuietDay = (schedule.quietDaysMask and dayBit) != 0
+                    val isQuietHour = isMinuteInQuietHours(minute, schedule.quietStartMinute, schedule.quietEndMinute)
+                    if (!isQuietDay && !isQuietHour) {
+                        results.add(cal.timeInMillis)
+                        if (results.size >= ROLLING_WINDOW_SLOTS) return results
+                    }
+                }
+                minute += interval
+            }
+        }
+        return results
+    }
+
+    internal fun computeFixedTriggers(
+        schedule: ReminderScheduleEntity,
+        nowMillis: Long
+    ): List<Long> {
+        val minutes = schedule.fixedMinutesCsv
+            .split(",")
+            .mapNotNull { it.trim().toIntOrNull() }
+            .filter { it in 0..1439 }
+            .distinct()
+            .sorted()
+
+        val results = mutableListOf<Long>()
+        for (dayOffset in 0..1) {
+            for (minute in minutes) {
+                val cal = calendarForDayOffset(nowMillis, dayOffset, minute)
+                if (cal.timeInMillis > nowMillis + 20_000L) {
+                    val dayBit = LocalDayHelper.currentDayOfWeekBit(cal.timeInMillis)
+                    val isQuietDay = (schedule.quietDaysMask and dayBit) != 0
+                    val isQuietHour = isMinuteInQuietHours(minute, schedule.quietStartMinute, schedule.quietEndMinute)
+                    if (!isQuietDay && !isQuietHour) {
+                        results.add(cal.timeInMillis)
+                        if (results.size >= ROLLING_WINDOW_SLOTS) return results
+                    }
+                }
+            }
+        }
+        return results
+    }
+
+    internal fun computeRandomTriggers(
+        schedule: ReminderScheduleEntity,
+        nowMillis: Long
+    ): List<Long> {
+        val start = schedule.startMinute.coerceIn(0, 1439)
+        val end = schedule.endMinute.coerceIn(start + 15, 1439)
+        // Gunde 1..100 arasi rastgele simdiki an hatirlaticisi!
+        val targetCount = schedule.randomCountPerDay.coerceIn(1, 100)
+        val activeMinutes = (start..end).filter {
+            !isMinuteInQuietHours(it, schedule.quietStartMinute, schedule.quietEndMinute)
+        }
+        if (activeMinutes.isEmpty()) return emptyList()
+
+        // Hedef sayiya gore akilli asgari aralik (orn. 100/gun icin ~5-7 dk, 4/gun icin 60 dk)
+        val adaptiveMaxGap = (activeMinutes.size / (targetCount + 1)).coerceAtLeast(3)
+        val effectiveMinGap = minOf(schedule.minGapMinutes.coerceAtLeast(3), adaptiveMaxGap)
+
+        val results = mutableListOf<Long>()
+        for (dayOffset in 0..1) {
+            val daySeed = LocalDayHelper.todayEpochDay(nowMillis) + dayOffset
+            val dayRandom = Random(daySeed * 31L + targetCount)
+            val chosenMinutes = mutableListOf<Int>()
+
+            // Katmanli (stratified) rastgele dagilim: 20 veya 100 bildirimde bile gun boyu dengeli dagilir
+            val bucketSize = activeMinutes.size.toFloat() / targetCount.toFloat()
+            if (targetCount > 12 || bucketSize < effectiveMinGap * 1.5f) {
+                for (i in 0 until targetCount) {
+                    val lo = (i * bucketSize).toInt().coerceIn(0, activeMinutes.lastIndex)
+                    val hi = (((i + 1) * bucketSize).toInt() - 1).coerceIn(lo, activeMinutes.lastIndex)
+                    val pickedIndex = if (hi > lo) dayRandom.nextInt(lo, hi + 1) else lo
+                    val candidate = activeMinutes[pickedIndex]
+                    if (chosenMinutes.isEmpty() || abs(candidate - chosenMinutes.last()) >= 3) {
+                        chosenMinutes.add(candidate)
+                    }
+                }
+            } else {
+                var attempts = 0
+                while (chosenMinutes.size < targetCount && attempts < 400) {
+                    attempts++
+                    val candidate = activeMinutes[dayRandom.nextInt(activeMinutes.size)]
+                    if (chosenMinutes.all { abs(it - candidate) >= effectiveMinGap }) {
+                        chosenMinutes.add(candidate)
+                    }
+                }
+            }
+
+            chosenMinutes.sorted().forEach { minute ->
+                val cal = calendarForDayOffset(nowMillis, dayOffset, minute)
+                if (cal.timeInMillis > nowMillis + 20_000L) {
+                    val dayBit = LocalDayHelper.currentDayOfWeekBit(cal.timeInMillis)
+                    if ((schedule.quietDaysMask and dayBit) == 0) {
+                        results.add(cal.timeInMillis)
+                        if (results.size >= ROLLING_WINDOW_SLOTS) return results
+                    }
+                }
+            }
+        }
+        return results
+    }
+
+    private fun calendarForDayOffset(nowMillis: Long, dayOffset: Int, minuteOfDay: Int): Calendar {
+        return Calendar.getInstance().apply {
+            timeInMillis = nowMillis
+            add(Calendar.DAY_OF_YEAR, dayOffset)
+            set(Calendar.HOUR_OF_DAY, minuteOfDay / 60)
+            set(Calendar.MINUTE, minuteOfDay % 60)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+    }
+
+    companion object {
+        private const val BASE_AWARENESS_REQ_CODE = 4000
+        private const val BASE_HABIT_REQ_CODE = 7000
+        private const val ROLLING_WINDOW_SLOTS = 12
+    }
+}

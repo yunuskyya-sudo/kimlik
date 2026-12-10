@@ -1,0 +1,332 @@
+package com.example
+
+import android.content.Intent
+import android.os.Bundle
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.SelfImprovement
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.WbSunny
+import androidx.compose.material.icons.rounded.SelfImprovement
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import com.example.data.preferences.UserPreferences
+import com.example.notification.NotificationHelper
+import com.example.ui.awareness.AwarenessScreen
+import com.example.ui.awareness.AwarenessViewModel
+import com.example.ui.navigation.DeepLinkPayload
+import com.example.ui.navigation.NavRoutes
+import com.example.ui.onboarding.OnboardingScreen
+import com.example.ui.onboarding.OnboardingViewModel
+import com.example.ui.settings.SettingsScreen
+import com.example.ui.settings.SettingsViewModel
+import com.example.ui.theme.KimlikIzTheme
+import com.example.ui.today.TodayScreen
+import com.example.ui.today.TodayViewModel
+import com.example.ui.wizard.HabitWizardScreen
+import com.example.ui.wizard.HabitWizardViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+class MainActivity : ComponentActivity() {
+
+    private val _deepLinkFlow = MutableStateFlow<DeepLinkPayload?>(null)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        parseDeepLinkIntent(intent)
+
+        val container = (application as KimlikIzApplication).container
+
+        setContent {
+            val prefs by container.preferencesStore.preferencesFlow
+                .collectAsStateWithLifecycle(initialValue = null)
+            val pendingDeepLink by _deepLinkFlow.asStateFlow().collectAsStateWithLifecycle()
+
+            // Ekran goruntusu engelleme (FLAG_SECURE) canli guncellenir
+            LaunchedEffect(prefs?.screenPrivacyEnabled) {
+                if (prefs?.screenPrivacyEnabled == true) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                }
+            }
+
+            val resolvedPrefs = prefs ?: UserPreferences()
+            KimlikIzTheme(
+                themePreference = resolvedPrefs.themePreference,
+                colorPalette = resolvedPrefs.colorPalette,
+                dynamicColor = resolvedPrefs.dynamicColorEnabled
+            ) {
+                if (prefs != null) {
+                    KimlikIzRootApp(
+                        container = container,
+                        onboardingCompleted = resolvedPrefs.onboardingCompleted,
+                        pendingDeepLink = pendingDeepLink,
+                        onConsumeDeepLink = { _deepLinkFlow.value = null }
+                    )
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        parseDeepLinkIntent(intent)
+    }
+
+    private fun parseDeepLinkIntent(intent: Intent?) {
+        val dest = intent?.getStringExtra(NotificationHelper.EXTRA_DEEP_LINK_DEST) ?: return
+        val habitId = intent.getLongExtra(NotificationHelper.EXTRA_HABIT_ID, -1L).takeIf { it > 0L }
+        _deepLinkFlow.value = DeepLinkPayload(destination = dest, habitId = habitId)
+    }
+}
+
+private data class TopLevelTab(
+    val route: String,
+    val labelRes: Int,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
+    val testTag: String
+)
+
+@Composable
+private fun KimlikIzRootApp(
+    container: AppContainer,
+    onboardingCompleted: Boolean,
+    pendingDeepLink: DeepLinkPayload?,
+    onConsumeDeepLink: () -> Unit
+) {
+    val navController = rememberNavController()
+    val startDestination = remember(onboardingCompleted) {
+        if (onboardingCompleted) NavRoutes.TODAY else NavRoutes.ONBOARDING
+    }
+
+    var awarenessPrelinkHabitId by remember { mutableStateOf<Long?>(null) }
+    var awarenessUrgeContext by remember { mutableStateOf(false) }
+
+    val todayViewModel: TodayViewModel = viewModel(
+        factory = TodayViewModel.Factory(
+            habitRepository = container.habitRepository,
+            preferencesStore = container.preferencesStore,
+            onSeedSampleData = { container.loadSampleData(onlyIfEmpty = false) }
+        )
+    )
+    val awarenessViewModel: AwarenessViewModel = viewModel(
+        factory = AwarenessViewModel.Factory(
+            awarenessRepository = container.awarenessRepository,
+            habitRepository = container.habitRepository,
+            reminderRepository = container.reminderRepository,
+            reminderScheduler = container.reminderScheduler
+        )
+    )
+    val settingsViewModel: SettingsViewModel = viewModel(
+        factory = SettingsViewModel.Factory(container = container)
+    )
+
+    // Bildirim Deep Link akisi: Farkindalik -> 3 Soru ekrani, Aliskanlik -> Bugun + vurgulu kart
+    LaunchedEffect(pendingDeepLink?.nonce, onboardingCompleted) {
+        val link = pendingDeepLink ?: return@LaunchedEffect
+        if (!onboardingCompleted) return@LaunchedEffect
+        when (link.destination) {
+            NotificationHelper.DEST_AWARENESS -> {
+                awarenessPrelinkHabitId = link.habitId
+                awarenessUrgeContext = link.isUrge
+                navController.navigate(NavRoutes.AWARENESS) {
+                    launchSingleTop = true
+                }
+            }
+            NotificationHelper.DEST_TODAY -> {
+                todayViewModel.highlightHabitFromDeepLink(link.habitId)
+                navController.navigate(NavRoutes.TODAY) {
+                    launchSingleTop = true
+                }
+            }
+        }
+        onConsumeDeepLink()
+    }
+
+    val tabs = remember {
+        listOf(
+            TopLevelTab(NavRoutes.TODAY, R.string.nav_today, Icons.Rounded.WbSunny, Icons.Outlined.WbSunny, "nav_today"),
+            TopLevelTab(NavRoutes.AWARENESS, R.string.nav_awareness, Icons.Rounded.SelfImprovement, Icons.Outlined.SelfImprovement, "nav_awareness"),
+            TopLevelTab(NavRoutes.SETTINGS, R.string.nav_settings, Icons.Rounded.Settings, Icons.Outlined.Settings, "nav_settings")
+        )
+    }
+
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route
+    val showTopLevelNav = currentRoute in listOf(NavRoutes.TODAY, NavRoutes.AWARENESS, NavRoutes.SETTINGS)
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val useNavigationRail = maxWidth >= 600.dp && showTopLevelNav
+
+        Scaffold(
+            contentWindowInsets = WindowInsets.safeDrawing,
+            bottomBar = {
+                if (showTopLevelNav && !useNavigationRail) {
+                    NavigationBar {
+                        tabs.forEach { tab ->
+                            val selected = currentRoute == tab.route
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = {
+                                    if (tab.route == NavRoutes.AWARENESS) {
+                                        awarenessPrelinkHabitId = null
+                                        awarenessUrgeContext = false
+                                    }
+                                    navController.navigate(tab.route) {
+                                        popUpTo(navController.graph.findStartDestination().id) {
+                                            saveState = true
+                                        }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                        contentDescription = stringResource(tab.labelRes)
+                                    )
+                                },
+                                label = { Text(stringResource(tab.labelRes)) },
+                                modifier = Modifier.testTag(tab.testTag)
+                            )
+                        }
+                    }
+                }
+            }
+        ) { innerPadding ->
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                if (useNavigationRail) {
+                    NavigationRail {
+                        tabs.forEach { tab ->
+                            val selected = currentRoute == tab.route
+                            NavigationRailItem(
+                                selected = selected,
+                                onClick = {
+                                    navController.navigate(tab.route) {
+                                        popUpTo(navController.graph.findStartDestination().id) {
+                                            saveState = true
+                                        }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                        contentDescription = stringResource(tab.labelRes)
+                                    )
+                                },
+                                label = { Text(stringResource(tab.labelRes)) },
+                                modifier = Modifier.testTag(tab.testTag)
+                            )
+                        }
+                    }
+                }
+
+                NavHost(
+                    navController = navController,
+                    startDestination = startDestination,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    composable(NavRoutes.ONBOARDING) {
+                        val onboardingVm: OnboardingViewModel = viewModel(
+                            factory = OnboardingViewModel.Factory(
+                                habitRepository = container.habitRepository,
+                                awarenessRepository = container.awarenessRepository,
+                                reminderRepository = container.reminderRepository,
+                                preferencesStore = container.preferencesStore
+                            )
+                        )
+                        OnboardingScreen(
+                            viewModel = onboardingVm,
+                            onCompleted = {
+                                navController.navigate(NavRoutes.TODAY) {
+                                    popUpTo(NavRoutes.ONBOARDING) { inclusive = true }
+                                }
+                            }
+                        )
+                    }
+
+                    composable(NavRoutes.TODAY) {
+                        TodayScreen(
+                            viewModel = todayViewModel,
+                            onOpenHabitWizard = { navController.navigate(NavRoutes.HABIT_WIZARD) },
+                            onOpenQuickAwareness = { habitId, isUrge ->
+                                awarenessPrelinkHabitId = habitId
+                                awarenessUrgeContext = isUrge
+                                navController.navigate(NavRoutes.AWARENESS) {
+                                    launchSingleTop = true
+                                }
+                            }
+                        )
+                    }
+
+                    composable(NavRoutes.HABIT_WIZARD) {
+                        val wizardVm: HabitWizardViewModel = viewModel(
+                            factory = HabitWizardViewModel.Factory(container.habitRepository)
+                        )
+                        HabitWizardScreen(
+                            viewModel = wizardVm,
+                            onNavigateBack = { navController.popBackStack() }
+                        )
+                    }
+
+                    composable(NavRoutes.AWARENESS) {
+                        AwarenessScreen(
+                            viewModel = awarenessViewModel,
+                            prelinkedHabitId = awarenessPrelinkHabitId,
+                            isUrgeContext = awarenessUrgeContext
+                        )
+                    }
+
+                    composable(NavRoutes.SETTINGS) {
+                        SettingsScreen(viewModel = settingsViewModel)
+                    }
+                }
+            }
+        }
+    }
+}

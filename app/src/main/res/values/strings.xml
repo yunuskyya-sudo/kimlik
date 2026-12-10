@@ -1,0 +1,99 @@
+<resources>
+    <string name="app_name">Kimlik &amp; İz</string>
+
+    <!-- Navigation -->
+    <string name="nav_today">Bugün</string>
+    <string name="nav_awareness">Farkındalık</string>
+    <string name="nav_settings">Ayarlar</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_title_identity">Kim olmak istiyorsun?</string>
+    <string name="onboarding_subtitle_identity">Sonuçlar geçicidir, kimlik kalıcıdır. Her küçük adım, olmak istediğin kişiye verilen bir oydur.</string>
+    <string name="onboarding_custom_identity_hint">Kendi kimlik cümleni yaz...</string>
+    <string name="onboarding_add_identity">Ekle</string>
+
+    <string name="onboarding_title_scorecard">Alışkanlıklar Skor Kartı</string>
+    <string name="onboarding_subtitle_scorecard">Mevcut günlük rutinlerini yargılamadan gözlemle ve hızlıca +, - veya = olarak işaretle.</string>
+    <string name="onboarding_scorecard_hint">Günlük bir davranış ekle (örn. Sabah telefona bakmak)</string>
+
+    <string name="onboarding_title_awareness">Farkındalık Ritmi</string>
+    <string name="onboarding_subtitle_awareness">Gün içinde otomatik düşüncelerini ve duygularını nazikçe yakalamak için hatırlatıcı ritmini seç.</string>
+
+    <string name="onboarding_title_battery">Bildirim ve Pil Kontrolü</string>
+    <string name="onboarding_subtitle_battery">Hatırlatıcıların tam zamanında ve kesintisiz ulaşması için birkaç kısa izin kontrolü.</string>
+    <string name="onboarding_go_settings">Ayarlara Git</string>
+    <string name="onboarding_request_permission">İzin Ver</string>
+    <string name="onboarding_finish">Başlayalım</string>
+    <string name="onboarding_next">Devam Et</string>
+    <string name="onboarding_back">Geri</string>
+    <string name="onboarding_skip">Şimdilik Geç</string>
+
+    <!-- Today Screen -->
+    <string name="today_identity_votes_title">Kimlik Oyların</string>
+    <string name="today_vote_animation">+1 Kimlik Oyu</string>
+    <string name="today_quick_awareness_cta">Şu an nasılsın? • Hızlı Farkındalık</string>
+    <string name="today_add_habit">Yeni Alışkanlık</string>
+    <string name="today_recovery_title">Toparlanma Modu • Asla İki Kez Atlama</string>
+    <string name="today_recovery_desc">Dün aksadıysa sorun değil, zincirin kırılmadı. Bugün 2 dakikalık küçük adımla ritme dön.</string>
+    <string name="today_two_min_action">2 dk versiyonu yap</string>
+    <string name="today_urge_action">Dürtü geldi</string>
+    <string name="today_avoided_action">Bugün kaçındım</string>
+    <string name="today_goldilocks_up">Harika gidiyorsun! Zorluğu ~%4 artırmaya hazır mısın?</string>
+    <string name="today_goldilocks_down">Bu aralar zorlanıyor olabilirsin. 2 dakikalık safhaya dönelim mi?</string>
+    <string name="today_empty_habits_title">İlk kimlik oyun için hazır mısın?</string>
+    <string name="today_empty_habits_desc">Dört Yasa sihirbazıyla 2 dakikadan kısa süren ilk küçük alışkanlığını tasarla.</string>
+
+    <!-- Habit Wizard -->
+    <string name="wizard_title">Alışkanlık Tasarla</string>
+    <string name="wizard_mode_good">İyi Alışkanlık İnşa Et</string>
+    <string name="wizard_mode_bad">Kötü Alışkanlığı Bırak</string>
+    <string name="wizard_law1_good">1. Yasa: Görünür Kılın</string>
+    <string name="wizard_law1_bad">1. Yasa (Ters): Görünmez Kılın</string>
+    <string name="wizard_law2_good">2. Yasa: Cazip Kılın</string>
+    <string name="wizard_law2_bad">2. Yasa (Ters): İtici Kılın</string>
+    <string name="wizard_law3_good">3. Yasa: Kolaylaştırın</string>
+    <string name="wizard_law3_bad">3. Yasa (Ters): Zorlaştırın</string>
+    <string name="wizard_law4_good">4. Yasa: Tatmin Edici Kılın</string>
+    <string name="wizard_law4_bad">4. Yasa (Ters): Alışkanlık Sözleşmesi</string>
+    <string name="wizard_save">Alışkanlığı Kaydet</string>
+    <string name="wizard_share_contract">Sözleşmeyi Paylaş</string>
+
+    <!-- Awareness 3 Questions -->
+    <string name="awareness_title">Anlık Farkındalık</string>
+    <string name="awareness_subtitle">Yargılamadan, sadece merakla gözlemle. Tek bir alan bile yeterli.</string>
+    <string name="awareness_q1">1. Şu an ne yapıyorum?</string>
+    <string name="awareness_q2">2. Şu an ne hissediyorum?</string>
+    <string name="awareness_q3">3. Hangi otomatik düşüncenin içindeyim?</string>
+    <string name="awareness_intensity_label">Duygu Yoğunluğu</string>
+    <string name="awareness_link_label">İlgili Alışkanlık veya Kimlik (İsteğe Bağlı)</string>
+    <string name="awareness_save">Farkındalığı Kaydet</string>
+    <string name="awareness_saved_toast">Gözlemin kaydedildi. Kendine kulak verdiğin için teşekkürler.</string>
+    <string name="awareness_recent_title">Son Gözlemlerin</string>
+
+    <!-- Urge Delay -->
+    <string name="urge_title">Dur ve 10 Saniye Nefes Al</string>
+    <string name="urge_subtitle">Dürtü bir dalga gibidir; zirveye çıkar ve izlersen yavaşça çekilir.</string>
+    <string name="urge_commitment_header">Kendine Yazdığın Taahhüt</string>
+    <string name="urge_log_awareness">Dürtü Anını Kaydet (3 Soru)</string>
+    <string name="urge_overcame">Dürtü Geçti (+1 Kaçınma)</string>
+
+    <!-- Notifications -->
+    <string name="notif_channel_habits_name">Alışkanlık Hatırlatıcıları</string>
+    <string name="notif_channel_habits_desc">Uygulamaya koyma niyetlerine göre zamanlanmış alışkanlık hatırlatmaları.</string>
+    <string name="notif_channel_awareness_name">Farkındalık Hatırlatıcıları</string>
+    <string name="notif_channel_awareness_desc">Gün içinde duygu ve otomatik düşünce gözlemi için nazik bildirimler.</string>
+    <string name="notif_action_done">Tamamlandı</string>
+    <string name="notif_action_two_min">2 dk versiyonu yap</string>
+    <string name="notif_action_record">Kayıt al</string>
+    <string name="notif_awareness_title">Küçük bir mola: Şu an nasılsın?</string>
+    <string name="notif_awareness_body">Ne yapıyorsun, ne hissediyorsun ve aklından hangi düşünce geçiyor?</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Ayarlar ve Sistem</string>
+    <string name="settings_reminders_section">Akıllı Hatırlatıcı Motoru</string>
+    <string name="settings_appearance_section">Görünüm ve Tema</string>
+    <string name="settings_privacy_section">Gizlilik ve Güvenlik</string>
+    <string name="settings_battery_section">Pil ve İzin Kontrol Listesi</string>
+    <string name="settings_disclaimer_title">Öz-Gözlem Bilgilendirmesi</string>
+    <string name="settings_disclaimer_body">Kimlik &amp; İz, günlük alışkanlıklarınızı ve otomatik düşünce kalıplarınızı gözlemlemeniz için tasarlanmış çevrimdışı bir kişisel farkındalık aracıdır. Profesyonel psikolojik danışmanlık, terapi veya tıbbi tedavi yerine geçmez. Tüm verileriniz yalnızca cihazınızda saklanır.</string>
+</resources>

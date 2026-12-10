@@ -1,0 +1,6 @@
+{
+  "name": "Kimlik & İz",
+  "description": "Kimlik temelli alışkanlıklar ve anlık farkındalık kaydı için çevrimdışı Android uygulaması.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
