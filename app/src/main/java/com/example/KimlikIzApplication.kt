@@ -6,6 +6,7 @@ import com.example.data.local.KimlikIzDatabase
 import com.example.data.preferences.UserPreferencesStore
 import com.example.data.repository.AwarenessRepositoryImpl
 import com.example.data.repository.HabitRepositoryImpl
+import com.example.data.repository.PlanAndInsightsRepository
 import com.example.data.repository.ReminderRepositoryImpl
 import com.example.domain.repository.AwarenessRepository
 import com.example.domain.repository.HabitRepository
@@ -13,6 +14,7 @@ import com.example.domain.repository.ReminderRepository
 import com.example.notification.NotificationHelper
 import com.example.notification.ReminderScheduler
 import com.example.notification.RescheduleRemindersWorker
+import com.example.widget.HabitWidgetUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -28,11 +30,16 @@ class AppContainer(private val application: Application) {
         RescheduleRemindersWorker.enqueueImmediate(application)
     }
 
+    private val triggerWidgetUpdate: () -> Unit = {
+        HabitWidgetUpdater.requestUpdate(application)
+    }
+
     val habitRepository: HabitRepository by lazy {
         HabitRepositoryImpl(
             habitDao = database.habitDao(),
             reminderDao = database.reminderDao(),
-            onRescheduleRequested = triggerReschedule
+            onRescheduleRequested = triggerReschedule,
+            onHabitsChanged = triggerWidgetUpdate
         )
     }
 
@@ -50,10 +57,35 @@ class AppContainer(private val application: Application) {
         )
     }
 
+    val planAndInsightsRepository: PlanAndInsightsRepository by lazy {
+        PlanAndInsightsRepository(
+            planAndReviewDao = database.planAndReviewDao(),
+            habitDao = database.habitDao(),
+            awarenessDao = database.awarenessDao(),
+            preferencesStore = preferencesStore,
+            onHabitsChanged = triggerWidgetUpdate
+        )
+    }
+
     suspend fun loadSampleData(onlyIfEmpty: Boolean = false): Boolean {
         val seeded = com.example.data.local.SampleDataSeeder.seedSampleData(database, onlyIfEmpty)
         preferencesStore.setInitialSampleHandled(true)
         return seeded
+    }
+
+    suspend fun importBundledPersonalHabits(
+        removeGenericSamplesFirst: Boolean = true
+    ): Result<com.example.data.local.CsvImportResult> {
+        val result = com.example.data.local.PersonalHabitsCsvImporter.importBundledPersonalHabits(
+            context = application,
+            database = database,
+            removeGenericSamplesFirst = removeGenericSamplesFirst
+        )
+        if (result.isSuccess) {
+            preferencesStore.setPersonalHabitsImported(true)
+            preferencesStore.setInitialSampleHandled(true)
+        }
+        return result
     }
 
     suspend fun removeOnlySampleData(): com.example.data.local.SampleDataSeeder.SampleRemovalResult {
@@ -136,8 +168,12 @@ class KimlikIzApplication : Application() {
         appScope.launch {
             DefaultCatalogSeeder.seedIfNeeded(container.database)
             val prefs = container.preferencesStore.preferencesFlow.first()
-            if (!prefs.initialSampleHandled) {
-                container.loadSampleData(onlyIfEmpty = true)
+            if (!prefs.personalHabitsImported) {
+                container.importBundledPersonalHabits(removeGenericSamplesFirst = true)
+            }
+            if (!prefs.handbookNotesSeeded) {
+                com.example.data.local.PersonalNotesHandbookSeeder.seedIfNeeded(container.database)
+                container.preferencesStore.setHandbookNotesSeeded(true)
             }
             if (prefs.autoBackupEnabled) {
                 com.example.domain.backup.AutoLocalBackupWorker.ensureDailyPeriodic(this@KimlikIzApplication)

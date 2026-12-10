@@ -3,9 +3,14 @@ package com.example.ui.navigation
 object NavRoutes {
     const val ONBOARDING = "onboarding"
     const val TODAY = "today"
+    const val PLAN_NOTES = "plan_notes"
+    const val INSIGHTS = "insights"
     const val AWARENESS = "awareness"
     const val HABIT_WIZARD = "habit_wizard"
+    const val HABIT_DETAIL = "habit_detail/{habitId}"
     const val SETTINGS = "settings"
+
+    fun habitDetail(habitId: Long): String = "habit_detail/$habitId"
 }
 
 data class DeepLinkPayload(

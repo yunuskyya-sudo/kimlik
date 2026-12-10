@@ -6,6 +6,7 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -13,9 +14,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.EventNote
 import androidx.compose.material.icons.outlined.SelfImprovement
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.WbSunny
+import androidx.compose.material.icons.rounded.EventNote
 import androidx.compose.material.icons.rounded.SelfImprovement
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.WbSunny
@@ -31,6 +34,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -40,18 +44,28 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.example.data.preferences.UserPreferences
 import com.example.notification.NotificationHelper
 import com.example.ui.awareness.AwarenessScreen
 import com.example.ui.awareness.AwarenessViewModel
+import com.example.ui.detail.HabitDetailScreen
+import com.example.ui.detail.HabitDetailViewModel
+import com.example.ui.insights.InsightsScreen
+import com.example.ui.insights.InsightsViewModel
 import com.example.ui.navigation.DeepLinkPayload
 import com.example.ui.navigation.NavRoutes
 import com.example.ui.onboarding.OnboardingScreen
 import com.example.ui.onboarding.OnboardingViewModel
+import com.example.ui.plan.PlanNotesScreen
+import com.example.ui.plan.PlanNotesTab
+import com.example.ui.plan.PlanNotesViewModel
+import com.example.ui.security.AppLoginScreen
 import com.example.ui.settings.SettingsScreen
 import com.example.ui.settings.SettingsViewModel
 import com.example.ui.theme.KimlikIzTheme
@@ -61,6 +75,7 @@ import com.example.ui.wizard.HabitWizardScreen
 import com.example.ui.wizard.HabitWizardViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
@@ -88,18 +103,37 @@ class MainActivity : ComponentActivity() {
             }
 
             val resolvedPrefs = prefs ?: UserPreferences()
+            val needsLogin = resolvedPrefs.loginEnabled &&
+                resolvedPrefs.loginPasswordHash.isNotBlank() &&
+                !resolvedPrefs.isLoggedIn
+            val scope = rememberCoroutineScope()
+
             KimlikIzTheme(
                 themePreference = resolvedPrefs.themePreference,
                 colorPalette = resolvedPrefs.colorPalette,
                 dynamicColor = resolvedPrefs.dynamicColorEnabled
             ) {
                 if (prefs != null) {
-                    KimlikIzRootApp(
-                        container = container,
-                        onboardingCompleted = resolvedPrefs.onboardingCompleted,
-                        pendingDeepLink = pendingDeepLink,
-                        onConsumeDeepLink = { _deepLinkFlow.value = null }
-                    )
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        if (needsLogin) {
+                            AppLoginScreen(
+                                savedUsername = resolvedPrefs.loginUsername,
+                                savedPasswordHash = resolvedPrefs.loginPasswordHash,
+                                onLoginSuccess = {
+                                    scope.launch {
+                                        container.preferencesStore.setLoggedIn(true)
+                                    }
+                                }
+                            )
+                        } else {
+                            KimlikIzRootApp(
+                                container = container,
+                                onboardingCompleted = resolvedPrefs.onboardingCompleted,
+                                pendingDeepLink = pendingDeepLink,
+                                onConsumeDeepLink = { _deepLinkFlow.value = null }
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -145,6 +179,7 @@ private fun KimlikIzRootApp(
         factory = TodayViewModel.Factory(
             habitRepository = container.habitRepository,
             preferencesStore = container.preferencesStore,
+            awarenessRepository = container.awarenessRepository,
             onSeedSampleData = { container.loadSampleData(onlyIfEmpty = false) }
         )
     )
@@ -154,6 +189,11 @@ private fun KimlikIzRootApp(
             habitRepository = container.habitRepository,
             reminderRepository = container.reminderRepository,
             reminderScheduler = container.reminderScheduler
+        )
+    )
+    val planNotesViewModel: PlanNotesViewModel = viewModel(
+        factory = PlanNotesViewModel.Factory(
+            repository = container.planAndInsightsRepository
         )
     )
     val settingsViewModel: SettingsViewModel = viewModel(
@@ -178,6 +218,12 @@ private fun KimlikIzRootApp(
                     launchSingleTop = true
                 }
             }
+            NotificationHelper.DEST_PROTOCOL -> {
+                planNotesViewModel.selectTab(PlanNotesTab.PROTOCOLS)
+                navController.navigate(NavRoutes.PLAN_NOTES) {
+                    launchSingleTop = true
+                }
+            }
         }
         onConsumeDeepLink()
     }
@@ -185,6 +231,7 @@ private fun KimlikIzRootApp(
     val tabs = remember {
         listOf(
             TopLevelTab(NavRoutes.TODAY, R.string.nav_today, Icons.Rounded.WbSunny, Icons.Outlined.WbSunny, "nav_today"),
+            TopLevelTab(NavRoutes.PLAN_NOTES, R.string.nav_plan_notes, Icons.Rounded.EventNote, Icons.Outlined.EventNote, "nav_plan_notes"),
             TopLevelTab(NavRoutes.AWARENESS, R.string.nav_awareness, Icons.Rounded.SelfImprovement, Icons.Outlined.SelfImprovement, "nav_awareness"),
             TopLevelTab(NavRoutes.SETTINGS, R.string.nav_settings, Icons.Rounded.Settings, Icons.Outlined.Settings, "nav_settings")
         )
@@ -192,7 +239,12 @@ private fun KimlikIzRootApp(
 
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
-    val showTopLevelNav = currentRoute in listOf(NavRoutes.TODAY, NavRoutes.AWARENESS, NavRoutes.SETTINGS)
+    val showTopLevelNav = currentRoute in listOf(
+        NavRoutes.TODAY,
+        NavRoutes.PLAN_NOTES,
+        NavRoutes.AWARENESS,
+        NavRoutes.SETTINGS
+    )
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useNavigationRail = maxWidth >= 600.dp && showTopLevelNav
@@ -294,10 +346,69 @@ private fun KimlikIzRootApp(
                         TodayScreen(
                             viewModel = todayViewModel,
                             onOpenHabitWizard = { navController.navigate(NavRoutes.HABIT_WIZARD) },
+                            onOpenHabitDetail = { habitId ->
+                                navController.navigate(NavRoutes.habitDetail(habitId))
+                            },
                             onOpenQuickAwareness = { habitId, isUrge ->
                                 awarenessPrelinkHabitId = habitId
                                 awarenessUrgeContext = isUrge
                                 navController.navigate(NavRoutes.AWARENESS) {
+                                    launchSingleTop = true
+                                }
+                            },
+                            onOpenInsights = {
+                                navController.navigate(NavRoutes.INSIGHTS) {
+                                    launchSingleTop = true
+                                }
+                            }
+                        )
+                    }
+
+                    composable(NavRoutes.PLAN_NOTES) {
+                        PlanNotesScreen(viewModel = planNotesViewModel)
+                    }
+
+                    composable(NavRoutes.INSIGHTS) {
+                        val insightsVm: InsightsViewModel = viewModel(
+                            factory = InsightsViewModel.Factory(
+                                repository = container.planAndInsightsRepository
+                            )
+                        )
+                        InsightsScreen(
+                            viewModel = insightsVm,
+                            onNavigateBack = { navController.popBackStack() },
+                            onOpenHabitDetail = { habitId ->
+                                navController.navigate(NavRoutes.habitDetail(habitId))
+                            }
+                        )
+                    }
+
+                    composable(
+                        route = NavRoutes.HABIT_DETAIL,
+                        arguments = listOf(navArgument("habitId") { type = NavType.LongType })
+                    ) { entry ->
+                        val habitId = entry.arguments?.getLong("habitId") ?: -1L
+                        val detailVm: HabitDetailViewModel = viewModel(
+                            key = "habit_detail_$habitId",
+                            factory = HabitDetailViewModel.Factory(
+                                habitId = habitId,
+                                habitRepository = container.habitRepository,
+                                awarenessRepository = container.awarenessRepository,
+                                planAndInsightsRepository = container.planAndInsightsRepository
+                            )
+                        )
+                        HabitDetailScreen(
+                            viewModel = detailVm,
+                            onNavigateBack = { navController.popBackStack() },
+                            onOpenAwarenessForHabit = { hId, isUrge ->
+                                awarenessPrelinkHabitId = hId
+                                awarenessUrgeContext = isUrge
+                                navController.navigate(NavRoutes.AWARENESS) {
+                                    launchSingleTop = true
+                                }
+                            },
+                            onOpenInsights = {
+                                navController.navigate(NavRoutes.INSIGHTS) {
                                     launchSingleTop = true
                                 }
                             }

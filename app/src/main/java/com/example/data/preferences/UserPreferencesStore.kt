@@ -4,11 +4,15 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import java.security.MessageDigest
 
 private val Context.userPreferencesDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "kimlik_iz_preferences"
@@ -24,17 +28,31 @@ enum class AppColorPalette(
     val displayName: String,
     val subtitle: String
 ) {
-    SAGE_EDITORIAL("Adaçayı & Toprak", "Sıcak kağıt, orman yeşili ve kil"),
-    MIDNIGHT_INDIGO("Gece İndigosu", "Odaklı lacivert, arduvaz ve sıcak altın"),
-    NORDIC_MONO("Kuzey Taşı", "Yalın galeri beyazı, kömür ve taş"),
-    WARM_AMBER("Kum & Kehribar", "Günışığı keten, kehribar ve zeytin"),
-    CALM_LAVENDER("Lavanta & Sis", "Dingin botanik mor ve serin arduvaz")
+    GLOBAL_SLATE("Safir & Arduvaz", "Global standart nötr arduvaz ve kobalt mavi"),
+    CRIMSON_SLATE("Kızıl & Arduvaz", "Global standart derin yakut kırmızı ve nötr kömür"),
+    MIDNIGHT_INDIGO("Gece İndigosu", "Odaklı derin indigo ve göz yormayan slate"),
+    NORDIC_MONO("Kuzey Monokrom", "Yalın galeri beyazı, kömür ve nötr gri"),
+    OCEAN_STEEL("Okyanus Çeliği", "Serin çelik mavi ve ferah buz grisi"),
+    WARM_STONE("Sıcak Taş & Kehribar", "Yumuşak doğal taş ve dengeli kehribar");
+
+    companion object {
+        fun fromStoredName(raw: String?): AppColorPalette {
+            if (raw == null) return GLOBAL_SLATE
+            return when (raw) {
+                "SAGE_EDITORIAL" -> GLOBAL_SLATE
+                "WARM_AMBER" -> WARM_STONE
+                "CALM_LAVENDER" -> MIDNIGHT_INDIGO
+                else -> runCatching { valueOf(raw) }.getOrDefault(GLOBAL_SLATE)
+            }
+        }
+    }
 }
 
 enum class HabitLayoutStyle(
     val displayName: String,
     val description: String
 ) {
+    QUICK_ENTRY("Hızlı Giriş", "Evet/Hayır veya sayısal değeri listeden direkt gir"),
     EDITORIAL_CARD("Detaylı Kart", "28 günlük zincir, kalkan ve tam bağlam"),
     COMPACT_LIST("Kompakt Liste", "Tek satırda sade odak ve hızlı işaretleme"),
     BENTO_GRID("Vitrin Izgara", "2 sütunlu modern kartlar ve seri göstergesi")
@@ -51,7 +69,7 @@ enum class CardDesignStyle(
 data class UserPreferences(
     val onboardingCompleted: Boolean = false,
     val themePreference: ThemePreference = ThemePreference.SYSTEM,
-    val colorPalette: AppColorPalette = AppColorPalette.SAGE_EDITORIAL,
+    val colorPalette: AppColorPalette = AppColorPalette.GLOBAL_SLATE,
     val habitLayoutStyle: HabitLayoutStyle = HabitLayoutStyle.EDITORIAL_CARD,
     val cardDesignStyle: CardDesignStyle = CardDesignStyle.SOFT_ELEVATED,
     val dynamicColorEnabled: Boolean = false,
@@ -59,7 +77,23 @@ data class UserPreferences(
     val hapticFeedbackEnabled: Boolean = true,
     val autoBackupEnabled: Boolean = true,
     val lastBackupAtMillis: Long = 0L,
-    val initialSampleHandled: Boolean = false
+    val initialSampleHandled: Boolean = false,
+    val personalHabitsImported: Boolean = false,
+    val handbookNotesSeeded: Boolean = false,
+    val cigarettePackPriceTl: Double = 85.0,
+    val cigarettesPerPack: Int = 20,
+    val smokingBaselinePerDay: Int = 20,
+    val monkModeStartEpochDay: Long = 0L,
+    val dailyBlocksEpochDay: Long = 0L,
+    val dailyBlocksMask: Int = 0,
+    val nextRankRewardText: String = "",
+    val restDayEpochDays: Set<Long> = emptySet(),
+    val transition1730Enabled: Boolean = false,
+    val transition2230Enabled: Boolean = false,
+    val loginEnabled: Boolean = false,
+    val loginUsername: String = "",
+    val loginPasswordHash: String = "",
+    val isLoggedIn: Boolean = false
 )
 
 class UserPreferencesStore(private val context: Context) {
@@ -73,8 +107,24 @@ class UserPreferencesStore(private val context: Context) {
         val SCREEN_PRIVACY = booleanPreferencesKey("screen_privacy")
         val HAPTIC_FEEDBACK = booleanPreferencesKey("haptic_feedback")
         val AUTO_BACKUP_ENABLED = booleanPreferencesKey("auto_backup_enabled")
-        val LAST_BACKUP_AT = androidx.datastore.preferences.core.longPreferencesKey("last_backup_at")
+        val LAST_BACKUP_AT = longPreferencesKey("last_backup_at")
         val INITIAL_SAMPLE_HANDLED = booleanPreferencesKey("initial_sample_handled")
+        val PERSONAL_HABITS_IMPORTED = booleanPreferencesKey("personal_habits_imported")
+        val HANDBOOK_NOTES_SEEDED = booleanPreferencesKey("handbook_notes_seeded")
+        val CIGARETTE_PACK_PRICE_TL = doublePreferencesKey("cigarette_pack_price_tl")
+        val CIGARETTES_PER_PACK = intPreferencesKey("cigarettes_per_pack")
+        val SMOKING_BASELINE_PER_DAY = intPreferencesKey("smoking_baseline_per_day")
+        val MONK_MODE_START_EPOCH_DAY = longPreferencesKey("monk_mode_start_epoch_day")
+        val DAILY_BLOCKS_EPOCH_DAY = longPreferencesKey("daily_blocks_epoch_day")
+        val DAILY_BLOCKS_MASK = intPreferencesKey("daily_blocks_mask")
+        val NEXT_RANK_REWARD_TEXT = stringPreferencesKey("next_rank_reward_text")
+        val REST_DAY_EPOCH_DAYS = stringPreferencesKey("rest_day_epoch_days")
+        val TRANSITION_1730_ENABLED = booleanPreferencesKey("transition_1730_enabled")
+        val TRANSITION_2230_ENABLED = booleanPreferencesKey("transition_2230_enabled")
+        val LOGIN_ENABLED = booleanPreferencesKey("login_enabled")
+        val LOGIN_USERNAME = stringPreferencesKey("login_username")
+        val LOGIN_PASSWORD_HASH = stringPreferencesKey("login_password_hash")
+        val IS_LOGGED_IN = booleanPreferencesKey("is_logged_in")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.userPreferencesDataStore.data.map { prefs ->
@@ -83,9 +133,7 @@ class UserPreferencesStore(private val context: Context) {
             themePreference = runCatching {
                 ThemePreference.valueOf(prefs[Keys.THEME_PREFERENCE] ?: ThemePreference.SYSTEM.name)
             }.getOrDefault(ThemePreference.SYSTEM),
-            colorPalette = runCatching {
-                AppColorPalette.valueOf(prefs[Keys.COLOR_PALETTE] ?: AppColorPalette.SAGE_EDITORIAL.name)
-            }.getOrDefault(AppColorPalette.SAGE_EDITORIAL),
+            colorPalette = AppColorPalette.fromStoredName(prefs[Keys.COLOR_PALETTE]),
             habitLayoutStyle = runCatching {
                 HabitLayoutStyle.valueOf(prefs[Keys.HABIT_LAYOUT_STYLE] ?: HabitLayoutStyle.EDITORIAL_CARD.name)
             }.getOrDefault(HabitLayoutStyle.EDITORIAL_CARD),
@@ -97,7 +145,26 @@ class UserPreferencesStore(private val context: Context) {
             hapticFeedbackEnabled = prefs[Keys.HAPTIC_FEEDBACK] ?: true,
             autoBackupEnabled = prefs[Keys.AUTO_BACKUP_ENABLED] ?: true,
             lastBackupAtMillis = prefs[Keys.LAST_BACKUP_AT] ?: 0L,
-            initialSampleHandled = prefs[Keys.INITIAL_SAMPLE_HANDLED] ?: false
+            initialSampleHandled = prefs[Keys.INITIAL_SAMPLE_HANDLED] ?: false,
+            personalHabitsImported = prefs[Keys.PERSONAL_HABITS_IMPORTED] ?: false,
+            handbookNotesSeeded = prefs[Keys.HANDBOOK_NOTES_SEEDED] ?: false,
+            cigarettePackPriceTl = prefs[Keys.CIGARETTE_PACK_PRICE_TL] ?: 85.0,
+            cigarettesPerPack = prefs[Keys.CIGARETTES_PER_PACK] ?: 20,
+            smokingBaselinePerDay = prefs[Keys.SMOKING_BASELINE_PER_DAY] ?: 20,
+            monkModeStartEpochDay = prefs[Keys.MONK_MODE_START_EPOCH_DAY] ?: 0L,
+            dailyBlocksEpochDay = prefs[Keys.DAILY_BLOCKS_EPOCH_DAY] ?: 0L,
+            dailyBlocksMask = prefs[Keys.DAILY_BLOCKS_MASK] ?: 0,
+            nextRankRewardText = prefs[Keys.NEXT_RANK_REWARD_TEXT] ?: "",
+            restDayEpochDays = (prefs[Keys.REST_DAY_EPOCH_DAYS] ?: "")
+                .split(",")
+                .mapNotNull { it.trim().toLongOrNull() }
+                .toSet(),
+            transition1730Enabled = prefs[Keys.TRANSITION_1730_ENABLED] ?: false,
+            transition2230Enabled = prefs[Keys.TRANSITION_2230_ENABLED] ?: false,
+            loginEnabled = prefs[Keys.LOGIN_ENABLED] ?: false,
+            loginUsername = prefs[Keys.LOGIN_USERNAME] ?: "",
+            loginPasswordHash = prefs[Keys.LOGIN_PASSWORD_HASH] ?: "",
+            isLoggedIn = prefs[Keys.IS_LOGGED_IN] ?: false
         )
     }
 
@@ -112,7 +179,6 @@ class UserPreferencesStore(private val context: Context) {
     suspend fun setColorPalette(palette: AppColorPalette) {
         context.userPreferencesDataStore.edit {
             it[Keys.COLOR_PALETTE] = palette.name
-            // Ozel palet secilince Dynamic Color kapatilir ki secilen tema aninda gorunsun
             it[Keys.DYNAMIC_COLOR] = false
         }
     }
@@ -147,6 +213,126 @@ class UserPreferencesStore(private val context: Context) {
 
     suspend fun setInitialSampleHandled(handled: Boolean) {
         context.userPreferencesDataStore.edit { it[Keys.INITIAL_SAMPLE_HANDLED] = handled }
+    }
+
+    suspend fun setPersonalHabitsImported(imported: Boolean) {
+        context.userPreferencesDataStore.edit { it[Keys.PERSONAL_HABITS_IMPORTED] = imported }
+    }
+
+    suspend fun setHandbookNotesSeeded(seeded: Boolean) {
+        context.userPreferencesDataStore.edit { it[Keys.HANDBOOK_NOTES_SEEDED] = seeded }
+    }
+
+    suspend fun setSmokingSavingsConfig(
+        packPriceTl: Double,
+        cigarettesPerPack: Int,
+        baselinePerDay: Int
+    ) {
+        context.userPreferencesDataStore.edit {
+            it[Keys.CIGARETTE_PACK_PRICE_TL] = packPriceTl.coerceIn(10.0, 1000.0)
+            it[Keys.CIGARETTES_PER_PACK] = cigarettesPerPack.coerceIn(5, 40)
+            it[Keys.SMOKING_BASELINE_PER_DAY] = baselinePerDay.coerceIn(1, 60)
+        }
+    }
+
+    suspend fun setMonkModeStartEpochDay(epochDay: Long) {
+        context.userPreferencesDataStore.edit {
+            it[Keys.MONK_MODE_START_EPOCH_DAY] = epochDay
+        }
+    }
+
+    suspend fun toggleDailyBlock(todayEpochDay: Long, blockBitIndex: Int) {
+        context.userPreferencesDataStore.edit { prefs ->
+            val storedDay = prefs[Keys.DAILY_BLOCKS_EPOCH_DAY] ?: 0L
+            val currentMask = if (storedDay == todayEpochDay) (prefs[Keys.DAILY_BLOCKS_MASK] ?: 0) else 0
+            val bit = 1 shl blockBitIndex
+            prefs[Keys.DAILY_BLOCKS_EPOCH_DAY] = todayEpochDay
+            prefs[Keys.DAILY_BLOCKS_MASK] = currentMask xor bit
+        }
+    }
+
+    suspend fun setNextRankRewardText(text: String) {
+        context.userPreferencesDataStore.edit {
+            it[Keys.NEXT_RANK_REWARD_TEXT] = text.trim()
+        }
+    }
+
+    suspend fun toggleRestDay(todayEpochDay: Long, weekStartEpochDay: Long): Boolean {
+        var markedToday = false
+        context.userPreferencesDataStore.edit { prefs ->
+            val cutoff = todayEpochDay - 35L
+            val existing = (prefs[Keys.REST_DAY_EPOCH_DAYS] ?: "")
+                .split(",")
+                .mapNotNull { it.trim().toLongOrNull() }
+                .filter { it >= cutoff }
+                .toMutableSet()
+
+            if (todayEpochDay in existing) {
+                existing.remove(todayEpochDay)
+                markedToday = false
+            } else {
+                // Haftada 1 hak: bu haftada baska bir gun isaretli degilse bugunu ekle
+                val alreadyUsedThisWeek = existing.any { it in weekStartEpochDay..(weekStartEpochDay + 6L) }
+                if (!alreadyUsedThisWeek) {
+                    existing.add(todayEpochDay)
+                    markedToday = true
+                }
+            }
+            prefs[Keys.REST_DAY_EPOCH_DAYS] = existing.sorted().joinToString(",")
+        }
+        return markedToday
+    }
+
+    suspend fun setTransition1730Enabled(enabled: Boolean) {
+        context.userPreferencesDataStore.edit { it[Keys.TRANSITION_1730_ENABLED] = enabled }
+    }
+
+    suspend fun setTransition2230Enabled(enabled: Boolean) {
+        context.userPreferencesDataStore.edit { it[Keys.TRANSITION_2230_ENABLED] = enabled }
+    }
+
+    suspend fun setupLoginAccount(username: String, password: String) {
+        val cleanUser = username.trim()
+        val hash = hashPassword(cleanUser, password)
+        context.userPreferencesDataStore.edit {
+            it[Keys.LOGIN_USERNAME] = cleanUser
+            it[Keys.LOGIN_PASSWORD_HASH] = hash
+            it[Keys.LOGIN_ENABLED] = true
+            it[Keys.IS_LOGGED_IN] = true
+        }
+    }
+
+    suspend fun setLoggedIn(loggedIn: Boolean) {
+        context.userPreferencesDataStore.edit {
+            it[Keys.IS_LOGGED_IN] = loggedIn
+        }
+    }
+
+    suspend fun updateLoginPassword(username: String, newPassword: String) {
+        val cleanUser = username.trim()
+        val hash = hashPassword(cleanUser, newPassword)
+        context.userPreferencesDataStore.edit {
+            it[Keys.LOGIN_PASSWORD_HASH] = hash
+            it[Keys.IS_LOGGED_IN] = true
+        }
+    }
+
+    suspend fun disableLoginAccount() {
+        context.userPreferencesDataStore.edit {
+            it[Keys.LOGIN_ENABLED] = false
+            it[Keys.LOGIN_USERNAME] = ""
+            it[Keys.LOGIN_PASSWORD_HASH] = ""
+            it[Keys.IS_LOGGED_IN] = false
+        }
+    }
+
+    companion object {
+        fun hashPassword(username: String, password: String): String {
+            val normalizedUser = username.trim().lowercase()
+            val digest = MessageDigest.getInstance("SHA-256")
+            val bytes = digest.digest("kimlik_iz_auth_v1:$normalizedUser:$password".toByteArray(Charsets.UTF_8))
+            return bytes.joinToString("") { "%02x".format(it) }
+        }
     }
 
     suspend fun restoreVisualAndPrivacyPreferences(

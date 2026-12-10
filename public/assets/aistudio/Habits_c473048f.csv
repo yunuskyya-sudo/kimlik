@@ -1,0 +1,14 @@
+Position,Name,Type,Question,Description,FrequencyNumerator,FrequencyDenominator,Color,Unit,Target Type,Target Value,Archived?
+001,Sigarayı azaltıyorum,NUMERICAL,Bugün kac adet sigara içtin,,1,1,#D32F2F,adet,AT_LEAST,15.0,false
+002,Oyun oynamayı bırakıyorum,YES_NO,Bugün oyun oynadın mi,,1,1,#D32F2F,,,,false
+003,Anlık testosteron,YES_NO,,,1,1,#D32F2F,,,,false
+004,Anime izlemeyi bırakıyorum,YES_NO,,,1,1,#D32F2F,,,,false
+005,Uyku,YES_NO,Uykunu aldin mi ve erken uyudun mu en gec 1,,1,1,#388E3C,,,,false
+006,Spor yapmak,YES_NO,Spor salonuna gitmen lazim,,3,7,#388E3C,,,,false
+007,Plan yapmak,YES_NO,Yarının planını yaptin mi,,1,1,#388E3C,,,,false
+008,KİTAP OKUMAK,NUMERICAL,Bugün kitap okudun mu?,,1,1,#388E3C,dakika,AT_LEAST,30.0,false
+009,DİKSİYON,YES_NO,Bugün diksiyon çalıştın mı,,1,1,#388E3C,,,,false
+010,Diş fırçalamak,NUMERICAL,Dişini fırçaladım mı,,1,1,#00897B,adet,AT_LEAST,2.0,false
+011,Yüz bakımı,YES_NO,,,1,1,#1976D2,,,,false
+012,Meditasyon,YES_NO,Zihnini değerlendirdin mi,,1,1,#1976D2,,,,false
+013,Kendini kotu hissettin mi,YES_NO,,,1,1,#1976D2,,,,false

@@ -63,6 +63,13 @@ data class HabitEntity(
     val commitmentNote: String = "", // Durtu aninda gosterilecek taahhut notu
     // 4. Yasa: Tatmin Edici Kilin
     val microRewardText: String = "", // Tamamlaninca gorunecek kucuk odul hatirlatmasi
+    val promptQuestion: String = "",  // Aliskanlik sorusu (orn. "Bugün kitap okudun mu?")
+    val targetValue: Double? = null,  // Sayisal hedef (orn. 30.0 dk, 15.0 adet)
+    val targetUnit: String = "",      // Birim (orn. "dakika", "adet")
+    val frequencyPerWeek: Int = 7,    // Haftalik hedef gun sayisi (orn. 3/7 veya 7/7)
+    val drivingReasons: String = "",  // Beni bu aliskanliga iten nedenler & ic motivasyon
+    val obstaclePlan: String = "",    // Zorlandigimda / tetikleyici geldiginde uygulayacagim plan
+    val iconKey: String = "",         // Secilen profesyonel simge anahtari (bossa basliktan otomatik secilir)
     val isArchived: Boolean = false,
     val createdAt: Long = System.currentTimeMillis()
 )
@@ -123,7 +130,7 @@ data class HabitStageEntity(
 )
 
 /**
- * 5. Gunluk Aliskanlik Kayitlari (Loglar): Tek dokunusla tamamlananlar, 2 dk versiyonlari ve kacinmalar.
+ * 5. Gunluk Aliskanlik Kayitlari (Loglar): Tek dokunusla tamamlananlar, 2 dk versiyonlari, kacinmalar ve sayisal olcumler.
  */
 @Entity(
     tableName = "habit_logs",
@@ -147,6 +154,8 @@ data class HabitLogEntity(
     val status: HabitLogStatus,
     val votesEarned: Int = 1,
     val perceivedDifficulty: Int = 2, // 1=Cok Kolay, 2=Dengeli, 3=Zor (Goldilocks)
+    val measuredValue: Double? = null, // Sayisal kayit (orn. 30.0 dk kitap, 22.0 adet sigara)
+    val note: String = "",
     val completedAt: Long = System.currentTimeMillis()
 )
 

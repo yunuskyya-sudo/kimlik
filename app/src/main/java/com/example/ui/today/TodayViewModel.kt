@@ -12,13 +12,18 @@ import com.example.data.preferences.ThemePreference
 import com.example.data.preferences.UserPreferences
 import com.example.data.preferences.UserPreferencesStore
 import com.example.domain.model.HabitDashboardItem
+import com.example.domain.model.IdentityEvolutionEngine
+import com.example.domain.model.IdentityEvolutionSnapshot
 import com.example.domain.model.LocalDayHelper
+import com.example.domain.repository.AwarenessRepository
 import com.example.domain.repository.HabitRepository
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -34,7 +39,16 @@ data class TodayUiState(
     val totalVotes: Int = 0,
     val selectedIdentityFilterId: Long? = null,
     val habits: List<HabitDashboardItem> = emptyList(),
+    val allActiveHabits: List<HabitDashboardItem> = emptyList(),
+    val totalHabitsCount: Int = 0,
     val completedTodayCount: Int = 0,
+    val bestActiveStreak: Int = 0,
+    val evolution: IdentityEvolutionSnapshot = IdentityEvolutionEngine.evaluate(
+        habits = emptyList(),
+        totalVotes = 0,
+        awarenessEntryEpochDays = emptySet(),
+        restDayEpochDays = emptySet()
+    ),
     val activeUrgeHabit: HabitDashboardItem? = null,
     val votePulseEvent: VotePulseEvent? = null,
     val highlightedHabitId: Long? = null,
@@ -44,6 +58,7 @@ data class TodayUiState(
 class TodayViewModel(
     private val habitRepository: HabitRepository,
     private val preferencesStore: UserPreferencesStore,
+    private val awarenessRepository: AwarenessRepository? = null,
     private val onSeedSampleData: suspend () -> Boolean = { false }
 ) : ViewModel() {
 
@@ -51,6 +66,13 @@ class TodayViewModel(
     private val activeUrgeHabitId = MutableStateFlow<Long?>(null)
     private val votePulse = MutableStateFlow<VotePulseEvent?>(null)
     private val highlightedHabit = MutableStateFlow<Long?>(null)
+
+    private val awarenessEpochDaysFlow = awarenessRepository
+        ?.observeRecentEntries(limit = 60)
+        ?.map { entries ->
+            entries.map { LocalDayHelper.todayEpochDay(it.createdAt) }.toSet()
+        }
+        ?: flowOf(emptySet())
 
     private val extraFlow = combine(
         selectedIdentityFilter,
@@ -66,8 +88,9 @@ class TodayViewModel(
         habitRepository.observeIdentities(),
         habitRepository.observeTotalVotes(),
         habitRepository.observeDashboardHabits(),
+        awarenessEpochDaysFlow,
         extraFlow
-    ) { identities, totalVotes, allHabits, extra ->
+    ) { identities, totalVotes, allHabits, awarenessDays, extra ->
         val filtered = if (extra.filterId == null) {
             allHabits
         } else {
@@ -78,12 +101,23 @@ class TodayViewModel(
                 it.todayStatus == HabitLogStatus.TWO_MINUTE ||
                 it.todayStatus == HabitLogStatus.AVOIDED
         }
+        val bestStreak = allHabits.maxOfOrNull { it.activeStreakDays } ?: 0
+        val evolution = IdentityEvolutionEngine.evaluate(
+            habits = allHabits,
+            totalVotes = totalVotes,
+            awarenessEntryEpochDays = awarenessDays,
+            restDayEpochDays = extra.prefs.restDayEpochDays
+        )
         TodayUiState(
             identities = identities,
             totalVotes = totalVotes,
             selectedIdentityFilterId = extra.filterId,
             habits = filtered,
+            allActiveHabits = allHabits,
+            totalHabitsCount = allHabits.size,
             completedTodayCount = completedCount,
+            bestActiveStreak = bestStreak,
+            evolution = evolution,
             activeUrgeHabit = extra.urgeId?.let { id -> allHabits.firstOrNull { it.habit.id == id } },
             votePulseEvent = extra.pulse,
             highlightedHabitId = extra.highlightId,
@@ -123,12 +157,65 @@ class TodayViewModel(
         viewModelScope.launch { preferencesStore.setDynamicColorEnabled(enabled) }
     }
 
+    fun setNextRankRewardText(text: String) {
+        viewModelScope.launch { preferencesStore.setNextRankRewardText(text) }
+    }
+
+    fun toggleTodayRestDay() {
+        viewModelScope.launch {
+            val today = LocalDayHelper.todayEpochDay()
+            val dow = LocalDayHelper.dayOfWeekIndexFromEpochDay(today)
+            val weekStart = today - dow.toLong()
+            preferencesStore.toggleRestDay(todayEpochDay = today, weekStartEpochDay = weekStart)
+        }
+    }
+
     fun toggleHabit(item: HabitDashboardItem, status: HabitLogStatus) {
         viewModelScope.launch {
             val earnedVote = habitRepository.toggleHabitCompletion(
                 habitId = item.habit.id,
                 status = status,
                 dateEpochDay = LocalDayHelper.todayEpochDay()
+            )
+            if (earnedVote) {
+                showVotePulse(
+                    identityName = item.identity?.title,
+                    rewardHint = item.habit.microRewardText.takeIf { it.isNotBlank() }
+                )
+            }
+        }
+    }
+
+    fun toggleHabitNo(item: HabitDashboardItem) {
+        viewModelScope.launch {
+            habitRepository.toggleHabitCompletion(
+                habitId = item.habit.id,
+                status = HabitLogStatus.SKIPPED,
+                dateEpochDay = LocalDayHelper.todayEpochDay()
+            )
+        }
+    }
+
+    fun saveTodayNumericValue(
+        item: HabitDashboardItem,
+        value: Double,
+        note: String = item.todayNote
+    ) {
+        val isBad = item.habit.type == com.example.data.local.HabitType.BAD
+        val target = item.habit.targetValue
+        val status = when {
+            isBad -> if (target != null && value <= target) HabitLogStatus.AVOIDED else HabitLogStatus.TWO_MINUTE
+            target != null && value >= target -> HabitLogStatus.FULL
+            value > 0.0 -> HabitLogStatus.TWO_MINUTE
+            else -> HabitLogStatus.SKIPPED
+        }
+        viewModelScope.launch {
+            val earnedVote = habitRepository.logHabitWithValue(
+                habitId = item.habit.id,
+                status = status,
+                dateEpochDay = LocalDayHelper.todayEpochDay(),
+                measuredValue = value.coerceAtLeast(0.0),
+                note = note
             )
             if (earnedVote) {
                 showVotePulse(
@@ -159,7 +246,31 @@ class TodayViewModel(
     }
 
     fun archiveHabit(habitId: Long) {
-        viewModelScope.launch { habitRepository.archiveHabit(habitId) }
+        viewModelScope.launch {
+            habitRepository.archiveHabit(habitId)
+            showVotePulse(
+                identityName = "Liste Sadeleştirildi",
+                rewardHint = "Alışkanlık arşivlendi; geçmiş kayıtların güvende."
+            )
+        }
+    }
+
+    fun addRecommendedHabit(spec: RecommendedHabitSpec) {
+        viewModelScope.launch {
+            val identities = uiState.value.identities
+            val matchedIdentity = identities.firstOrNull {
+                it.title.lowercase(java.util.Locale("tr", "TR")).contains(spec.preferredIdentityKeyword)
+            } ?: identities.firstOrNull()
+            habitRepository.createHabit(spec.toCreateDraft(matchedIdentity?.id))
+            showVotePulse(
+                identityName = spec.title,
+                rewardHint = if (spec.type == com.example.data.local.HabitType.BAD) {
+                    "Bırakma takibine eklendi."
+                } else {
+                    "Alışkanlık listene eklendi."
+                }
+            )
+        }
     }
 
     fun loadSampleData() {
@@ -186,10 +297,11 @@ class TodayViewModel(
     class Factory(
         private val habitRepository: HabitRepository,
         private val preferencesStore: UserPreferencesStore,
+        private val awarenessRepository: AwarenessRepository? = null,
         private val onSeedSampleData: suspend () -> Boolean = { false }
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
-            TodayViewModel(habitRepository, preferencesStore, onSeedSampleData) as T
+            TodayViewModel(habitRepository, preferencesStore, awarenessRepository, onSeedSampleData) as T
     }
 }

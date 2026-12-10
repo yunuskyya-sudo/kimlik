@@ -9,6 +9,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.example.KimlikIzApplication
+import kotlinx.coroutines.flow.first
 import java.util.concurrent.TimeUnit
 
 class RescheduleRemindersWorker(
@@ -20,6 +21,11 @@ class RescheduleRemindersWorker(
         val app = applicationContext as? KimlikIzApplication ?: return Result.success()
         val schedules = app.container.reminderRepository.getEnabledSchedulesOnce()
         app.container.reminderScheduler.rescheduleAll(schedules)
+        val prefs = app.container.preferencesStore.preferencesFlow.first()
+        app.container.reminderScheduler.scheduleTransitionReminders(
+            enabled1730 = prefs.transition1730Enabled,
+            enabled2230 = prefs.transition2230Enabled
+        )
         return Result.success()
     }
 

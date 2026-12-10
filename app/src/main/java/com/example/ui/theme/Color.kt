@@ -2,56 +2,61 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Light Palette: Warm Alabaster Paper, Deep Forest Sage & Terracotta Clay
-val SagePrimaryLight = Color(0xFF2B5B4E)
-val OnSagePrimaryLight = Color(0xFFFFFFFF)
-val SageContainerLight = Color(0xFFCDE8DF)
-val OnSageContainerLight = Color(0xFF0A2820)
+// Global WCAG AA/AAA Standard Palette: Cool Neutral Slate & Cobalt Sapphire
+// Inspired by international software design standards (Apple HIG, Linear, Stripe, Tailwind Slate)
 
-val ClaySecondaryLight = Color(0xFF9E5A3C)
-val OnClaySecondaryLight = Color(0xFFFFFFFF)
-val ClayContainerLight = Color(0xFFF7DDD1)
-val OnClayContainerLight = Color(0xFF3B1A0D)
+// Light Mode Tokens (Eye-resting neutral slate surfaces, crisp typography, zero harsh saturation)
+val GlobalPrimaryLight = Color(0xFF2563EB)          // Royal Cobalt Blue 600
+val OnGlobalPrimaryLight = Color(0xFFFFFFFF)
+val GlobalContainerLight = Color(0xFFDBEAFE)        // Blue 100
+val OnGlobalContainerLight = Color(0xFF1E3A8A)      // Blue 900
 
-val SlateTertiaryLight = Color(0xFF455D7A)
-val OnSlateTertiaryLight = Color(0xFFFFFFFF)
-val SlateContainerLight = Color(0xFFD7E4F5)
-val OnSlateTertiaryContainerLight = Color(0xFF10243B)
+val GlobalSecondaryLight = Color(0xFF475569)        // Slate 600
+val OnGlobalSecondaryLight = Color(0xFFFFFFFF)
+val GlobalSecondaryContainerLight = Color(0xFFE2E8F0) // Slate 200
+val OnGlobalSecondaryContainerLight = Color(0xFF1E293B)
 
-val AlabasterBackgroundLight = Color(0xFFFBF9F5)
-val CharcoalInkLight = Color(0xFF1B1D1A)
-val SurfaceLowLight = Color(0xFFF3EFE6)
-val SurfaceMedLight = Color(0xFFECE6DA)
-val SurfaceHighLight = Color(0xFFE4DDD0)
-val GraphiteVariantLight = Color(0xFF535750)
-val OutlineLight = Color(0xFFC4BFB2)
-val OutlineVariantLight = Color(0xFFE1DCD0)
-val ErrorLight = Color(0xFFB33B34)
-val ErrorContainerLight = Color(0xFFFBDAD7)
+val GlobalTertiaryLight = Color(0xFF0F766E)         // Muted Deep Teal 700 (subtle accent only)
+val OnGlobalTertiaryLight = Color(0xFFFFFFFF)
+val GlobalTertiaryContainerLight = Color(0xFFCCFBF1)
+val OnGlobalTertiaryContainerLight = Color(0xFF134E4A)
 
-// Dark Palette: Deep Pine Obsidian, Luminous Sage & Warm Terracotta Glow
-val SagePrimaryDark = Color(0xFF8CD1BB)
-val OnSagePrimaryDark = Color(0xFF053327)
-val SageContainerDark = Color(0xFF1A463A)
-val OnSageContainerDark = Color(0xFFCDE8DF)
+val GlobalBgLight = Color(0xFFF8FAFC)               // Slate 50
+val GlobalInkLight = Color(0xFF0F172A)              // Slate 900
+val GlobalSurfaceLowestLight = Color(0xFFFFFFFF)    // Pure Crisp White cards
+val GlobalSurfaceLowLight = Color(0xFFF1F5F9)       // Slate 100
+val GlobalSurfaceMedLight = Color(0xFFE2E8F0)       // Slate 200
+val GlobalSurfaceHighLight = Color(0xFFCBD5E1)      // Slate 300
+val GlobalMutedInkLight = Color(0xFF475569)         // Slate 600 (WCAG AAA on white)
+val GlobalOutlineLight = Color(0xFFCBD5E1)          // Slate 300
+val GlobalOutlineVariantLight = Color(0xFFE2E8F0)   // Slate 200
+val GlobalErrorLight = Color(0xFFDC2626)            // Red 600
+val GlobalErrorContainerLight = Color(0xFFFEE2E2)   // Red 100
 
-val ClaySecondaryDark = Color(0xFFE9A689)
-val OnClaySecondaryDark = Color(0xFF491E0C)
-val ClayContainerDark = Color(0xFF67341F)
-val OnClayContainerDark = Color(0xFFF9DDD1)
+// Dark Mode Tokens (Deep Slate 950/900 — zero pure-black halation, soft luminous blue accents)
+val GlobalPrimaryDark = Color(0xFF60A5FA)           // Blue 400
+val OnGlobalPrimaryDark = Color(0xFF0B1F4B)
+val GlobalContainerDark = Color(0xFF1E3A5F)
+val OnGlobalContainerDark = Color(0xFFDBEAFE)
 
-val SlateTertiaryDark = Color(0xFFADC7E8)
-val OnSlateTertiaryDark = Color(0xFF132D49)
-val SlateContainerDark = Color(0xFF2C4562)
-val OnSlateTertiaryContainerDark = Color(0xFFD7E4F5)
+val GlobalSecondaryDark = Color(0xFF94A3B8)         // Slate 400
+val OnGlobalSecondaryDark = Color(0xFF0F172A)
+val GlobalSecondaryContainerDark = Color(0xFF334155) // Slate 700
+val OnGlobalSecondaryContainerDark = Color(0xFFE2E8F0)
 
-val ObsidianBackgroundDark = Color(0xFF121513)
-val OffWhiteInkDark = Color(0xFFECECE6)
-val SurfaceLowDark = Color(0xFF1A1E1B)
-val SurfaceMedDark = Color(0xFF212622)
-val SurfaceHighDark = Color(0xFF2A302B)
-val GraphiteVariantDark = Color(0xFFB3B8AE)
-val OutlineDark = Color(0xFF494F48)
-val OutlineVariantDark = Color(0xFF2F3530)
-val ErrorDark = Color(0xFFF29A94)
-val ErrorContainerDark = Color(0xFF6B221E)
+val GlobalTertiaryDark = Color(0xFF5EEAD4)          // Teal 300
+val OnGlobalTertiaryDark = Color(0xFF042F2E)
+val GlobalTertiaryContainerDark = Color(0xFF115E59)
+val OnGlobalTertiaryContainerDark = Color(0xFFCCFBF1)
+
+val GlobalBgDark = Color(0xFF0B1120)                // Deep Slate 950
+val GlobalInkDark = Color(0xFFF1F5F9)               // Slate 100
+val GlobalSurfaceLowestDark = Color(0xFF111827)     // Gray 900
+val GlobalSurfaceLowDark = Color(0xFF161F30)        // Elevated Slate
+val GlobalSurfaceMedDark = Color(0xFF1E293B)        // Slate 800
+val GlobalSurfaceHighDark = Color(0xFF283548)       // Slate 750
+val GlobalMutedInkDark = Color(0xFF94A3B8)          // Slate 400
+val GlobalOutlineDark = Color(0xFF475569)           // Slate 600
+val GlobalOutlineVariantDark = Color(0xFF263244)
+val GlobalErrorDark = Color(0xFFF87171)             // Red 400
+val GlobalErrorContainerDark = Color(0xFF7F1D1D)    // Red 900

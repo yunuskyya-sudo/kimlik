@@ -19,22 +19,31 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val app = context.applicationContext as? KimlikIzApplication
-                if (modeName == ReminderMode.HABIT.name && habitId > 0L && app != null) {
-                    val habit = app.container.habitRepository.getHabitById(habitId)
-                    if (habit != null && !habit.isArchived) {
-                        NotificationHelper.showHabitReminder(
+                when {
+                    modeName == MODE_TRANSITION_1730 -> {
+                        NotificationHelper.showTransitionReminder(context, isEveningExit = true)
+                    }
+                    modeName == MODE_TRANSITION_2230 -> {
+                        NotificationHelper.showTransitionReminder(context, isEveningExit = false)
+                    }
+                    modeName == ReminderMode.HABIT.name && habitId > 0L && app != null -> {
+                        val habit = app.container.habitRepository.getHabitById(habitId)
+                        if (habit != null && !habit.isArchived) {
+                            NotificationHelper.showHabitReminder(
+                                context = context,
+                                habitId = habit.id,
+                                habitTitle = habit.title,
+                                twoMinuteText = habit.twoMinuteVersion,
+                                cueHint = habit.cueLocation
+                            )
+                        }
+                    }
+                    else -> {
+                        NotificationHelper.showAwarenessReminder(
                             context = context,
-                            habitId = habit.id,
-                            habitTitle = habit.title,
-                            twoMinuteText = habit.twoMinuteVersion,
-                            cueHint = habit.cueLocation
+                            customPrompt = label.takeIf { it.isNotBlank() && it != "Gün İçi Farkındalık" }
                         )
                     }
-                } else {
-                    NotificationHelper.showAwarenessReminder(
-                        context = context,
-                        customPrompt = label.takeIf { it.isNotBlank() && it != "Gün İçi Farkındalık" }
-                    )
                 }
                 // Sonraki gun/slot dongusunu guvenli sekilde yeniden planla
                 RescheduleRemindersWorker.enqueueImmediate(context)
@@ -48,5 +57,7 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
         const val EXTRA_MODE = "extra_reminder_mode"
         const val EXTRA_HABIT_ID = "extra_reminder_habit_id"
         const val EXTRA_LABEL = "extra_reminder_label"
+        const val MODE_TRANSITION_1730 = "TRANSITION_1730"
+        const val MODE_TRANSITION_2230 = "TRANSITION_2230"
     }
 }

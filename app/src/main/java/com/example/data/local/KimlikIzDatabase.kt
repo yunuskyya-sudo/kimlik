@@ -7,12 +7,15 @@ import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 import com.example.data.local.dao.AwarenessDao
 import com.example.data.local.dao.HabitDao
+import com.example.data.local.dao.PlanAndReviewDao
 import com.example.data.local.dao.ReminderDao
 import com.example.data.local.entity.ActivityTagEntity
 import com.example.data.local.entity.AutomaticThoughtEntity
 import com.example.data.local.entity.AwarenessEntryEntity
 import com.example.data.local.entity.AwarenessEntryFtsEntity
 import com.example.data.local.entity.ContractEntity
+import com.example.data.local.entity.CookieJarEntryEntity
+import com.example.data.local.entity.DailyPlanTaskEntity
 import com.example.data.local.entity.EmotionEntity
 import com.example.data.local.entity.EntryEmotionCrossRef
 import com.example.data.local.entity.HabitEntity
@@ -20,10 +23,12 @@ import com.example.data.local.entity.HabitLogEntity
 import com.example.data.local.entity.HabitStackEntity
 import com.example.data.local.entity.HabitStageEntity
 import com.example.data.local.entity.IdentityEntity
+import com.example.data.local.entity.PersonalNoteEntity
 import com.example.data.local.entity.ReflectionNoteEntity
 import com.example.data.local.entity.ReminderScheduleEntity
 import com.example.data.local.entity.ScorecardItemEntity
 import com.example.data.local.entity.ThoughtCategoryEntity
+import com.example.data.local.entity.WeeklyReviewEntity
 
 @Database(
     entities = [
@@ -42,9 +47,13 @@ import com.example.data.local.entity.ThoughtCategoryEntity
         AutomaticThoughtEntity::class,
         ActivityTagEntity::class,
         ReminderScheduleEntity::class,
-        ReflectionNoteEntity::class
+        ReflectionNoteEntity::class,
+        DailyPlanTaskEntity::class,
+        PersonalNoteEntity::class,
+        WeeklyReviewEntity::class,
+        CookieJarEntryEntity::class
     ],
-    version = 1,
+    version = 5,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -52,8 +61,98 @@ abstract class KimlikIzDatabase : RoomDatabase() {
     abstract fun habitDao(): HabitDao
     abstract fun awarenessDao(): AwarenessDao
     abstract fun reminderDao(): ReminderDao
+    abstract fun planAndReviewDao(): PlanAndReviewDao
 
     companion object {
+        val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE habits ADD COLUMN promptQuestion TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE habits ADD COLUMN targetValue REAL")
+                db.execSQL("ALTER TABLE habits ADD COLUMN targetUnit TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE habits ADD COLUMN frequencyPerWeek INTEGER NOT NULL DEFAULT 7")
+                db.execSQL("ALTER TABLE habits ADD COLUMN drivingReasons TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE habits ADD COLUMN obstaclePlan TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE habit_logs ADD COLUMN measuredValue REAL")
+                db.execSQL("ALTER TABLE habit_logs ADD COLUMN note TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
+        val MIGRATION_2_3 = object : androidx.room.migration.Migration(2, 3) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `daily_plan_tasks` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `dateEpochDay` INTEGER NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `isTopPriority` INTEGER NOT NULL,
+                        `isCompleted` INTEGER NOT NULL,
+                        `sortOrder` INTEGER NOT NULL,
+                        `createdAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE INDEX IF NOT EXISTS `index_daily_plan_tasks_dateEpochDay_isTopPriority_sortOrder`
+                    ON `daily_plan_tasks` (`dateEpochDay`, `isTopPriority`, `sortOrder`)
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `personal_notes` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `content` TEXT NOT NULL,
+                        `category` TEXT NOT NULL,
+                        `isPinned` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        `createdAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE INDEX IF NOT EXISTS `index_personal_notes_isPinned_updatedAt`
+                    ON `personal_notes` (`isPinned`, `updatedAt`)
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `weekly_reviews` (
+                        `weekStartEpochDay` INTEGER NOT NULL,
+                        `focusSentence` TEXT NOT NULL,
+                        `winNote` TEXT NOT NULL,
+                        `obstacleNote` TEXT NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`weekStartEpochDay`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
+        val MIGRATION_3_4 = object : androidx.room.migration.Migration(3, 4) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE habits ADD COLUMN iconKey TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
+        val MIGRATION_4_5 = object : androidx.room.migration.Migration(4, 5) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `cookie_jar_entries` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `detail` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         @Volatile
         private var INSTANCE: KimlikIzDatabase? = null
 
@@ -63,7 +162,10 @@ abstract class KimlikIzDatabase : RoomDatabase() {
                     context.applicationContext,
                     KimlikIzDatabase::class.java,
                     "kimlik_iz_offline.db"
-                ).build().also { INSTANCE = it }
+                )
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .build()
+                    .also { INSTANCE = it }
             }
         }
     }

@@ -40,6 +40,90 @@ object LocalDayHelper {
         }
         return 1 shl zeroBased
     }
+
+    /**
+     * "YYYY-MM-DD" tarihini yerel epochDay degerine cevirir (minSdk 24 uyumlu).
+     */
+    fun parseIsoDateToEpochDay(isoDate: String): Long? {
+        val parts = isoDate.trim().split("-")
+        if (parts.size != 3) return null
+        val year = parts[0].toIntOrNull() ?: return null
+        val month = parts[1].toIntOrNull() ?: return null
+        val day = parts[2].toIntOrNull() ?: return null
+        val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            clear()
+            set(year, month - 1, day, 0, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        return Math.floorDiv(cal.timeInMillis, 86_400_000L)
+    }
+
+    fun epochDayToNoonMillis(epochDay: Long): Long {
+        val utcMidnight = epochDay * 86_400_000L
+        val calUtc = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            timeInMillis = utcMidnight
+        }
+        val localCal = Calendar.getInstance().apply {
+            clear()
+            set(
+                calUtc.get(Calendar.YEAR),
+                calUtc.get(Calendar.MONTH),
+                calUtc.get(Calendar.DAY_OF_MONTH),
+                12,
+                0,
+                0
+            )
+        }
+        return localCal.timeInMillis
+    }
+
+    /**
+     * 0 = Pazartesi .. 6 = Pazar
+     */
+    fun dayOfWeekIndexFromEpochDay(epochDay: Long): Int {
+        val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            timeInMillis = epochDay * 86_400_000L
+        }
+        return when (cal.get(Calendar.DAY_OF_WEEK)) {
+            Calendar.MONDAY -> 0
+            Calendar.TUESDAY -> 1
+            Calendar.WEDNESDAY -> 2
+            Calendar.THURSDAY -> 3
+            Calendar.FRIDAY -> 4
+            Calendar.SATURDAY -> 5
+            else -> 6
+        }
+    }
+
+    fun formatEpochDayShort(epochDay: Long): String {
+        val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            timeInMillis = epochDay * 86_400_000L
+        }
+        val day = cal.get(Calendar.DAY_OF_MONTH)
+        val monthShort = when (cal.get(Calendar.MONTH)) {
+            0 -> "Oca"
+            1 -> "Şub"
+            2 -> "Mar"
+            3 -> "Nis"
+            4 -> "May"
+            5 -> "Haz"
+            6 -> "Tem"
+            7 -> "Ağu"
+            8 -> "Eyl"
+            9 -> "Eki"
+            10 -> "Kas"
+            else -> "Ara"
+        }
+        return "$day $monthShort"
+    }
+
+    fun formatDecimalCompact(value: Double): String {
+        return if (value == value.toLong().toDouble()) {
+            value.toLong().toString()
+        } else {
+            String.format(java.util.Locale("tr", "TR"), "%.1f", value)
+        }
+    }
 }
 
 enum class GoldilocksSuggestion {
@@ -68,11 +152,84 @@ data class HabitDashboardItem(
     val stack: HabitStackEntity?,
     val stages: List<HabitStageEntity>,
     val todayStatus: HabitLogStatus?,
+    val todayMeasuredValue: Double? = null,
+    val todayNote: String = "",
     val activeStreakDays: Int,
     val isInRecoveryMode: Boolean, // Dun kacirildi ama onceki gun yapildi: "Asla Iki Kez Atlama" aktif!
     val goldilocksSuggestion: GoldilocksSuggestion,
     val chainCells: List<ChainDayCell>, // Son 28 gun GitHub tarzi zincir
     val totalAvoidanceDays: Int
+)
+
+data class ScorePoint(
+    val epochDay: Long,
+    val scorePercent: Float // 0f..100f
+)
+
+data class WeekdayStat(
+    val dayIndex: Int, // 0=Pzt .. 6=Paz
+    val shortLabel: String,
+    val completedCount: Int,
+    val totalOpportunities: Int,
+    val successPercent: Int
+)
+
+data class WeeklyBarStat(
+    val weekStartEpochDay: Long,
+    val label: String,
+    val completedDays: Int,
+    val targetDays: Int
+)
+
+data class NumericLogPoint(
+    val epochDay: Long,
+    val value: Double,
+    val meetsTarget: Boolean
+)
+
+data class HabitDetailData(
+    val habit: HabitEntity,
+    val identity: IdentityEntity?,
+    val stack: HabitStackEntity?,
+    val stages: List<HabitStageEntity>,
+    val contract: com.example.data.local.entity.ContractEntity?,
+    val todayLog: com.example.data.local.entity.HabitLogEntity?,
+    val strengthScorePercent: Int,
+    val currentStreakDays: Int,
+    val longestStreakDays: Int,
+    val totalCompletions: Int,
+    val last30DaysSuccessPercent: Int,
+    val totalIdentityVotes: Int,
+    val isInRecoveryMode: Boolean,
+    val scoreHistory: List<ScorePoint>,
+    val weekdayStats: List<WeekdayStat>,
+    val strongestWeekday: WeekdayStat?,
+    val weakestWeekday: WeekdayStat?,
+    val weeklyMomentum: List<WeeklyBarStat>,
+    val numericHistory: List<NumericLogPoint>,
+    val numericAverage: Double?,
+    val numericBest: Double?,
+    val heatmap91Days: List<ChainDayCell>,
+    val recentLogs: List<com.example.data.local.entity.HabitLogEntity>
+)
+
+data class HabitEditDraft(
+    val title: String,
+    val promptQuestion: String,
+    val drivingReasons: String,
+    val obstaclePlan: String,
+    val cueLocation: String,
+    val triggerEnvironmentNote: String,
+    val temptationBundle: String,
+    val motivationRitual: String,
+    val avoidanceBenefitLabel: String,
+    val twoMinuteVersion: String,
+    val commitmentNote: String,
+    val microRewardText: String,
+    val targetValue: Double?,
+    val targetUnit: String,
+    val frequencyPerWeek: Int,
+    val iconKey: String = ""
 )
 
 data class EmotionIntensityBadge(
@@ -125,5 +282,6 @@ data class CreateHabitDraft(
     val microRewardText: String,
     val contractPartnerName: String,
     val contractConsequence: String,
-    val enableReminder: Boolean
+    val enableReminder: Boolean,
+    val iconKey: String = ""
 )

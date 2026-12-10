@@ -19,15 +19,24 @@ import com.example.domain.model.ChainDayCell
 import com.example.domain.model.CreateHabitDraft
 import com.example.domain.model.GoldilocksSuggestion
 import com.example.domain.model.HabitDashboardItem
+import com.example.domain.model.HabitDetailData
+import com.example.domain.model.HabitEditDraft
 import com.example.domain.model.LocalDayHelper
+import com.example.domain.model.NumericLogPoint
+import com.example.domain.model.ScorePoint
+import com.example.domain.model.WeekdayStat
+import com.example.domain.model.WeeklyBarStat
 import com.example.domain.repository.HabitRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlin.math.pow
+import kotlin.math.roundToInt
 
 class HabitRepositoryImpl(
     private val habitDao: HabitDao,
     private val reminderDao: ReminderDao,
-    private val onRescheduleRequested: () -> Unit
+    private val onRescheduleRequested: () -> Unit,
+    private val onHabitsChanged: () -> Unit = {}
 ) : HabitRepository {
 
     override fun observeIdentities(): Flow<List<IdentityEntity>> = habitDao.observeIdentities()
@@ -112,8 +121,6 @@ class HabitRepositoryImpl(
                 }
 
                 // Goldilocks Alani kontrolu:
-                // Son 5 gunun 5'inde tam tamamlandiysa ve henuz 3. safhada degilse -> +%4 artis oner
-                // Son 4 gunde 3+ kez aksadiysa ve 1. safhadan yukaridysa -> 2 dk kolaylastirma oner
                 val last5Full = (0L..4L).count { logByDay[today - it]?.status == HabitLogStatus.FULL }
                 val last4Missed = (1L..4L).count { !isCompletedOn(today - it) }
                 val goldilocks = when {
@@ -153,6 +160,8 @@ class HabitRepositoryImpl(
                     stack = stackMap[habit.id],
                     stages = stageMap[habit.id].orEmpty().sortedBy { it.stageOrder },
                     todayStatus = todayLog?.status,
+                    todayMeasuredValue = todayLog?.measuredValue,
+                    todayNote = todayLog?.note.orEmpty(),
                     activeStreakDays = streak,
                     isInRecoveryMode = isInRecoveryMode,
                     goldilocksSuggestion = goldilocks,
@@ -162,6 +171,232 @@ class HabitRepositoryImpl(
             }
         }
     }
+
+    override fun observeHabitDetail(habitId: Long): Flow<HabitDetailData?> {
+        val metaFlow = combine(
+            habitDao.observeHabitById(habitId),
+            habitDao.observeIdentities(),
+            habitDao.observeStackForHabit(habitId),
+            habitDao.observeStagesForHabit(habitId),
+            habitDao.observeContractForHabit(habitId)
+        ) { habit, identities, stack, stages, contract ->
+            DetailMetaBundle(
+                habit = habit,
+                identity = habit?.identityId?.let { id -> identities.firstOrNull { it.id == id } },
+                stack = stack,
+                stages = stages.sortedBy { it.stageOrder },
+                contract = contract
+            )
+        }
+
+        return combine(
+            metaFlow,
+            habitDao.observeLogsForHabit(habitId)
+        ) { meta, logs ->
+            val habit = meta.habit ?: return@combine null
+            val today = LocalDayHelper.todayEpochDay()
+            val logByDay = logs.associateBy { it.dateEpochDay }
+            val todayLog = logByDay[today]
+
+            fun isDone(day: Long): Boolean {
+                val st = logByDay[day]?.status
+                return st == HabitLogStatus.FULL || st == HabitLogStatus.TWO_MINUTE || st == HabitLogStatus.AVOIDED
+            }
+
+            val earliestLogDay = logs.minOfOrNull { it.dateEpochDay } ?: (today - 29L)
+            val startDay = minOf(earliestLogDay, today - 29L)
+            val totalSpanDays = (today - startDay + 1L).coerceAtLeast(1L)
+
+            // 1. Loop-uyumlu ustel Aliskanlik Gucu (0..100%) zaman serisi
+            val freq = habit.frequencyPerWeek.coerceIn(1, 7) / 7.0
+            val multiplier = 0.5.pow(1.0 / (13.0 * freq))
+            var runningScore = 0.0
+            val scoreHistory = ArrayList<ScorePoint>(totalSpanDays.toInt().coerceAtMost(400))
+            val isBad = habit.type == HabitType.BAD
+            val targetVal = habit.targetValue?.takeIf { it > 0.0 }
+
+            for (day in startDay..today) {
+                val log = logByDay[day]
+                val dayCredit = when {
+                    log == null || log.status == HabitLogStatus.SKIPPED -> 0.0
+                    targetVal != null && log.measuredValue != null -> {
+                        if (isBad) {
+                            if (log.measuredValue <= targetVal) 1.0
+                            else (targetVal / log.measuredValue).coerceIn(0.0, 0.75)
+                        } else {
+                            (log.measuredValue / targetVal).coerceIn(0.0, 1.0)
+                        }
+                    }
+                    log.status == HabitLogStatus.FULL || log.status == HabitLogStatus.AVOIDED -> 1.0
+                    log.status == HabitLogStatus.TWO_MINUTE -> 0.65
+                    else -> 0.0
+                }
+                runningScore = runningScore * multiplier + dayCredit * (1.0 - multiplier)
+                scoreHistory.add(ScorePoint(epochDay = day, scorePercent = (runningScore * 100.0).toFloat()))
+            }
+
+            val currentStrengthPercent = scoreHistory.lastOrNull()?.scorePercent?.roundToInt()?.coerceIn(0, 100) ?: 0
+
+            // 2. Mevcut seri (Asla Iki Kez Atlama korumali) ve en uzun seri
+            val yesterdayDone = isDone(today - 1)
+            val twoDaysAgoDone = isDone(today - 2)
+            val isInRecoveryMode = todayLog == null && !yesterdayDone && twoDaysAgoDone
+
+            var currentStreak = 0
+            var misses = 0
+            var cursor = if (isDone(today)) today else today - 1
+            while (cursor >= startDay - 1) {
+                if (isDone(cursor)) {
+                    currentStreak++
+                    misses = 0
+                } else {
+                    misses++
+                    if (misses >= 2 || (currentStreak == 0 && !isInRecoveryMode)) break
+                }
+                cursor--
+            }
+
+            var longestStreak = 0
+            var tempStreak = 0
+            for (day in startDay..today) {
+                if (isDone(day)) {
+                    tempStreak++
+                    if (tempStreak > longestStreak) longestStreak = tempStreak
+                } else {
+                    tempStreak = 0
+                }
+            }
+            if (currentStreak > longestStreak) longestStreak = currentStreak
+
+            // 3. Genel KPI metrikleri
+            val totalCompletions = logs.count {
+                it.status == HabitLogStatus.FULL || it.status == HabitLogStatus.TWO_MINUTE || it.status == HabitLogStatus.AVOIDED
+            }
+            val totalVotes = logs.sumOf { it.votesEarned }
+            val last30Done = (0L..29L).count { isDone(today - it) }
+            val expected30 = ((habit.frequencyPerWeek.coerceIn(1, 7) / 7.0) * 30.0).coerceAtLeast(1.0)
+            val last30Percent = ((last30Done / expected30) * 100.0).roundToInt().coerceIn(0, 100)
+
+            // 4. Haftanin gunlerine gore performans (Pzt..Paz)
+            val dayNames = listOf("Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz")
+            val dayDoneCounts = IntArray(7)
+            val dayTotalCounts = IntArray(7)
+            val weekdayLookbackStart = maxOf(startDay, today - 89L)
+            for (day in weekdayLookbackStart..today) {
+                val dow = LocalDayHelper.dayOfWeekIndexFromEpochDay(day)
+                dayTotalCounts[dow]++
+                if (isDone(day)) dayDoneCounts[dow]++
+            }
+            val weekdayStats = (0..6).map { idx ->
+                val opp = dayTotalCounts[idx].coerceAtLeast(1)
+                val pct = ((dayDoneCounts[idx].toDouble() / opp) * 100.0).roundToInt().coerceIn(0, 100)
+                WeekdayStat(
+                    dayIndex = idx,
+                    shortLabel = dayNames[idx],
+                    completedCount = dayDoneCounts[idx],
+                    totalOpportunities = dayTotalCounts[idx],
+                    successPercent = pct
+                )
+            }
+            val hasAnyDone = weekdayStats.any { it.completedCount > 0 }
+            val strongestWeekday = if (hasAnyDone) weekdayStats.maxByOrNull { it.successPercent } else null
+            val weakestWeekday = if (hasAnyDone) weekdayStats.minByOrNull { it.successPercent } else null
+
+            // 5. Son 12 haftalik momentum cubuklari
+            val todayDow = LocalDayHelper.dayOfWeekIndexFromEpochDay(today)
+            val currentWeekMonday = today - todayDow.toLong()
+            val weeklyMomentum = (11 downTo 0).map { weeksAgo ->
+                val weekStart = currentWeekMonday - (weeksAgo * 7L)
+                val weekEnd = minOf(weekStart + 6L, today)
+                var done = 0
+                for (d in weekStart..weekEnd) {
+                    if (isDone(d)) done++
+                }
+                WeeklyBarStat(
+                    weekStartEpochDay = weekStart,
+                    label = LocalDayHelper.formatEpochDayShort(weekStart),
+                    completedDays = done,
+                    targetDays = habit.frequencyPerWeek.coerceIn(1, 7)
+                )
+            }
+
+            // 6. Sayisal olcum gecmisi (Sigara adedi, Kitap suresi, Dis fircalama vb.)
+            val numericLogs = logs
+                .filter { it.measuredValue != null }
+                .sortedBy { it.dateEpochDay }
+            val numericHistory = numericLogs.map { log ->
+                val v = log.measuredValue ?: 0.0
+                val meets = when {
+                    targetVal == null -> v > 0.0
+                    isBad -> v <= targetVal
+                    else -> v >= targetVal
+                }
+                NumericLogPoint(epochDay = log.dateEpochDay, value = v, meetsTarget = meets)
+            }
+            val numericAverage = numericHistory.takeLast(30)
+                .takeIf { it.isNotEmpty() }
+                ?.map { it.value }
+                ?.average()
+            val numericBest = numericHistory.takeIf { it.isNotEmpty() }?.let { list ->
+                if (isBad) list.minOf { it.value } else list.maxOf { it.value }
+            }
+
+            // 7. 91 gunluk (13 hafta) isi haritasi
+            val heatmap91 = (90 downTo 0).map { offset ->
+                val day = today - offset
+                val log = logByDay[day]
+                val state = when (log?.status) {
+                    HabitLogStatus.FULL -> ChainCellState.COMPLETED_FULL
+                    HabitLogStatus.TWO_MINUTE -> ChainCellState.COMPLETED_TWO_MIN
+                    HabitLogStatus.AVOIDED -> ChainCellState.AVOIDED
+                    else -> {
+                        val prevDone = isDone(day - 1)
+                        val nextDone = day < today && isDone(day + 1)
+                        if (prevDone && (nextDone || day == today - 1)) {
+                            ChainCellState.RECOVERY_PROTECTED
+                        } else {
+                            ChainCellState.EMPTY
+                        }
+                    }
+                }
+                ChainDayCell(epochDay = day, state = state, isToday = day == today)
+            }
+
+            HabitDetailData(
+                habit = habit,
+                identity = meta.identity,
+                stack = meta.stack,
+                stages = meta.stages,
+                contract = meta.contract,
+                todayLog = todayLog,
+                strengthScorePercent = currentStrengthPercent,
+                currentStreakDays = currentStreak,
+                longestStreakDays = longestStreak,
+                totalCompletions = totalCompletions,
+                last30DaysSuccessPercent = last30Percent,
+                totalIdentityVotes = totalVotes,
+                isInRecoveryMode = isInRecoveryMode,
+                scoreHistory = scoreHistory,
+                weekdayStats = weekdayStats,
+                strongestWeekday = strongestWeekday,
+                weakestWeekday = weakestWeekday,
+                weeklyMomentum = weeklyMomentum,
+                numericHistory = numericHistory,
+                numericAverage = numericAverage,
+                numericBest = numericBest,
+                heatmap91Days = heatmap91,
+                recentLogs = logs.take(45)
+            )
+        }
+    }
+
+    private data class DetailMetaBundle(
+        val habit: HabitEntity?,
+        val identity: IdentityEntity?,
+        val stack: HabitStackEntity?,
+        val stages: List<HabitStageEntity>,
+        val contract: ContractEntity?
+    )
 
     override suspend fun getHabitById(habitId: Long): HabitEntity? = habitDao.getHabitById(habitId)
 
@@ -198,7 +433,8 @@ class HabitRepositoryImpl(
                 twoMinuteVersion = draft.twoMinuteVersion.trim(),
                 currentStageIndex = 1,
                 commitmentNote = draft.commitmentNote.trim(),
-                microRewardText = draft.microRewardText.trim()
+                microRewardText = draft.microRewardText.trim(),
+                iconKey = draft.iconKey.trim()
             )
         )
 
@@ -251,7 +487,32 @@ class HabitRepositoryImpl(
             onRescheduleRequested()
         }
 
+        onHabitsChanged()
         return habitId
+    }
+
+    override suspend fun updateHabitDetails(habitId: Long, draft: HabitEditDraft) {
+        val existing = habitDao.getHabitById(habitId) ?: return
+        habitDao.updateHabit(
+            existing.copy(
+                title = draft.title.trim().ifBlank { existing.title },
+                promptQuestion = draft.promptQuestion.trim(),
+                drivingReasons = draft.drivingReasons.trim(),
+                obstaclePlan = draft.obstaclePlan.trim(),
+                cueLocation = draft.cueLocation.trim(),
+                triggerEnvironmentNote = draft.triggerEnvironmentNote.trim(),
+                temptationBundle = draft.temptationBundle.trim(),
+                motivationRitual = draft.motivationRitual.trim(),
+                avoidanceBenefitLabel = draft.avoidanceBenefitLabel.trim(),
+                twoMinuteVersion = draft.twoMinuteVersion.trim(),
+                commitmentNote = draft.commitmentNote.trim(),
+                microRewardText = draft.microRewardText.trim(),
+                targetValue = draft.targetValue,
+                targetUnit = draft.targetUnit.trim(),
+                frequencyPerWeek = draft.frequencyPerWeek.coerceIn(1, 7),
+                iconKey = draft.iconKey.trim()
+            )
+        )
     }
 
     override suspend fun toggleHabitCompletion(
@@ -261,18 +522,73 @@ class HabitRepositoryImpl(
     ): Boolean {
         val habit = habitDao.getHabitById(habitId) ?: return false
         val existing = habitDao.getLogForDate(habitId, dateEpochDay)
-        return if (existing != null && existing.status == status) {
+        val result = if (existing != null && existing.status == status) {
             habitDao.removeCompletionAndVote(habitId, dateEpochDay, habit.identityId)
             false
         } else {
+            val votes = if (status == HabitLogStatus.SKIPPED) 0 else 1
+            if (existing != null && existing.votesEarned > 0 && votes == 0 && habit.identityId != null) {
+                habitDao.adjustIdentityVotes(habit.identityId, -existing.votesEarned)
+            }
             habitDao.recordCompletionAndVote(
                 log = HabitLogEntity(
                     habitId = habitId,
                     dateEpochDay = dateEpochDay,
                     status = status,
-                    votesEarned = 1
+                    votesEarned = votes,
+                    measuredValue = existing?.measuredValue,
+                    note = existing?.note.orEmpty()
                 ),
                 identityId = habit.identityId
+            )
+        }
+        onHabitsChanged()
+        return result
+    }
+
+    override suspend fun logHabitWithValue(
+        habitId: Long,
+        status: HabitLogStatus,
+        dateEpochDay: Long,
+        measuredValue: Double?,
+        note: String
+    ): Boolean {
+        val habit = habitDao.getHabitById(habitId) ?: return false
+        val votes = if (status == HabitLogStatus.SKIPPED) 0 else 1
+        val result = habitDao.recordCompletionAndVote(
+            log = HabitLogEntity(
+                habitId = habitId,
+                dateEpochDay = dateEpochDay,
+                status = status,
+                votesEarned = votes,
+                measuredValue = measuredValue,
+                note = note.trim()
+            ),
+            identityId = habit.identityId
+        )
+        onHabitsChanged()
+        return result
+    }
+
+    override suspend fun saveDailyLogNote(
+        habitId: Long,
+        dateEpochDay: Long,
+        note: String
+    ) {
+        val existing = habitDao.getLogForDate(habitId, dateEpochDay)
+        val trimmed = note.trim()
+        if (existing != null) {
+            habitDao.upsertLog(existing.copy(note = trimmed))
+        } else if (trimmed.isNotEmpty()) {
+            habitDao.upsertLog(
+                HabitLogEntity(
+                    habitId = habitId,
+                    dateEpochDay = dateEpochDay,
+                    status = HabitLogStatus.SKIPPED,
+                    votesEarned = 0,
+                    note = trimmed,
+                    completedAt = LocalDayHelper.epochDayToNoonMillis(dateEpochDay)
+                )
             )
         }
     }
@@ -283,7 +599,7 @@ class HabitRepositoryImpl(
     ): Boolean {
         val habit = habitDao.getHabitById(habitId) ?: return false
         val today = LocalDayHelper.todayEpochDay()
-        return habitDao.recordCompletionAndVote(
+        val result = habitDao.recordCompletionAndVote(
             log = HabitLogEntity(
                 habitId = habitId,
                 dateEpochDay = today,
@@ -292,6 +608,8 @@ class HabitRepositoryImpl(
             ),
             identityId = habit.identityId
         )
+        onHabitsChanged()
+        return result
     }
 
     override suspend fun adjustHabitStage(habitId: Long, newStageIndex: Int) {
@@ -302,5 +620,14 @@ class HabitRepositoryImpl(
         habitDao.archiveHabit(habitId)
         reminderDao.deleteScheduleForHabit(habitId)
         onRescheduleRequested()
+        onHabitsChanged()
+    }
+
+    override fun observeArchivedHabits(): Flow<List<HabitEntity>> =
+        habitDao.observeArchivedHabits()
+
+    override suspend fun restoreHabit(habitId: Long) {
+        habitDao.restoreHabit(habitId)
+        onHabitsChanged()
     }
 }

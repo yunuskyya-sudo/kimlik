@@ -2,9 +2,14 @@
     <string name="app_name">Kimlik &amp; İz</string>
 
     <!-- Navigation -->
-    <string name="nav_today">Bugün</string>
+    <string name="nav_today">Alışkanlık</string>
+    <string name="nav_plan_notes">Plan &amp; Not</string>
     <string name="nav_awareness">Farkındalık</string>
     <string name="nav_settings">Ayarlar</string>
+
+    <!-- Widget -->
+    <string name="widget_name">Kimlik &amp; İz Hızlı Alışkanlık</string>
+    <string name="widget_description">Ana ekrandan tek dokunuşla günlük alışkanlıklarını işaretle ve takip et.</string>
 
     <!-- Onboarding -->
     <string name="onboarding_title_identity">Kim olmak istiyorsun?</string>

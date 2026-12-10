@@ -14,6 +14,8 @@ import com.example.data.local.entity.ThoughtCategoryEntity
 import com.example.domain.model.AwarenessEntrySummary
 import com.example.domain.model.CreateHabitDraft
 import com.example.domain.model.HabitDashboardItem
+import com.example.domain.model.HabitDetailData
+import com.example.domain.model.HabitEditDraft
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -24,6 +26,7 @@ interface HabitRepository {
     fun observeIdentities(): Flow<List<IdentityEntity>>
     fun observeTotalVotes(): Flow<Int>
     fun observeDashboardHabits(): Flow<List<HabitDashboardItem>>
+    fun observeHabitDetail(habitId: Long): Flow<HabitDetailData?>
     fun observeAllHabitLogsForExport(): Flow<List<com.example.domain.model.HabitLogExportRow>>
     fun observeScorecardItems(): Flow<List<ScorecardItemEntity>>
     suspend fun getHabitById(habitId: Long): HabitEntity?
@@ -31,14 +34,29 @@ interface HabitRepository {
     suspend fun addScorecardItem(behavior: String, rating: ScorecardRating): Long
     suspend fun deleteScorecardItem(id: Long)
     suspend fun createHabit(draft: CreateHabitDraft): Long
+    suspend fun updateHabitDetails(habitId: Long, draft: HabitEditDraft)
     suspend fun toggleHabitCompletion(
         habitId: Long,
         status: HabitLogStatus,
         dateEpochDay: Long
     ): Boolean
+    suspend fun logHabitWithValue(
+        habitId: Long,
+        status: HabitLogStatus,
+        dateEpochDay: Long,
+        measuredValue: Double?,
+        note: String = ""
+    ): Boolean
+    suspend fun saveDailyLogNote(
+        habitId: Long,
+        dateEpochDay: Long,
+        note: String
+    )
     suspend fun completeHabitFromNotification(habitId: Long, status: HabitLogStatus): Boolean
     suspend fun adjustHabitStage(habitId: Long, newStageIndex: Int)
     suspend fun archiveHabit(habitId: Long)
+    fun observeArchivedHabits(): Flow<List<HabitEntity>>
+    suspend fun restoreHabit(habitId: Long)
 }
 
 interface AwarenessRepository {
@@ -48,8 +66,10 @@ interface AwarenessRepository {
     fun observeAutomaticThoughts(): Flow<List<AutomaticThoughtEntity>>
     fun observeAllEntries(): Flow<List<AwarenessEntrySummary>>
     fun observeRecentEntries(limit: Int = 40): Flow<List<AwarenessEntrySummary>>
+    fun observeEntriesForHabit(habitId: Long): Flow<List<AwarenessEntrySummary>>
     fun searchEntries(query: String): Flow<List<AwarenessEntrySummary>>
     fun observeReflectionForToday(): Flow<ReflectionNoteEntity?>
+    fun observeRecentReflections(limit: Int = 30): Flow<List<ReflectionNoteEntity>>
     suspend fun addActivityTag(name: String): Long
     suspend fun addEmotionTag(name: String, valence: Int = 0): Long
     suspend fun addAutomaticThought(text: String, categoryId: Long?): Long

@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material.icons.rounded.ViewStream
@@ -90,19 +91,26 @@ fun AppearanceStudioSheet(
                     style = MaterialTheme.typography.headlineSmall
                 )
                 Text(
-                    text = "Bugün ekranının düzenini, kart stilini ve renk atmosferini anlık olarak özelleştir.",
+                    text = "Alışkanlık ekranının düzenini, kart stilini ve renk atmosferini anlık olarak özelleştir.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
-            // 1. Aliskanlik Gorunum Modu
+            // 1. Aliskanlik Gorunum Modu (2x2 izgarada 4 duzen)
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Bugün Görünüm Düzeni", style = MaterialTheme.typography.titleSmall)
+                Text("Alışkanlık Görünüm Düzeni", style = MaterialTheme.typography.titleSmall)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    LayoutOptionTile(
+                        style = HabitLayoutStyle.QUICK_ENTRY,
+                        icon = Icons.Rounded.Checklist,
+                        selected = preferences.habitLayoutStyle == HabitLayoutStyle.QUICK_ENTRY,
+                        onClick = { onSelectLayout(HabitLayoutStyle.QUICK_ENTRY) },
+                        modifier = Modifier.weight(1f).testTag("layout_opt_quick")
+                    )
                     LayoutOptionTile(
                         style = HabitLayoutStyle.EDITORIAL_CARD,
                         icon = Icons.Rounded.ViewAgenda,
@@ -110,6 +118,11 @@ fun AppearanceStudioSheet(
                         onClick = { onSelectLayout(HabitLayoutStyle.EDITORIAL_CARD) },
                         modifier = Modifier.weight(1f).testTag("layout_opt_card")
                     )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     LayoutOptionTile(
                         style = HabitLayoutStyle.COMPACT_LIST,
                         icon = Icons.Rounded.ViewStream,

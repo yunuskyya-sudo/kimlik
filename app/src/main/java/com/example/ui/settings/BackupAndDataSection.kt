@@ -393,6 +393,7 @@ private fun LocalBackupRow(
 
 @Composable
 fun SampleDataManagementCard(
+    onImportPersonalHabits: () -> Unit,
     onLoadSampleData: () -> Unit,
     onRemoveSampleData: () -> Unit,
     onClearAllData: () -> Unit
@@ -410,14 +411,25 @@ fun SampleDataManagementCard(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
-                text = "Örnek Veriler & Temiz Başlangıç",
+                text = "Kişisel Alışkanlık Verileri & Temiz Başlangıç",
                 style = MaterialTheme.typography.titleMedium
             )
             Text(
-                text = "Uygulamayı keşfetmek için örnek senaryoları yükleyebilir, kendi verilerin bozulmadan yalnızca örnek verileri kaldırabilir veya tamamen sıfırdan başlayabilirsin.",
+                text = "Mevcut 13 alışkanlığını ve 90 günlük tüm geçmiş verilerini tek dokunuşla yeniden yükleyebilir veya verileri yönetebilirsin.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+
+            Button(
+                onClick = onImportPersonalHabits,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_import_personal_habits_btn")
+            ) {
+                Icon(Icons.Rounded.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Kişisel 13 Alışkanlığımı & 90g Geçmişi Yükle")
+            }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),

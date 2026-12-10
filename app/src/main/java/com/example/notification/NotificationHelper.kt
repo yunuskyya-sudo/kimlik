@@ -25,6 +25,7 @@ object NotificationHelper {
 
     const val DEST_TODAY = "today"
     const val DEST_AWARENESS = "awareness"
+    const val DEST_PROTOCOL = "protocol"
 
     const val ACTION_COMPLETE_FULL = "com.example.action.COMPLETE_FULL"
     const val ACTION_COMPLETE_TWO_MIN = "com.example.action.COMPLETE_TWO_MIN"
@@ -168,6 +169,49 @@ object NotificationHelper {
             .setAutoCancel(true)
             .setContentIntent(openPending)
             .addAction(0, context.getString(R.string.notif_action_record), openPending)
+            .build()
+
+        runCatching {
+            NotificationManagerCompat.from(context).notify(notificationId, notification)
+        }
+    }
+
+    fun showTransitionReminder(context: Context, isEveningExit: Boolean) {
+        if (!hasNotificationPermission(context)) return
+        createChannels(context)
+        val notificationId = if (isEveningExit) 30_173 else 30_223
+
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(EXTRA_DEEP_LINK_DEST, DEST_PROTOCOL)
+        }
+        val openPending = PendingIntent.getActivity(
+            context,
+            notificationId,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val title = if (isEveningExit) {
+            "17:30 Alan Değişimi Vakti"
+        } else {
+            "22:30 Dijital Kapanış & Ayna"
+        }
+        val body = if (isEveningExit) {
+            "Masa başından kalk, ekranı bırak ve 2 dakikalık adımla dışarı çık — akşam çöküşünü kır."
+        } else {
+            "Telefonu yatağın uzağına koy, 2 dakika Hesap Verebilirlik Aynası yap ve dingin uykuya geç."
+        }
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_HABITS)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(openPending)
+            .addAction(0, "Protokolü Aç", openPending)
             .build()
 
         runCatching {

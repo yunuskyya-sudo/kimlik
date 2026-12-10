@@ -61,6 +61,7 @@ import com.example.R
 import com.example.data.local.HabitType
 import com.example.data.local.entity.IdentityEntity
 import com.example.domain.model.LocalDayHelper
+import com.example.ui.components.HabitIconPickerSection
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -264,6 +265,13 @@ private fun Law1Step(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("wizard_habit_title_input")
+    )
+
+    HabitIconPickerSection(
+        selectedKey = state.iconKey,
+        habitTitle = state.title,
+        habitType = state.type,
+        onSelectKey = viewModel::updateIconKey
     )
 
     if (state.type == HabitType.GOOD) {

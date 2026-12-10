@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.AppContainer
 import com.example.data.local.ReminderMode
+import com.example.data.local.entity.HabitEntity
 import com.example.data.local.entity.ReminderScheduleEntity
 import com.example.data.preferences.AppColorPalette
 import com.example.data.preferences.CardDesignStyle
@@ -49,6 +50,10 @@ class SettingsViewModel(
     val allHabitLogs: StateFlow<List<HabitLogExportRow>> = container.habitRepository.observeAllHabitLogsForExport()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    // Arsivlenmis aliskanliklar (Geri Alma ekrani icin)
+    val archivedHabits: StateFlow<List<HabitEntity>> = container.habitRepository.observeArchivedHabits()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     private val _localBackups = MutableStateFlow<List<LocalBackupInfo>>(emptyList())
     val localBackups: StateFlow<List<LocalBackupInfo>> = _localBackups.asStateFlow()
 
@@ -90,6 +95,73 @@ class SettingsViewModel(
 
     fun setScreenPrivacy(enabled: Boolean) {
         viewModelScope.launch { preferencesStore.setScreenPrivacyEnabled(enabled) }
+    }
+
+    fun setTransition1730Enabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesStore.setTransition1730Enabled(enabled)
+            reminderScheduler.scheduleTransitionReminders(
+                enabled1730 = enabled,
+                enabled2230 = preferences.value.transition2230Enabled
+            )
+            _statusMessage.value = if (enabled) {
+                "17:30 Alan Değişimi bildirimi aktif edildi."
+            } else {
+                "17:30 Alan Değişimi bildirimi kapatıldı."
+            }
+        }
+    }
+
+    fun setTransition2230Enabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesStore.setTransition2230Enabled(enabled)
+            reminderScheduler.scheduleTransitionReminders(
+                enabled1730 = preferences.value.transition1730Enabled,
+                enabled2230 = enabled
+            )
+            _statusMessage.value = if (enabled) {
+                "22:30 Dijital Kapanış & Ayna bildirimi aktif edildi."
+            } else {
+                "22:30 Dijital Kapanış bildirimi kapatıldı."
+            }
+        }
+    }
+
+    fun setupLoginAccount(username: String, password: String) {
+        viewModelScope.launch {
+            preferencesStore.setupLoginAccount(username, password)
+            _statusMessage.value = "@${username.trim()} için giriş oluşturuldu. Çıkış yapmadıkça oturumun açık kalır."
+        }
+    }
+
+    fun logoutSession() {
+        viewModelScope.launch {
+            preferencesStore.setLoggedIn(false)
+        }
+    }
+
+    fun updateLoginPassword(newPassword: String) {
+        viewModelScope.launch {
+            val currentUser = preferences.value.loginUsername
+            if (currentUser.isNotBlank()) {
+                preferencesStore.updateLoginPassword(currentUser, newPassword)
+                _statusMessage.value = "Giriş şifren güncellendi."
+            }
+        }
+    }
+
+    fun disableLoginAccount() {
+        viewModelScope.launch {
+            preferencesStore.disableLoginAccount()
+            _statusMessage.value = "Giriş koruması kaldırıldı."
+        }
+    }
+
+    fun restoreArchivedHabit(habit: HabitEntity) {
+        viewModelScope.launch {
+            container.habitRepository.restoreHabit(habit.id)
+            _statusMessage.value = "\"${habit.title}\" geçmiş kayıtlarıyla tekrar aktif edildi."
+        }
     }
 
     fun setAutoBackupEnabled(enabled: Boolean) {
@@ -216,6 +288,20 @@ class SettingsViewModel(
                 .sorted()
                 .joinToString(",")
             current.copy(fixedMinutesCsv = updated)
+        }
+    }
+
+    fun importPersonalHabitsNow() {
+        viewModelScope.launch {
+            _isBackupBusy.value = true
+            val res = container.importBundledPersonalHabits(removeGenericSamplesFirst = true)
+            _isBackupBusy.value = false
+            res.onSuccess { imported ->
+                _statusMessage.value =
+                    "Kişisel ${imported.habitsImported} alışkanlığın ve ${imported.logsImported} günlük geçmiş kaydın yüklendi."
+            }.onFailure {
+                _statusMessage.value = "Kişisel veriler yüklenemedi: ${it.localizedMessage ?: "Bilinmeyen hata"}"
+            }
         }
     }
 

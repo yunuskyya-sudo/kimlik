@@ -38,6 +38,9 @@ class AwarenessRepositoryImpl(
     override fun observeRecentEntries(limit: Int): Flow<List<AwarenessEntrySummary>> =
         mapEntriesToSummary(awarenessDao.observeRecentEntries(limit))
 
+    override fun observeEntriesForHabit(habitId: Long): Flow<List<AwarenessEntrySummary>> =
+        mapEntriesToSummary(awarenessDao.observeEntriesForHabit(habitId))
+
     override fun searchEntries(query: String): Flow<List<AwarenessEntrySummary>> {
         val cleaned = query.trim().replace("\"", "")
         if (cleaned.isEmpty()) return observeRecentEntries(50)
@@ -112,6 +115,9 @@ class AwarenessRepositoryImpl(
 
     override fun observeReflectionForToday(): Flow<ReflectionNoteEntity?> =
         awarenessDao.observeReflectionForDay(LocalDayHelper.todayEpochDay())
+
+    override fun observeRecentReflections(limit: Int): Flow<List<ReflectionNoteEntity>> =
+        awarenessDao.observeRecentReflections(limit)
 
     override suspend fun addActivityTag(name: String): Long {
         val trimmed = name.trim()

@@ -30,6 +30,9 @@ interface AwarenessDao {
     @Query("SELECT * FROM awareness_entries ORDER BY createdAt DESC LIMIT :limit")
     fun observeRecentEntries(limit: Int = 50): Flow<List<AwarenessEntryEntity>>
 
+    @Query("SELECT * FROM awareness_entries WHERE linkedHabitId = :habitId ORDER BY createdAt DESC")
+    fun observeEntriesForHabit(habitId: Long): Flow<List<AwarenessEntryEntity>>
+
     @Query(
         """
         SELECT awareness_entries.* FROM awareness_entries
@@ -118,6 +121,9 @@ interface AwarenessDao {
     // --- Reflection Notes ("Gunde Bir Satir") ---
     @Query("SELECT * FROM reflection_notes WHERE dateEpochDay = :epochDay LIMIT 1")
     fun observeReflectionForDay(epochDay: Long): Flow<ReflectionNoteEntity?>
+
+    @Query("SELECT * FROM reflection_notes ORDER BY dateEpochDay DESC LIMIT :limit")
+    fun observeRecentReflections(limit: Int = 30): Flow<List<ReflectionNoteEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertReflectionNote(note: ReflectionNoteEntity): Long

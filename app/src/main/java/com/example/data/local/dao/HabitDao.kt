@@ -49,8 +49,14 @@ interface HabitDao {
     @Query("SELECT * FROM habits WHERE isArchived = 0 ORDER BY createdAt ASC")
     fun observeActiveHabits(): Flow<List<HabitEntity>>
 
+    @Query("SELECT * FROM habits WHERE isArchived = 1 ORDER BY createdAt DESC")
+    fun observeArchivedHabits(): Flow<List<HabitEntity>>
+
     @Query("SELECT * FROM habits WHERE id = :habitId")
     suspend fun getHabitById(habitId: Long): HabitEntity?
+
+    @Query("SELECT * FROM habits WHERE id = :habitId LIMIT 1")
+    fun observeHabitById(habitId: Long): Flow<HabitEntity?>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertHabit(habit: HabitEntity): Long
@@ -64,9 +70,15 @@ interface HabitDao {
     @Query("UPDATE habits SET isArchived = 1 WHERE id = :habitId")
     suspend fun archiveHabit(habitId: Long)
 
+    @Query("UPDATE habits SET isArchived = 0 WHERE id = :habitId")
+    suspend fun restoreHabit(habitId: Long)
+
     // --- Habit Stacks ---
     @Query("SELECT * FROM habit_stacks")
     fun observeAllStacks(): Flow<List<HabitStackEntity>>
+
+    @Query("SELECT * FROM habit_stacks WHERE newHabitId = :habitId LIMIT 1")
+    fun observeStackForHabit(habitId: Long): Flow<HabitStackEntity?>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertStack(stack: HabitStackEntity): Long
@@ -75,12 +87,18 @@ interface HabitDao {
     @Query("SELECT * FROM habit_stages ORDER BY habitId, stageOrder ASC")
     fun observeAllStages(): Flow<List<HabitStageEntity>>
 
+    @Query("SELECT * FROM habit_stages WHERE habitId = :habitId ORDER BY stageOrder ASC")
+    fun observeStagesForHabit(habitId: Long): Flow<List<HabitStageEntity>>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertStages(stages: List<HabitStageEntity>)
 
     // --- Habit Logs ---
     @Query("SELECT * FROM habit_logs ORDER BY dateEpochDay DESC, completedAt DESC")
     fun observeAllLogs(): Flow<List<HabitLogEntity>>
+
+    @Query("SELECT * FROM habit_logs WHERE habitId = :habitId ORDER BY dateEpochDay DESC")
+    fun observeLogsForHabit(habitId: Long): Flow<List<HabitLogEntity>>
 
     @Query("SELECT * FROM habit_logs WHERE dateEpochDay >= :sinceEpochDay ORDER BY dateEpochDay DESC")
     fun observeLogsSince(sinceEpochDay: Long): Flow<List<HabitLogEntity>>
@@ -117,6 +135,9 @@ interface HabitDao {
     // --- Contracts ---
     @Query("SELECT * FROM contracts ORDER BY signedAt DESC")
     fun observeContracts(): Flow<List<ContractEntity>>
+
+    @Query("SELECT * FROM contracts WHERE habitId = :habitId ORDER BY signedAt DESC LIMIT 1")
+    fun observeContractForHabit(habitId: Long): Flow<ContractEntity?>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertContract(contract: ContractEntity): Long

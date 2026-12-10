@@ -21,6 +21,7 @@ data class HabitWizardUiState(
     val type: HabitType = HabitType.GOOD,
     val selectedIdentityId: Long? = null,
     val title: String = "",
+    val iconKey: String = "",
     // Law 1
     val cueHour: Int = 8,
     val cueMinute: Int = 30,
@@ -61,6 +62,8 @@ class HabitWizardViewModel(
     fun selectIdentity(id: Long?) = _uiState.update { it.copy(selectedIdentityId = id) }
 
     fun updateTitle(value: String) = _uiState.update { it.copy(title = value, validationError = null) }
+
+    fun updateIconKey(key: String) = _uiState.update { it.copy(iconKey = key) }
 
     fun updateCueTime(hour: Int, minute: Int) = _uiState.update {
         it.copy(cueHour = hour.coerceIn(0, 23), cueMinute = minute.coerceIn(0, 59))
@@ -168,7 +171,8 @@ class HabitWizardViewModel(
                     microRewardText = state.microRewardText,
                     contractPartnerName = state.contractPartnerName,
                     contractConsequence = state.contractConsequence,
-                    enableReminder = state.enableReminder
+                    enableReminder = state.enableReminder,
+                    iconKey = state.iconKey
                 )
             )
             _uiState.update { it.copy(isSaving = false) }

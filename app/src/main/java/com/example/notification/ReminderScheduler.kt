@@ -78,6 +78,50 @@ class ReminderScheduler(private val context: Context) {
         }
     }
 
+    fun scheduleTransitionReminders(enabled1730: Boolean, enabled2230: Boolean) {
+        cancelSlotRange(TRANSITION_1730_REQ_CODE, 1)
+        cancelSlotRange(TRANSITION_2230_REQ_CODE, 1)
+        val now = System.currentTimeMillis()
+
+        if (enabled1730) {
+            val trigger = computeNextDailyTrigger(
+                minuteOfDay = 17 * 60 + 30,
+                quietStart = 0,
+                quietEnd = 0,
+                quietDaysMask = 0,
+                nowMillis = now
+            )
+            if (trigger != null) {
+                scheduleExactOrInexact(
+                    requestCode = TRANSITION_1730_REQ_CODE,
+                    triggerAtMillis = trigger,
+                    intent = Intent(context, ReminderAlarmReceiver::class.java).apply {
+                        putExtra(ReminderAlarmReceiver.EXTRA_MODE, ReminderAlarmReceiver.MODE_TRANSITION_1730)
+                    }
+                )
+            }
+        }
+
+        if (enabled2230) {
+            val trigger = computeNextDailyTrigger(
+                minuteOfDay = 22 * 60 + 30,
+                quietStart = 0,
+                quietEnd = 0,
+                quietDaysMask = 0,
+                nowMillis = now
+            )
+            if (trigger != null) {
+                scheduleExactOrInexact(
+                    requestCode = TRANSITION_2230_REQ_CODE,
+                    triggerAtMillis = trigger,
+                    intent = Intent(context, ReminderAlarmReceiver::class.java).apply {
+                        putExtra(ReminderAlarmReceiver.EXTRA_MODE, ReminderAlarmReceiver.MODE_TRANSITION_2230)
+                    }
+                )
+            }
+        }
+    }
+
     /**
      * Kullanicinin sectigi ayara gore gunde yaklasik kac farkindalik bildirimi gelecegini hesaplar.
      */
@@ -329,6 +373,8 @@ class ReminderScheduler(private val context: Context) {
     companion object {
         private const val BASE_AWARENESS_REQ_CODE = 4000
         private const val BASE_HABIT_REQ_CODE = 7000
+        private const val TRANSITION_1730_REQ_CODE = 9101
+        private const val TRANSITION_2230_REQ_CODE = 9102
         private const val ROLLING_WINDOW_SLOTS = 12
     }
 }

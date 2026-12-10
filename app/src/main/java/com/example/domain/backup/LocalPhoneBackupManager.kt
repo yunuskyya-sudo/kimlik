@@ -268,6 +268,12 @@ object LocalPhoneBackupManager {
                     put("currentStageIndex", item.currentStageIndex)
                     put("commitmentNote", item.commitmentNote)
                     put("microRewardText", item.microRewardText)
+                    put("promptQuestion", item.promptQuestion)
+                    put("targetValue", item.targetValue ?: JSONObject.NULL)
+                    put("targetUnit", item.targetUnit)
+                    put("frequencyPerWeek", item.frequencyPerWeek)
+                    put("drivingReasons", item.drivingReasons)
+                    put("obstaclePlan", item.obstaclePlan)
                     put("isArchived", item.isArchived)
                     put("createdAt", item.createdAt)
                 })
@@ -307,6 +313,8 @@ object LocalPhoneBackupManager {
                     put("status", item.status.name)
                     put("votesEarned", item.votesEarned)
                     put("perceivedDifficulty", item.perceivedDifficulty)
+                    put("measuredValue", item.measuredValue ?: JSONObject.NULL)
+                    put("note", item.note)
                     put("completedAt", item.completedAt)
                 })
             }
@@ -486,6 +494,12 @@ object LocalPhoneBackupManager {
                 currentStageIndex = o.optInt("currentStageIndex", 1),
                 commitmentNote = o.optString("commitmentNote", ""),
                 microRewardText = o.optString("microRewardText", ""),
+                promptQuestion = o.optString("promptQuestion", ""),
+                targetValue = o.optNullableDouble("targetValue"),
+                targetUnit = o.optString("targetUnit", ""),
+                frequencyPerWeek = o.optInt("frequencyPerWeek", 7),
+                drivingReasons = o.optString("drivingReasons", ""),
+                obstaclePlan = o.optString("obstaclePlan", ""),
                 isArchived = o.optBoolean("isArchived", false),
                 createdAt = o.optLong("createdAt", System.currentTimeMillis())
             )
@@ -516,6 +530,8 @@ object LocalPhoneBackupManager {
                 status = runCatching { HabitLogStatus.valueOf(o.getString("status")) }.getOrDefault(HabitLogStatus.FULL),
                 votesEarned = o.optInt("votesEarned", 1),
                 perceivedDifficulty = o.optInt("perceivedDifficulty", 2),
+                measuredValue = o.optNullableDouble("measuredValue"),
+                note = o.optString("note", ""),
                 completedAt = o.optLong("completedAt", System.currentTimeMillis())
             )
         }
@@ -670,8 +686,7 @@ object LocalPhoneBackupManager {
             preferencesStore.restoreVisualAndPrivacyPreferences(
                 themePreference = runCatching { ThemePreference.valueOf(p.optString("themePreference")) }
                     .getOrDefault(ThemePreference.SYSTEM),
-                colorPalette = runCatching { AppColorPalette.valueOf(p.optString("colorPalette")) }
-                    .getOrDefault(AppColorPalette.SAGE_EDITORIAL),
+                colorPalette = AppColorPalette.fromStoredName(p.optString("colorPalette")),
                 habitLayoutStyle = runCatching { HabitLayoutStyle.valueOf(p.optString("habitLayoutStyle")) }
                     .getOrDefault(HabitLayoutStyle.EDITORIAL_CARD),
                 cardDesignStyle = runCatching { CardDesignStyle.valueOf(p.optString("cardDesignStyle")) }
@@ -707,4 +722,7 @@ object LocalPhoneBackupManager {
 
     private fun JSONObject.optNullableInt(key: String): Int? =
         if (!has(key) || isNull(key)) null else optInt(key)
+
+    private fun JSONObject.optNullableDouble(key: String): Double? =
+        if (!has(key) || isNull(key)) null else optDouble(key).takeIf { !it.isNaN() }
 }
