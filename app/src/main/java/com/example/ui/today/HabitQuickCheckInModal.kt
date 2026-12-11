@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -33,7 +34,9 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.SelfImprovement
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -46,6 +49,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -57,11 +61,13 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.delay
 import com.example.data.local.HabitLogStatus
 import com.example.data.local.HabitType
 import com.example.data.preferences.CardDesignStyle
@@ -85,6 +91,8 @@ fun HabitQuickCheckInModal(
     onDismiss: () -> Unit,
     onOpenDetail: () -> Unit,
     onSave: (selectedStatus: HabitLogStatus?, newMeasuredValue: Double?, note: String) -> Unit,
+    onAutoSave: ((selectedStatus: HabitLogStatus?, newMeasuredValue: Double?, note: String) -> Unit)? = null,
+    onUrgeClick: (() -> Unit)? = null,
     onSaveHabitEdit: (
         title: String,
         iconKey: String,
@@ -96,25 +104,84 @@ fun HabitQuickCheckInModal(
     onArchiveHabit: () -> Unit = {}
 ) {
     val isBad = item.habit.type == HabitType.BAD
-    val isNumeric = item.habit.targetValue != null
     val unit = item.habit.targetUnit.ifBlank { "adet" }
     val target = item.habit.targetValue
 
     var isEditMode by remember(item.habit.id) { mutableStateOf(false) }
     var confirmArchive by remember(item.habit.id) { mutableStateOf(false) }
 
-    // --- Check-in Modu State ---
+    // --- Check-in Modu State (habit.id'ye bagli: canli otomatik kayit yazarken imleci bozmaz) ---
     val primaryYesStatus = if (isBad) HabitLogStatus.AVOIDED else HabitLogStatus.FULL
-    var selectedStatus by remember(item.habit.id, item.todayStatus) {
+    var selectedStatus by remember(item.habit.id) {
         mutableStateOf(item.todayStatus)
     }
-    var valueText by remember(item.habit.id, item.todayMeasuredValue) {
+    var valueText by remember(item.habit.id) {
         mutableStateOf(
             item.todayMeasuredValue?.let { LocalDayHelper.formatDecimalCompact(it) }.orEmpty()
         )
     }
-    var noteText by remember(item.habit.id, item.todayNote) {
+    var noteText by remember(item.habit.id) {
         mutableStateOf(item.todayNote)
+    }
+    var hasAutoSavedOnce by remember(item.habit.id) { mutableStateOf(false) }
+    var lastPersistedTriple by remember(item.habit.id) {
+        mutableStateOf(Triple(item.todayStatus, item.todayMeasuredValue, item.todayNote.trim()))
+    }
+
+    fun computeNumericStatus(value: Double): HabitLogStatus = when {
+        target != null && isBad -> if (value <= target) HabitLogStatus.AVOIDED else HabitLogStatus.SKIPPED
+        target != null && value >= target -> HabitLogStatus.FULL
+        value > 0.0 -> HabitLogStatus.TWO_MINUTE
+        else -> HabitLogStatus.SKIPPED
+    }
+
+    fun persistNow(
+        status: HabitLogStatus?,
+        measuredVal: Double?,
+        note: String,
+        isExplicitClose: Boolean = false
+    ) {
+        val cleanNote = note.trim()
+        val currentTriple = Triple(status, measuredVal, cleanNote)
+        val changed = currentTriple != lastPersistedTriple
+        if (changed) {
+            lastPersistedTriple = currentTriple
+            hasAutoSavedOnce = true
+            val autoHandler = onAutoSave ?: onSave
+            autoHandler(status, measuredVal, cleanNote)
+        } else if (isExplicitClose && onAutoSave == null && !hasAutoSavedOnce) {
+            onSave(status, measuredVal, cleanNote)
+        }
+    }
+
+    fun flushAndDismiss() {
+        if (!isEditMode) {
+            val parsedVal = valueText.replace(",", ".").toDoubleOrNull()
+            val effectiveStatus = if (target != null) {
+                parsedVal?.let { computeNumericStatus(it) }
+            } else {
+                selectedStatus
+            }
+            persistNow(effectiveStatus, parsedVal, noteText, isExplicitClose = true)
+        }
+        onDismiss()
+    }
+
+    // Deger yazildiginda veya not degistiginde ekstra Kaydet tusuna gerek kalmadan aninda otomatik kaydet
+    LaunchedEffect(valueText, noteText, isEditMode) {
+        if (isEditMode) return@LaunchedEffect
+        val parsedVal = valueText.replace(",", ".").toDoubleOrNull()
+        val cleanNote = noteText.trim()
+        val effectiveStatus = if (target != null) {
+            parsedVal?.let { computeNumericStatus(it) }
+        } else {
+            selectedStatus
+        }
+        if (Triple(effectiveStatus, parsedVal, cleanNote) == lastPersistedTriple) return@LaunchedEffect
+        // Sayisal alanda gecici gecersiz giris (ornegin "12.") varken bekle
+        if (target != null && valueText.isNotBlank() && parsedVal == null) return@LaunchedEffect
+        delay(280)
+        persistNow(effectiveStatus, parsedVal, noteText)
     }
 
     // --- Duzenle Modu State ---
@@ -146,7 +213,7 @@ fun HabitQuickCheckInModal(
     val unitPresets = remember { listOf("dk", "sayfa", "adet", "bardak", "km") }
 
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = ::flushAndDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
@@ -363,7 +430,9 @@ fun HabitQuickCheckInModal(
                                             )
                                             .alpha(if (isNoSelected) 0.52f else 1f)
                                             .clickable {
-                                                selectedStatus = if (selectedStatus == primaryYesStatus) null else primaryYesStatus
+                                                val next = if (selectedStatus == primaryYesStatus) null else primaryYesStatus
+                                                selectedStatus = next
+                                                persistNow(next, null, noteText)
                                             }
                                             .testTag("modal_choice_yes"),
                                         contentAlignment = Alignment.Center
@@ -409,7 +478,9 @@ fun HabitQuickCheckInModal(
                                             )
                                             .alpha(if (isYesSelected) 0.52f else 1f)
                                             .clickable {
-                                                selectedStatus = if (isNoSelected) null else HabitLogStatus.SKIPPED
+                                                val next = if (isNoSelected) null else HabitLogStatus.SKIPPED
+                                                selectedStatus = next
+                                                persistNow(next, null, noteText)
                                             }
                                             .testTag("modal_choice_no"),
                                         contentAlignment = Alignment.Center
@@ -439,7 +510,9 @@ fun HabitQuickCheckInModal(
                                     FilterChip(
                                         selected = isTwoMinSelected,
                                         onClick = {
-                                            selectedStatus = if (isTwoMinSelected) null else HabitLogStatus.TWO_MINUTE
+                                            val next = if (isTwoMinSelected) null else HabitLogStatus.TWO_MINUTE
+                                            selectedStatus = next
+                                            persistNow(next, null, noteText)
                                         },
                                         leadingIcon = {
                                             Icon(
@@ -461,17 +534,14 @@ fun HabitQuickCheckInModal(
                             }
                             }
 
-                            // Sayisal Deger Bolumu (kilitsiz: -1 / +1 butonlariyla veya yazarak 20 -> 22 -> 23 aninda duzenlenebilir)
+                            // Sayisal Deger Bolumu (kilitsiz + otomatik kayitli: yazinca veya +/-/5-15-30 dokununca aninda kaydeder)
                             if (target != null) {
                                 fun applyNumericValue(newVal: Double) {
                                     val clamped = newVal.coerceAtLeast(0.0)
+                                    val nextStatus = computeNumericStatus(clamped)
                                     valueText = LocalDayHelper.formatDecimalCompact(clamped)
-                                    selectedStatus = when {
-                                        isBad -> if (clamped <= target) HabitLogStatus.AVOIDED else HabitLogStatus.SKIPPED
-                                        clamped >= target -> HabitLogStatus.FULL
-                                        clamped > 0.0 -> HabitLogStatus.TWO_MINUTE
-                                        else -> HabitLogStatus.SKIPPED
-                                    }
+                                    selectedStatus = nextStatus
+                                    persistNow(nextStatus, clamped, noteText)
                                 }
 
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -501,12 +571,7 @@ fun HabitQuickCheckInModal(
                                                 valueText = raw
                                                 val parsed = raw.replace(",", ".").toDoubleOrNull()
                                                 if (parsed != null) {
-                                                    selectedStatus = when {
-                                                        isBad -> if (parsed <= target) HabitLogStatus.AVOIDED else HabitLogStatus.SKIPPED
-                                                        parsed >= target -> HabitLogStatus.FULL
-                                                        parsed > 0.0 -> HabitLogStatus.TWO_MINUTE
-                                                        else -> HabitLogStatus.SKIPPED
-                                                    }
+                                                    selectedStatus = computeNumericStatus(parsed)
                                                 } else if (raw.isBlank()) {
                                                     selectedStatus = null
                                                 }
@@ -514,7 +579,13 @@ fun HabitQuickCheckInModal(
                                             label = { Text("Bugünkü değer ($unit)") },
                                             singleLine = true,
                                             shape = RoundedCornerShape(14.dp),
-                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                            keyboardOptions = KeyboardOptions(
+                                                keyboardType = KeyboardType.Decimal,
+                                                imeAction = ImeAction.Done
+                                            ),
+                                            keyboardActions = KeyboardActions(
+                                                onDone = { flushAndDismiss() }
+                                            ),
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .testTag("modal_numeric_input")
@@ -571,6 +642,62 @@ fun HabitQuickCheckInModal(
                                             color = statusColor,
                                             fontWeight = FontWeight.Medium,
                                             modifier = Modifier.testTag("modal_numeric_auto_status")
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (isBad && onUrgeClick != null) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
+                                    shape = RoundedCornerShape(14.dp),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .clickable {
+                                            val parsedVal = valueText.replace(",", ".").toDoubleOrNull()
+                                            val effectiveStatus = if (target != null) {
+                                                parsedVal?.let { computeNumericStatus(it) }
+                                            } else {
+                                                selectedStatus
+                                            }
+                                            persistNow(effectiveStatus, parsedVal, noteText)
+                                            onUrgeClick()
+                                        }
+                                        .testTag("modal_urge_btn")
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 14.dp, vertical = 11.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.SelfImprovement,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "Dürtü geldi",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                                            )
+                                            Text(
+                                                text = "10 sn nefes geciktirici & dürtü kaydı aç",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f)
+                                            )
+                                        }
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            modifier = Modifier.size(18.dp)
                                         )
                                     }
                                 }
@@ -776,21 +903,16 @@ fun HabitQuickCheckInModal(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    TextButton(
-                        onClick = {
-                            if (isEditMode) {
+                    if (isEditMode) {
+                        TextButton(
+                            onClick = {
                                 isEditMode = false
                                 confirmArchive = false
-                            } else {
-                                onDismiss()
-                            }
-                        },
-                        modifier = Modifier.testTag("modal_cancel_btn")
-                    ) {
-                        Text(if (isEditMode) "Geri" else "Vazgeç")
-                    }
-
-                    if (isEditMode) {
+                            },
+                            modifier = Modifier.testTag("modal_cancel_btn")
+                        ) {
+                            Text("Geri")
+                        }
                         Button(
                             onClick = {
                                 val parsedTarget = if (editHasTarget) {
@@ -821,21 +943,32 @@ fun HabitQuickCheckInModal(
                             Text("Güncelle")
                         }
                     } else {
-                        Button(
-                            onClick = {
-                                val parsedValue = valueText.replace(",", ".").toDoubleOrNull()
-                                onSave(selectedStatus, parsedValue, noteText)
-                            },
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.testTag("modal_save_btn")
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            modifier = Modifier.testTag("modal_autosave_indicator")
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Check,
                                 contentDescription = null,
-                                modifier = Modifier.size(18.dp)
+                                tint = if (hasAutoSavedOnce) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                modifier = Modifier.size(16.dp)
                             )
-                            Spacer(Modifier.width(6.dp))
-                            Text("Kaydet")
+                            Text(
+                                text = if (hasAutoSavedOnce) "Otomatik kaydedildi" else "Değer girince otomatik kaydedilir",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (hasAutoSavedOnce) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
+                        FilledTonalButton(
+                            onClick = ::flushAndDismiss,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.testTag("modal_save_btn")
+                        ) {
+                            Text("Tamam")
                         }
                     }
                 }

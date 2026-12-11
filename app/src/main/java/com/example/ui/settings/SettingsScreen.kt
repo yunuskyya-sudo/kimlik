@@ -340,7 +340,7 @@ fun SettingsScreen(
                         ExcelImportCard(
                             isBusy = isBackupBusy,
                             onImportExcelUri = viewModel::importExcelFromUri,
-                            onDownloadTemplate = { viewModel.exportSampleExcelTemplate(context) }
+                            onSaveTemplateToUri = viewModel::saveSampleExcelTemplateToUri
                         )
                     }
 
@@ -656,12 +656,17 @@ private fun SingleDataExportCard(
 private fun ExcelImportCard(
     isBusy: Boolean,
     onImportExcelUri: (android.net.Uri) -> Unit,
-    onDownloadTemplate: () -> Unit
+    onSaveTemplateToUri: (android.net.Uri) -> Unit
 ) {
     val openCsvLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) onImportExcelUri(uri)
+    }
+    val saveTemplateLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        if (uri != null) onSaveTemplateToUri(uri)
     }
 
     Card(
@@ -690,7 +695,7 @@ private fun ExcelImportCard(
                 )
             }
             Text(
-                text = "Hazırladığın veya daha önce indirdiğin Excel (CSV) dosyasını seçerek alışkanlık, not ve farkındalık verilerini yükleyebilirsin.",
+                text = "Önceki sürümdeki 13 alışkanlık, tüm geçmiş (boş günler sigara 30 adet / oyun full oynandı olarak dolu), 22 strateji notu ve farkındalık kayıtlarını tek Excel (CSV) olarak indirip düzenleyebilir veya doğrudan içeri aktarabilirsin.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -713,7 +718,11 @@ private fun ExcelImportCard(
             }
 
             OutlinedButton(
-                onClick = onDownloadTemplate,
+                onClick = {
+                    saveTemplateLauncher.launch(
+                        com.example.domain.export.UnifiedExcelManager.suggestedTemplateFileName()
+                    )
+                },
                 enabled = !isBusy,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
@@ -722,7 +731,7 @@ private fun ExcelImportCard(
             ) {
                 Icon(Icons.Rounded.TableChart, contentDescription = null, modifier = Modifier.size(17.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Örnek Excel Şablonu İndir")
+                Text("Önceki Sürüm Verilerini Excel İndir")
             }
         }
     }

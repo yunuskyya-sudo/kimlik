@@ -200,9 +200,22 @@ class SettingsViewModel(
     fun exportSampleExcelTemplate(context: Context) {
         val res = container.exportSampleExcelTemplateShare(context)
         res.onSuccess { file ->
-            _statusMessage.value = "Örnek Excel şablonu hazır: ${file.name}"
+            _statusMessage.value = "Önceki sürüm verileri Excel olarak hazırlandı: ${file.name}"
         }.onFailure {
-            _statusMessage.value = "Şablon oluşturulamadı: ${it.localizedMessage ?: "Bilinmeyen hata"}"
+            _statusMessage.value = "Excel oluşturulamadı: ${it.localizedMessage ?: "Bilinmeyen hata"}"
+        }
+    }
+
+    fun saveSampleExcelTemplateToUri(uri: Uri) {
+        viewModelScope.launch {
+            _isBackupBusy.value = true
+            val res = container.writeSampleExcelTemplateToUri(uri)
+            _isBackupBusy.value = false
+            res.onSuccess {
+                _statusMessage.value = "Önceki sürüm verileri (13 alışkanlık, geçmiş, 22 not ve farkındalıklar) Excel dosyası olarak kaydedildi."
+            }.onFailure {
+                _statusMessage.value = "Excel kaydedilemedi: ${it.localizedMessage ?: "Bilinmeyen hata"}"
+            }
         }
     }
 

@@ -96,15 +96,16 @@ class HabitDetailViewModel(
         }
     }
 
-    fun saveTodayNumericLog(measuredValue: Double, note: String) {
+    fun saveTodayNumericLog(measuredValue: Double, note: String, silent: Boolean = false) {
         val detail = uiState.value.detail ?: return
         val habit = detail.habit
         val isBad = habit.type == HabitType.BAD
         val target = habit.targetValue
+        val clamped = measuredValue.coerceAtLeast(0.0)
         val status = when {
-            isBad -> if (target != null && measuredValue <= target) HabitLogStatus.AVOIDED else HabitLogStatus.TWO_MINUTE
-            target != null && measuredValue >= target -> HabitLogStatus.FULL
-            measuredValue > 0.0 -> HabitLogStatus.TWO_MINUTE
+            isBad -> if (target != null && clamped <= target) HabitLogStatus.AVOIDED else HabitLogStatus.SKIPPED
+            target != null && clamped >= target -> HabitLogStatus.FULL
+            clamped > 0.0 -> HabitLogStatus.TWO_MINUTE
             else -> HabitLogStatus.SKIPPED
         }
         viewModelScope.launch {
@@ -112,11 +113,13 @@ class HabitDetailViewModel(
                 habitId = habitId,
                 status = status,
                 dateEpochDay = LocalDayHelper.todayEpochDay(),
-                measuredValue = measuredValue,
-                note = note
+                measuredValue = clamped,
+                note = note.trim()
             )
-            val unitStr = habit.targetUnit.ifBlank { "" }
-            _feedback.value = "Bugün için ${LocalDayHelper.formatDecimalCompact(measuredValue)} $unitStr kaydedildi."
+            if (!silent) {
+                val unitStr = habit.targetUnit.ifBlank { "" }
+                _feedback.value = "Bugün için ${LocalDayHelper.formatDecimalCompact(clamped)} $unitStr kaydedildi."
+            }
         }
     }
 
@@ -149,14 +152,16 @@ class HabitDetailViewModel(
         }
     }
 
-    fun saveNoteForDay(dateEpochDay: Long, note: String) {
+    fun saveNoteForDay(dateEpochDay: Long, note: String, silent: Boolean = false) {
         viewModelScope.launch {
             habitRepository.saveDailyLogNote(
                 habitId = habitId,
                 dateEpochDay = dateEpochDay,
-                note = note
+                note = note.trim()
             )
-            _feedback.value = "Günlük notun kaydedildi."
+            if (!silent) {
+                _feedback.value = "Günlük notun kaydedildi."
+            }
         }
     }
 

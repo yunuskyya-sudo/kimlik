@@ -23,7 +23,7 @@ data class CsvImportResult(
  */
 object PersonalHabitsCsvImporter {
 
-    private data class HabitMetaTemplate(
+    internal data class HabitMetaTemplate(
         val identityTitle: String,
         val identitySubtitle: String,
         val identityIcon: String,
@@ -38,7 +38,7 @@ object PersonalHabitsCsvImporter {
         val microReward: String
     )
 
-    private fun templateForHabit(name: String, colorHex: String): HabitMetaTemplate {
+    internal fun templateForHabit(name: String, colorHex: String): HabitMetaTemplate {
         val lower = name.lowercase()
         return when {
             lower.contains("sigara") -> HabitMetaTemplate(
@@ -509,7 +509,7 @@ object PersonalHabitsCsvImporter {
         }
     }
 
-    private fun splitCsvLine(line: String): List<String> {
+    internal fun splitCsvLine(line: String): List<String> {
         val result = mutableListOf<String>()
         val sb = StringBuilder()
         var inQuotes = false

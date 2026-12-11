@@ -20,9 +20,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DragHandle
@@ -30,18 +31,20 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -59,11 +62,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import kotlinx.coroutines.delay
 import com.example.data.local.HabitLogStatus
 import com.example.data.local.HabitType
 import com.example.data.preferences.CardDesignStyle
@@ -139,11 +144,13 @@ fun QuickEntryHabitRow(
         label = "simple_today_border"
     )
 
+    val isNumericHabit = item.habit.targetValue != null
     val todayStatusLabel = when {
         item.todayMeasuredValue != null -> {
             val v = LocalDayHelper.formatDecimalCompact(item.todayMeasuredValue)
             if (item.habit.targetUnit.isNotBlank()) "$v ${item.habit.targetUnit}" else v
         }
+        isNumericHabit -> "Değer gir"
         item.todayStatus == HabitLogStatus.TWO_MINUTE -> "2 dk"
         isYesToday && isBad -> "Korundu"
         isYesToday -> "Evet"
@@ -787,27 +794,22 @@ fun DirectYesNoButtons(
 }
 
 /**
- * Sayisal aliskanliklar icin kilitli kontrol:
- * - Bugun deger ZATEN girildiyse ana ekrandan tekrar deger girilemez; yalnizca kaydedilen
- *   deger gosterilir ve dokunuldugunda guncelleme icin Aliskanlik Detay sayfasini acar.
- * - Deger henuz girilmediyse dogrudan Evet / Hayir isaretlenebilir + istege bagli "Deger" butonu sunulur.
+ * Sayisal aliskanliklar icin sade, Evet/Hayir olmadan dogrudan deger kontrolu:
+ * - Deger girildiyse: aninda kaydeden - / + adimlayici ve dokununca hizli modal acan deger rozeti
+ * - Deger henuz girilmediyse: sadece net "Deger Gir" butonu (Evet / Hayir / Korundu gosterilmez)
  */
 @Composable
 fun NumericHabitTodayControl(
     item: HabitDashboardItem,
-    onMarkYes: () -> Unit,
-    onMarkNo: () -> Unit,
+    onQuickAdjustValue: (Double) -> Unit,
     onOpenNumericDialog: () -> Unit,
-    onOpenDetail: () -> Unit,
     showLabels: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val isBad = item.habit.type == HabitType.BAD
     val hasValue = item.todayMeasuredValue != null
-    val isYes = item.todayStatus == HabitLogStatus.FULL ||
-        item.todayStatus == HabitLogStatus.AVOIDED ||
-        item.todayStatus == HabitLogStatus.TWO_MINUTE
     val isNo = item.todayStatus == HabitLogStatus.SKIPPED
+    val unit = item.habit.targetUnit.ifBlank { "adet" }
 
     if (hasValue) {
         val currentVal = item.todayMeasuredValue ?: 0.0
@@ -836,32 +838,49 @@ fun NumericHabitTodayControl(
             else -> MaterialTheme.colorScheme.outlineVariant
         }
 
-        // Kilitli kayit rozeti: ana ekrandan tekrar deger acmaz, detay sayfasina yonlendirir
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = pillBg,
-            border = BorderStroke(1.3.dp, pillBorder),
-            modifier = modifier
-                .clip(RoundedCornerShape(12.dp))
-                .clickable(onClick = onOpenDetail)
-                .testTag("quick_num_locked_${item.habit.id}")
+        Row(
+            modifier = modifier,
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { onQuickAdjustValue((currentVal - 1.0).coerceAtLeast(0.0)) }
+                    .testTag("quick_num_minus_${item.habit.id}")
             ) {
-                Icon(
-                    imageVector = if (isNo) Icons.Rounded.Close else Icons.Rounded.Check,
-                    contentDescription = null,
-                    tint = pillFg,
-                    modifier = Modifier.size(16.dp)
-                )
-                Column(horizontalAlignment = Alignment.Start) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.Remove,
+                        contentDescription = "1 azalt",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = pillBg,
+                border = BorderStroke(1.3.dp, pillBorder),
+                modifier = Modifier
+                    .height(36.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(onClick = onOpenNumericDialog)
+                    .testTag("quick_num_value_${item.habit.id}")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     Text(
                         text = buildString {
                             append(LocalDayHelper.formatDecimalCompact(currentVal))
-                            if (item.habit.targetUnit.isNotBlank()) {
+                            if (showLabels && item.habit.targetUnit.isNotBlank()) {
                                 append(" ${item.habit.targetUnit}")
                             }
                         },
@@ -870,67 +889,58 @@ fun NumericHabitTodayControl(
                         color = pillFg,
                         maxLines = 1
                     )
-                    Text(
-                        text = "Kaydedildi",
-                        fontSize = 9.sp,
-                        color = pillFg.copy(alpha = 0.78f),
-                        maxLines = 1
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { onQuickAdjustValue(currentVal + 1.0) }
+                    .testTag("quick_num_plus_${item.habit.id}")
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = "1 artır",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(16.dp)
                     )
                 }
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                    contentDescription = "Detaydan güncelle",
-                    tint = pillFg.copy(alpha = 0.65f),
-                    modifier = Modifier.size(14.dp)
-                )
             }
         }
     } else {
-        // Henuz deger girilmediyse: direkt Evet / Hayir + istege bagli "Deger" butonu
-        Row(
-            modifier = modifier,
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        // Sayisal aliskanlikta Evet / Hayir yok — sadece temiz "Deger Gir" butonu
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+            modifier = modifier
+                .height(40.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .clickable(onClick = onOpenNumericDialog)
+                .testTag("quick_num_value_${item.habit.id}")
         ) {
-            DirectYesNoButtons(
-                habitId = item.habit.id,
-                isBad = isBad,
-                isYes = isYes,
-                isNo = isNo,
-                onYes = onMarkYes,
-                onNo = onMarkNo,
-                showLabels = showLabels
-            )
-
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier
-                    .height(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable(onClick = onOpenNumericDialog)
-                    .testTag("quick_num_value_${item.habit.id}")
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Edit,
-                        contentDescription = "İstersen değer gir",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    if (showLabels) {
-                        Text(
-                            text = "Değer",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
+                Icon(
+                    imageVector = Icons.Rounded.Edit,
+                    contentDescription = "Değer gir",
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(15.dp)
+                )
+                Text(
+                    text = if (showLabels) "Değer Gir ($unit)" else "Değer Gir",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    maxLines = 1
+                )
             }
         }
     }
@@ -941,7 +951,7 @@ fun NumericHabitTodayControl(
 fun QuickNumericInputDialog(
     item: HabitDashboardItem,
     onDismiss: () -> Unit,
-    onConfirm: (value: Double, note: String) -> Unit
+    onAutoSave: (value: Double, note: String) -> Unit
 ) {
     val unit = item.habit.targetUnit.ifBlank { "adet" }
     val target = item.habit.targetValue
@@ -951,11 +961,41 @@ fun QuickNumericInputDialog(
         )
     }
     var noteText by remember(item.habit.id) { mutableStateOf(item.todayNote) }
+    var lastSavedPair by remember(item.habit.id) {
+        mutableStateOf(item.todayMeasuredValue to item.todayNote.trim())
+    }
+    var autoSavedOnce by remember(item.habit.id) { mutableStateOf(false) }
 
     val quickPresets = remember { listOf(5.0, 15.0, 30.0) }
 
+    fun persistNumericNow(value: Double, note: String) {
+        val clamped = value.coerceAtLeast(0.0)
+        val cleanNote = note.trim()
+        val pair = clamped to cleanNote
+        if (pair != lastSavedPair) {
+            lastSavedPair = pair
+            autoSavedOnce = true
+            onAutoSave(clamped, cleanNote)
+        }
+    }
+
+    fun flushAndDismiss() {
+        val parsed = valueText.replace(",", ".").toDoubleOrNull()
+        if (parsed != null) {
+            persistNumericNow(parsed, noteText)
+        }
+        onDismiss()
+    }
+
+    LaunchedEffect(valueText, noteText) {
+        val parsed = valueText.replace(",", ".").toDoubleOrNull() ?: return@LaunchedEffect
+        if ((parsed.coerceAtLeast(0.0) to noteText.trim()) == lastSavedPair) return@LaunchedEffect
+        delay(280)
+        persistNumericNow(parsed, noteText)
+    }
+
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = ::flushAndDismiss,
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(item.habit.title, style = MaterialTheme.typography.titleLarge)
@@ -971,16 +1011,52 @@ fun QuickNumericInputDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
-                    value = valueText,
-                    onValueChange = { valueText = it },
-                    label = { Text("Bugünkü değer ($unit)") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("dialog_numeric_value_input")
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilledTonalIconButton(
+                        onClick = {
+                            val current = valueText.replace(",", ".").toDoubleOrNull() ?: 0.0
+                            val next = (current - 1.0).coerceAtLeast(0.0)
+                            valueText = LocalDayHelper.formatDecimalCompact(next)
+                            persistNumericNow(next, noteText)
+                        },
+                        modifier = Modifier.size(46.dp)
+                    ) {
+                        Icon(Icons.Rounded.Remove, contentDescription = "1 azalt")
+                    }
+
+                    OutlinedTextField(
+                        value = valueText,
+                        onValueChange = { valueText = it },
+                        label = { Text("Bugünkü değer ($unit)") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Decimal,
+                            imeAction = ImeAction.Done
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onDone = { flushAndDismiss() }
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("dialog_numeric_value_input")
+                    )
+
+                    FilledTonalIconButton(
+                        onClick = {
+                            val current = valueText.replace(",", ".").toDoubleOrNull() ?: 0.0
+                            val next = current + 1.0
+                            valueText = LocalDayHelper.formatDecimalCompact(next)
+                            persistNumericNow(next, noteText)
+                        },
+                        modifier = Modifier.size(46.dp)
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = "1 artır")
+                    }
+                }
 
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -990,7 +1066,10 @@ fun QuickNumericInputDialog(
                         val label = "${LocalDayHelper.formatDecimalCompact(preset)} $unit"
                         FilterChip(
                             selected = valueText.replace(",", ".").toDoubleOrNull() == preset,
-                            onClick = { valueText = LocalDayHelper.formatDecimalCompact(preset) },
+                            onClick = {
+                                valueText = LocalDayHelper.formatDecimalCompact(preset)
+                                persistNumericNow(preset, noteText)
+                            },
                             label = { Text(label) }
                         )
                     }
@@ -1006,24 +1085,34 @@ fun QuickNumericInputDialog(
                         .fillMaxWidth()
                         .testTag("dialog_numeric_note_input")
                 )
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = null,
+                        tint = if (autoSavedOnce) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Text(
+                        text = if (autoSavedOnce) "Otomatik kaydedildi" else "Değer girince otomatik kaydedilir",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (autoSavedOnce) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         },
         confirmButton = {
-            Button(
-                onClick = {
-                    val parsed = valueText.replace(",", ".").toDoubleOrNull()
-                    if (parsed != null) {
-                        onConfirm(parsed, noteText)
-                    }
-                },
-                enabled = valueText.replace(",", ".").toDoubleOrNull() != null,
+            FilledTonalButton(
+                onClick = ::flushAndDismiss,
                 modifier = Modifier.testTag("dialog_numeric_save_btn")
             ) {
-                Text("Kaydet")
+                Text("Tamam")
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Vazgeç") }
         }
     )
 }

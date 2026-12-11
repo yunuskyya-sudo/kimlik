@@ -251,6 +251,10 @@ class AwarenessViewModel(
         }
     }
 
+    fun toggleUrgeTriggered() {
+        _formState.update { it.copy(isUrgeTriggered = !it.isUrgeTriggered) }
+    }
+
     /**
      * Tek dokunusla "Simdiki An Capasi": Gunde 20-100 kez bilinci tazelemek icin 1 saniyelik kayit.
      */

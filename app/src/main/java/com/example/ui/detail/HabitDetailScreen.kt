@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -86,9 +87,11 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.HabitLogStatus
 import com.example.data.local.HabitType
@@ -103,6 +106,7 @@ import com.example.ui.components.HabitIconBadge
 import com.example.ui.components.HabitIconPickerSection
 import com.example.ui.components.HabitMasteryBadge
 import com.example.ui.components.resolveHabitMasteryPalette
+import com.example.ui.urge.UrgeDelaySheet
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -122,6 +126,7 @@ fun HabitDetailScreen(
 
     var showEditSheet by remember { mutableStateOf(false) }
     var showArchiveDialog by remember { mutableStateOf(false) }
+    var showUrgeDelaySheet by remember { mutableStateOf(false) }
     var noteEditorTarget by remember { mutableStateOf<Pair<Long, String>?>(null) }
     var selectedDetailTab by remember { mutableIntStateOf(0) } // 0: Ozet, 1: Grafikler, 2: Sistem
 
@@ -296,13 +301,12 @@ fun HabitDetailScreen(
                                         viewModel.toggleTodayTwoMinute()
                                     },
                                     onSaveNumeric = { value, note ->
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        viewModel.saveTodayNumericLog(value, note)
+                                        viewModel.saveTodayNumericLog(value, note, silent = true)
                                     },
                                     onSaveTodayNote = { note ->
-                                        viewModel.saveNoteForDay(LocalDayHelper.todayEpochDay(), note)
+                                        viewModel.saveNoteForDay(LocalDayHelper.todayEpochDay(), note, silent = true)
                                     },
-                                    onOpenUrgeAwareness = { onOpenAwarenessForHabit(detail.habit.id, true) }
+                                    onOpenUrgeAwareness = { showUrgeDelaySheet = true }
                                 )
                             }
 
@@ -469,6 +473,26 @@ fun HabitDetailScreen(
                 TextButton(onClick = { showArchiveDialog = false }) {
                     Text("Vazgeç")
                 }
+            }
+        )
+    }
+
+    if (showUrgeDelaySheet && detail != null) {
+        UrgeDelaySheet(
+            habitTitle = detail.habit.title,
+            commitmentNote = detail.habit.commitmentNote,
+            avoidanceBenefit = detail.habit.avoidanceBenefitLabel,
+            onDismiss = { showUrgeDelaySheet = false },
+            onOvercameUrge = {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                showUrgeDelaySheet = false
+                if (detail.habit.targetValue == null) {
+                    viewModel.toggleTodayPrimary()
+                }
+            },
+            onLogUrgeAwareness = {
+                showUrgeDelaySheet = false
+                onOpenAwarenessForHabit(detail.habit.id, true)
             }
         )
     }
@@ -664,6 +688,7 @@ private fun KpiBox(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TodayQuickLogCard(
     detail: HabitDetailData,
@@ -680,6 +705,7 @@ private fun TodayQuickLogCard(
     val todayLog = detail.todayLog
     val isDoneToday = todayLog != null && todayLog.status != HabitLogStatus.SKIPPED
     val isSkippedToday = todayLog?.status == HabitLogStatus.SKIPPED
+    val haptic = LocalHapticFeedback.current
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -700,6 +726,8 @@ private fun TodayQuickLogCard(
                 )
                 Surface(
                     color = when {
+                        isNumeric && todayLog?.measuredValue != null && isSkippedToday -> MaterialTheme.colorScheme.errorContainer
+                        isNumeric && todayLog?.measuredValue != null -> MaterialTheme.colorScheme.primaryContainer
                         isDoneToday -> MaterialTheme.colorScheme.primaryContainer
                         isSkippedToday -> MaterialTheme.colorScheme.errorContainer
                         else -> MaterialTheme.colorScheme.surfaceContainerHigh
@@ -707,17 +735,20 @@ private fun TodayQuickLogCard(
                     shape = MaterialTheme.shapes.small
                 ) {
                     Text(
-                        text = when (todayLog?.status) {
-                            HabitLogStatus.FULL -> "Tamamlandı"
-                            HabitLogStatus.AVOIDED -> "Başarıyla Kaçınıldı"
-                            HabitLogStatus.TWO_MINUTE -> if (isNumeric && todayLog.measuredValue != null) {
-                                "${LocalDayHelper.formatDecimalCompact(todayLog.measuredValue)} ${habit.targetUnit}"
-                            } else "2 dk Yapıldı"
-                            HabitLogStatus.SKIPPED -> "Hayır / Yapılmadı"
+                        text = when {
+                            isNumeric && todayLog?.measuredValue != null ->
+                                "${LocalDayHelper.formatDecimalCompact(todayLog.measuredValue)} ${habit.targetUnit}".trim()
+                            isNumeric -> "Değer bekleniyor"
+                            todayLog?.status == HabitLogStatus.FULL -> "Tamamlandı"
+                            todayLog?.status == HabitLogStatus.AVOIDED -> "Başarıyla Kaçınıldı"
+                            todayLog?.status == HabitLogStatus.TWO_MINUTE -> "2 dk Yapıldı"
+                            todayLog?.status == HabitLogStatus.SKIPPED -> "Hayır / Yapılmadı"
                             else -> "Bekliyor"
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = when {
+                            isNumeric && todayLog?.measuredValue != null && isSkippedToday -> MaterialTheme.colorScheme.onErrorContainer
+                            isNumeric && todayLog?.measuredValue != null -> MaterialTheme.colorScheme.onPrimaryContainer
                             isDoneToday -> MaterialTheme.colorScheme.onPrimaryContainer
                             isSkippedToday -> MaterialTheme.colorScheme.onErrorContainer
                             else -> MaterialTheme.colorScheme.onSurfaceVariant
@@ -728,191 +759,201 @@ private fun TodayQuickLogCard(
             }
 
             if (isNumeric) {
-                val hasRecordedValue = todayLog?.measuredValue != null
-                var showValueEditor by remember(habit.id, todayLog?.measuredValue) {
-                    mutableStateOf(false)
-                }
-                val initialNum = todayLog?.measuredValue ?: habit.targetValue ?: 0.0
-                var valueText by remember(todayLog?.measuredValue) {
+                val unit = habit.targetUnit.ifBlank { "adet" }
+                val step = if (habit.targetUnit.contains("dakika", ignoreCase = true)) 5.0 else 1.0
+                val quickPresets = remember { listOf(5.0, 15.0, 30.0) }
+
+                var valueText by remember(habit.id) {
                     mutableStateOf(
-                        if (todayLog?.measuredValue != null) LocalDayHelper.formatDecimalCompact(todayLog.measuredValue)
-                        else ""
+                        todayLog?.measuredValue?.let { LocalDayHelper.formatDecimalCompact(it) }.orEmpty()
                     )
                 }
-                var noteText by remember(todayLog?.note) { mutableStateOf(todayLog?.note.orEmpty()) }
-                val step = if (habit.targetUnit.contains("dakika", ignoreCase = true)) 5.0 else 1.0
+                var noteText by remember(habit.id) { mutableStateOf(todayLog?.note.orEmpty()) }
+                var lastSavedPair by remember(habit.id) {
+                    mutableStateOf(todayLog?.measuredValue to todayLog?.note.orEmpty().trim())
+                }
+                var autoSavedIndicator by remember(habit.id) {
+                    mutableStateOf(todayLog?.measuredValue != null)
+                }
 
-                if (hasRecordedValue && !showValueEditor) {
-                    // Deger zaten girildiyse sakin ozet kutusu goster (tekrar deger istemez)
-                    Surface(
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
-                        shape = MaterialTheme.shapes.medium,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Bugün kaydedildi",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Text(
-                                    text = "${LocalDayHelper.formatDecimalCompact(todayLog!!.measuredValue!!)} ${habit.targetUnit}".trim(),
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                if (todayLog.note.isNotBlank()) {
-                                    Text(
-                                        text = todayLog.note,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                            OutlinedButton(
-                                onClick = { showValueEditor = true },
-                                modifier = Modifier.testTag("habit_detail_edit_numeric_btn")
-                            ) {
-                                Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("Düzenle")
-                            }
-                        }
+                // Odak zamanlayicisi gibi disaridan guncelleme gelirse esitle
+                LaunchedEffect(todayLog?.measuredValue) {
+                    val externalVal = todayLog?.measuredValue
+                    if (externalVal != null && externalVal != lastSavedPair.first) {
+                        valueText = LocalDayHelper.formatDecimalCompact(externalVal)
+                        lastSavedPair = externalVal to lastSavedPair.second
+                        autoSavedIndicator = true
                     }
-                } else if (!hasRecordedValue && !showValueEditor) {
-                    // Henuz deger girilmediyse: direkt Evet/Hayir + istege bagli "Deger Gir"
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Button(
-                            onClick = onTogglePrimary,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(if (isBad) "Korundu (Evet)" else "Yapıldı (Evet)")
-                        }
-                        OutlinedButton(
-                            onClick = onToggleNo,
-                            modifier = Modifier.weight(0.85f)
-                        ) {
-                            Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Hayır")
-                        }
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        FilledTonalButton(
-                            onClick = { showValueEditor = true },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("habit_detail_open_numeric_btn")
-                        ) {
-                            Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("İstersen Sayısal Değer Gir (${habit.targetUnit.ifBlank { "adet" }})")
-                        }
-                        if (isBad) {
-                            OutlinedButton(onClick = onOpenUrgeAwareness) {
-                                Icon(Icons.Rounded.SelfImprovement, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("Dürtü")
-                            }
-                        }
-                    }
-                } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        FilledTonalButton(
-                            onClick = {
-                                val current = valueText.replace(",", ".").toDoubleOrNull() ?: initialNum
-                                valueText = LocalDayHelper.formatDecimalCompact((current - step).coerceAtLeast(0.0))
-                            },
-                            contentPadding = PaddingValues(0.dp),
-                            modifier = Modifier.size(48.dp)
-                        ) {
-                            Icon(Icons.Rounded.Remove, contentDescription = "Azalt")
-                        }
+                }
 
-                        OutlinedTextField(
-                            value = valueText,
-                            onValueChange = { valueText = it },
-                            label = { Text("Bugünkü değer (${habit.targetUnit.ifBlank { "adet" }})") },
-                            placeholder = {
-                                habit.targetValue?.let {
-                                    Text("Hedef: ${LocalDayHelper.formatDecimalCompact(it)}")
-                                }
-                            },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("habit_detail_numeric_input")
-                        )
+                fun persistNumericNow(value: Double, note: String) {
+                    val clamped = value.coerceAtLeast(0.0)
+                    val cleanNote = note.trim()
+                    val pair = clamped to cleanNote
+                    if (pair != lastSavedPair) {
+                        lastSavedPair = pair
+                        autoSavedIndicator = true
+                        onSaveNumeric(clamped, cleanNote)
+                    }
+                }
 
-                        FilledTonalButton(
-                            onClick = {
-                                val current = valueText.replace(",", ".").toDoubleOrNull() ?: 0.0
-                                valueText = LocalDayHelper.formatDecimalCompact(current + step)
-                            },
-                            contentPadding = PaddingValues(0.dp),
-                            modifier = Modifier.size(48.dp)
-                        ) {
-                            Icon(Icons.Rounded.Add, contentDescription = "Artır")
-                        }
+                // Yazdikca otomatik kaydet (kaydet butonuna gerek yok)
+                LaunchedEffect(valueText, noteText) {
+                    val parsed = valueText.replace(",", ".").toDoubleOrNull() ?: return@LaunchedEffect
+                    val candidate = parsed.coerceAtLeast(0.0) to noteText.trim()
+                    if (candidate == lastSavedPair) return@LaunchedEffect
+                    delay(280)
+                    persistNumericNow(parsed, noteText)
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilledTonalButton(
+                        onClick = {
+                            val current = valueText.replace(",", ".").toDoubleOrNull() ?: 0.0
+                            val next = (current - step).coerceAtLeast(0.0)
+                            valueText = LocalDayHelper.formatDecimalCompact(next)
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            persistNumericNow(next, noteText)
+                        },
+                        contentPadding = PaddingValues(0.dp),
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("habit_detail_numeric_minus_btn")
+                    ) {
+                        Icon(Icons.Rounded.Remove, contentDescription = "Azalt")
                     }
 
                     OutlinedTextField(
-                        value = noteText,
-                        onValueChange = { noteText = it },
-                        label = { Text("Bugünkü notun (isteğe bağlı)") },
-                        minLines = 2,
-                        modifier = Modifier.fillMaxWidth()
+                        value = valueText,
+                        onValueChange = { valueText = it },
+                        label = { Text("Bugünkü değer ($unit)") },
+                        placeholder = {
+                            habit.targetValue?.let {
+                                Text("Hedef: ${if (isBad) "≤ " else ""}${LocalDayHelper.formatDecimalCompact(it)}")
+                            }
+                        },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Decimal,
+                            imeAction = ImeAction.Done
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onDone = {
+                                valueText.replace(",", ".").toDoubleOrNull()?.let { parsed ->
+                                    persistNumericNow(parsed, noteText)
+                                }
+                            }
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("habit_detail_numeric_input")
                     )
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    FilledTonalButton(
+                        onClick = {
+                            val current = valueText.replace(",", ".").toDoubleOrNull() ?: 0.0
+                            val next = current + step
+                            valueText = LocalDayHelper.formatDecimalCompact(next)
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            persistNumericNow(next, noteText)
+                        },
+                        contentPadding = PaddingValues(0.dp),
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("habit_detail_numeric_plus_btn")
                     ) {
-                        Button(
+                        Icon(Icons.Rounded.Add, contentDescription = "Artır")
+                    }
+                }
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    quickPresets.forEach { preset ->
+                        val label = "${LocalDayHelper.formatDecimalCompact(preset)} $unit"
+                        FilterChip(
+                            selected = valueText.replace(",", ".").toDoubleOrNull() == preset,
                             onClick = {
-                                val parsed = valueText.replace(",", ".").toDoubleOrNull()
-                                if (parsed != null) {
-                                    onSaveNumeric(parsed, noteText)
-                                    showValueEditor = false
-                                }
+                                valueText = LocalDayHelper.formatDecimalCompact(preset)
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                persistNumericNow(preset, noteText)
                             },
-                            enabled = valueText.replace(",", ".").toDoubleOrNull() != null,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("habit_detail_save_numeric_btn")
+                            label = { Text(label) }
+                        )
+                    }
+                }
+
+                OutlinedTextField(
+                    value = noteText,
+                    onValueChange = { noteText = it },
+                    label = { Text("Bugünkü notun (isteğe bağlı)") },
+                    placeholder = { Text("Bugün nasıl geçti?") },
+                    minLines = 2,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("habit_detail_numeric_note_input")
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier.testTag("habit_detail_autosave_indicator")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = null,
+                            tint = if (autoSavedIndicator) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = if (autoSavedIndicator) "Otomatik kaydedildi" else "Değer girdiğinde otomatik kaydedilir",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (autoSavedIndicator) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    if (isBad) {
+                        OutlinedButton(
+                            onClick = onOpenUrgeAwareness,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                         ) {
-                            Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Kaydet")
-                        }
-                        TextButton(onClick = { showValueEditor = false }) {
-                            Text("Kapat")
+                            Icon(Icons.Rounded.SelfImprovement, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Dürtü")
                         }
                     }
                 }
             } else {
-                var quickNote by remember(todayLog?.note) { mutableStateOf(todayLog?.note.orEmpty()) }
+                var quickNote by remember(habit.id) { mutableStateOf(todayLog?.note.orEmpty()) }
+                var lastSavedNote by remember(habit.id) { mutableStateOf(todayLog?.note.orEmpty().trim()) }
+                var noteAutoSaved by remember(habit.id) { mutableStateOf(false) }
+
+                LaunchedEffect(todayLog?.note) {
+                    val external = todayLog?.note.orEmpty().trim()
+                    if (external != lastSavedNote) {
+                        quickNote = todayLog?.note.orEmpty()
+                        lastSavedNote = external
+                    }
+                }
+
+                LaunchedEffect(quickNote) {
+                    val clean = quickNote.trim()
+                    if (clean == lastSavedNote) return@LaunchedEffect
+                    delay(400)
+                    lastSavedNote = clean
+                    noteAutoSaved = true
+                    onSaveTodayNote(clean)
+                }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -964,29 +1005,34 @@ private fun TodayQuickLogCard(
                     }
                 }
 
-                // Evet/Hayir aliskanliklari icin bugunku gunluk not alani
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+                // Evet/Hayir aliskanliklari icin otomatik kaydedilen gunluk not alani
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     OutlinedTextField(
                         value = quickNote,
                         onValueChange = { quickNote = it },
                         label = { Text("Bugünkü günlük notun") },
                         placeholder = { Text("Bugün nasıl hissettin, ne kolaylaştırdı?") },
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(
+                            onDone = {
+                                val clean = quickNote.trim()
+                                if (clean != lastSavedNote) {
+                                    lastSavedNote = clean
+                                    noteAutoSaved = true
+                                    onSaveTodayNote(clean)
+                                }
+                            }
+                        ),
                         modifier = Modifier
-                            .weight(1f)
+                            .fillMaxWidth()
                             .testTag("habit_detail_yesno_note_input")
                     )
-                    FilledTonalButton(
-                        onClick = { onSaveTodayNote(quickNote) },
-                        enabled = quickNote.trim() != (todayLog?.note?.trim().orEmpty()),
-                        modifier = Modifier.testTag("habit_detail_yesno_save_note_btn")
-                    ) {
-                        Text("Kaydet")
-                    }
+                    Text(
+                        text = if (noteAutoSaved) "✓ Not otomatik kaydedildi" else "Yazdıkça otomatik kaydedilir",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (noteAutoSaved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }

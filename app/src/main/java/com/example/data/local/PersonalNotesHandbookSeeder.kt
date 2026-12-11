@@ -37,14 +37,14 @@ object PersonalNotesHandbookSeeder {
         return inserted
     }
 
-    private data class NoteSpec(
+    internal data class NoteSpec(
         val title: String,
         val category: String,
         val isPinned: Boolean = false,
         val content: String
     )
 
-    private fun buildNotesList(): List<NoteSpec> = listOf(
+    internal fun buildNotesList(): List<NoteSpec> = listOf(
         // --- SABITLENEN BASUCU KONTROL LISTESI ---
         NoteSpec(
             title = "Hızlı Kriz ve Saha Kontrol Listesi (5 Soru)",

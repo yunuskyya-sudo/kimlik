@@ -139,6 +139,15 @@ class AppContainer(private val application: Application) {
         return com.example.domain.export.UnifiedExcelManager.exportSampleTemplateAndShare(context)
     }
 
+    suspend fun writeSampleExcelTemplateToUri(
+        uri: android.net.Uri
+    ): Result<Unit> {
+        return com.example.domain.export.UnifiedExcelManager.writeSampleTemplateToUri(
+            context = application,
+            uri = uri
+        )
+    }
+
     suspend fun createLocalPhoneBackup(isAutomatic: Boolean = false): Result<com.example.domain.backup.LocalBackupInfo> {
         return com.example.domain.backup.LocalPhoneBackupManager.createLocalPhoneBackup(
             context = application,

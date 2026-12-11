@@ -125,12 +125,16 @@ fun TodayScreen(
                 contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // Sade Editorial Ust Baslik (Sadece tarih + baslik + varsa sessiz siralama dugmesi)
+                // Sade Editorial Ust Baslik (Tarih + baslik + tek dokunus Durtu + siralama dugmesi)
                 item(key = "editorial_header") {
                     TodayEditorialHeader(
                         dateLabel = todayFormatted,
                         canReorder = state.habits.size > 1,
                         isReorderMode = isReorderMode,
+                        onOpenUrge = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.openGeneralUrgeDelay()
+                        },
                         onToggleReorder = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             isReorderMode = !isReorderMode
@@ -259,8 +263,8 @@ fun TodayScreen(
                                     onOpenQuickModal = { quickCheckInHabitId = item.habit.id },
                                     onOpenDetail = { onOpenHabitDetail(item.habit.id) },
                                     onCompletePrimary = {
-                                        if (item.todayMeasuredValue != null) {
-                                            onOpenHabitDetail(item.habit.id)
+                                        if (item.habit.targetValue != null) {
+                                            quickCheckInHabitId = item.habit.id
                                         } else {
                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                             val status = if (item.habit.type == HabitType.BAD) HabitLogStatus.AVOIDED else HabitLogStatus.FULL
@@ -271,12 +275,12 @@ fun TodayScreen(
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         viewModel.toggleHabitNo(item)
                                     },
+                                    onQuickAdjustNumericValue = { newVal ->
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        viewModel.saveTodayNumericValue(item, newVal)
+                                    },
                                     onOpenNumericDialog = {
-                                        if (item.todayMeasuredValue == null) {
-                                            numericDialogHabit = item
-                                        } else {
-                                            onOpenHabitDetail(item.habit.id)
-                                        }
+                                        quickCheckInHabitId = item.habit.id
                                     },
                                     onCompleteTwoMinute = {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -299,8 +303,8 @@ fun TodayScreen(
                                     onOpenQuickModal = { quickCheckInHabitId = item.habit.id },
                                     onOpenDetail = { onOpenHabitDetail(item.habit.id) },
                                     onCompletePrimary = {
-                                        if (item.todayMeasuredValue != null) {
-                                            onOpenHabitDetail(item.habit.id)
+                                        if (item.habit.targetValue != null) {
+                                            quickCheckInHabitId = item.habit.id
                                         } else {
                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                             val status = if (item.habit.type == HabitType.BAD) HabitLogStatus.AVOIDED else HabitLogStatus.FULL
@@ -311,12 +315,12 @@ fun TodayScreen(
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         viewModel.toggleHabitNo(item)
                                     },
+                                    onQuickAdjustNumericValue = { newVal ->
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        viewModel.saveTodayNumericValue(item, newVal)
+                                    },
                                     onOpenNumericDialog = {
-                                        if (item.todayMeasuredValue == null) {
-                                            numericDialogHabit = item
-                                        } else {
-                                            onOpenHabitDetail(item.habit.id)
-                                        }
+                                        quickCheckInHabitId = item.habit.id
                                     },
                                     onCompleteTwoMinute = {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -340,8 +344,8 @@ fun TodayScreen(
                                             cardStyle = state.preferences.cardDesignStyle,
                                             onOpenQuickModal = { quickCheckInHabitId = item.habit.id },
                                             onCompletePrimary = {
-                                                if (item.todayMeasuredValue != null) {
-                                                    onOpenHabitDetail(item.habit.id)
+                                                if (item.habit.targetValue != null) {
+                                                    quickCheckInHabitId = item.habit.id
                                                 } else {
                                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                     val status = if (item.habit.type == HabitType.BAD) HabitLogStatus.AVOIDED else HabitLogStatus.FULL
@@ -414,6 +418,19 @@ fun TodayScreen(
                 quickCheckInHabitId = null
                 onOpenHabitDetail(id)
             },
+            onAutoSave = { selectedStatus, newMeasuredValue, note ->
+                viewModel.saveQuickCheckIn(
+                    item = targetItem,
+                    selectedStatus = selectedStatus,
+                    newMeasuredValue = newMeasuredValue,
+                    note = note
+                )
+            },
+            onUrgeClick = {
+                val id = targetItem.habit.id
+                quickCheckInHabitId = null
+                viewModel.openUrgeDelay(id)
+            },
             onSave = { selectedStatus, newMeasuredValue, note ->
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 viewModel.saveQuickCheckIn(
@@ -448,10 +465,8 @@ fun TodayScreen(
         QuickNumericInputDialog(
             item = targetItem,
             onDismiss = { numericDialogHabit = null },
-            onConfirm = { value, note ->
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            onAutoSave = { value, note ->
                 viewModel.saveTodayNumericValue(targetItem, value, note)
-                numericDialogHabit = null
             }
         )
     }
@@ -488,19 +503,27 @@ fun TodayScreen(
         )
     }
 
-    state.activeUrgeHabit?.let { urgeItem ->
+    if (state.isUrgeSheetOpen) {
+        val badHabits = remember(state.allActiveHabits) {
+            state.allActiveHabits.filter { it.habit.type == HabitType.BAD }
+        }
+        val urgeItem = state.activeUrgeHabit
         UrgeDelaySheet(
-            habitTitle = urgeItem.habit.title,
-            commitmentNote = urgeItem.habit.commitmentNote,
-            avoidanceBenefit = urgeItem.habit.avoidanceBenefitLabel,
+            habitTitle = urgeItem?.habit?.title ?: "Dürtü Anı",
+            commitmentNote = urgeItem?.habit?.commitmentNote.orEmpty(),
+            avoidanceBenefit = urgeItem?.habit?.avoidanceBenefitLabel.orEmpty(),
+            selectableHabits = badHabits,
+            selectedHabitId = urgeItem?.habit?.id,
+            onSelectHabit = { selectedId -> viewModel.openUrgeDelay(selectedId) },
             onDismiss = viewModel::dismissUrgeDelay,
             onOvercameUrge = {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 viewModel.recordUrgeOvercome(urgeItem)
             },
             onLogUrgeAwareness = {
+                val linkedId = urgeItem?.habit?.id
                 viewModel.dismissUrgeDelay()
-                onOpenQuickAwareness(urgeItem.habit.id, true)
+                onOpenQuickAwareness(linkedId, true)
             }
         )
     }
@@ -511,6 +534,7 @@ private fun TodayEditorialHeader(
     dateLabel: String,
     canReorder: Boolean,
     isReorderMode: Boolean,
+    onOpenUrge: () -> Unit,
     onToggleReorder: () -> Unit
 ) {
     Row(
@@ -534,26 +558,52 @@ private fun TodayEditorialHeader(
             )
         }
 
-        if (canReorder) {
-            FilledTonalIconButton(
-                onClick = onToggleReorder,
-                colors = if (isReorderMode) {
-                    IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    )
-                } else {
-                    IconButtonDefaults.filledTonalIconButtonColors()
-                },
-                modifier = Modifier
-                    .size(44.dp)
-                    .testTag("today_reorder_mode_btn")
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilledTonalButton(
+                onClick = onOpenUrge,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                ),
+                modifier = Modifier.testTag("today_header_urge_btn")
             ) {
                 Icon(
-                    imageVector = if (isReorderMode) Icons.Rounded.Check else Icons.Rounded.SwapVert,
-                    contentDescription = if (isReorderMode) "Sıralamayı Bitir" else "Alışkanlıkları Sırala",
-                    modifier = Modifier.size(20.dp)
+                    imageVector = Icons.Rounded.SelfImprovement,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
                 )
+                Spacer(Modifier.width(5.dp))
+                Text(
+                    text = "Dürtü",
+                    style = MaterialTheme.typography.labelLarge
+                )
+            }
+
+            if (canReorder) {
+                FilledTonalIconButton(
+                    onClick = onToggleReorder,
+                    colors = if (isReorderMode) {
+                        IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        )
+                    } else {
+                        IconButtonDefaults.filledTonalIconButtonColors()
+                    },
+                    modifier = Modifier
+                        .size(44.dp)
+                        .testTag("today_reorder_mode_btn")
+                ) {
+                    Icon(
+                        imageVector = if (isReorderMode) Icons.Rounded.Check else Icons.Rounded.SwapVert,
+                        contentDescription = if (isReorderMode) "Sıralamayı Bitir" else "Alışkanlıkları Sırala",
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             }
         }
     }
@@ -608,6 +658,7 @@ private fun EditorialHabitCard(
     onOpenDetail: () -> Unit,
     onCompletePrimary: () -> Unit,
     onMarkNo: () -> Unit,
+    onQuickAdjustNumericValue: (Double) -> Unit,
     onOpenNumericDialog: () -> Unit,
     onCompleteTwoMinute: () -> Unit,
     onUrgeClick: () -> Unit,
@@ -871,33 +922,43 @@ private fun EditorialHabitCard(
                 targetUnit = item.habit.targetUnit,
                 isBad = isBad,
                 onTodayBoxClick = {
-                    when {
-                        item.todayMeasuredValue != null -> onOpenDetail()
-                        item.habit.targetValue != null -> onOpenNumericDialog()
-                        else -> onCompletePrimary()
+                    if (item.habit.targetValue != null) {
+                        onOpenNumericDialog()
+                    } else {
+                        onCompletePrimary()
                     }
                 }
             )
 
             Spacer(Modifier.height(10.dp))
             if (item.habit.targetValue != null) {
-                // Sayisal aliskanliklarda: deger girildiyse kilitli rozet (detaydan guncellenir), girilmediyse Evet/Hayir + Deger
+                // Sayisal aliskanliklarda Evet/Hayir yok — dogrudan aninda kaydeden deger kontrolu + kotu aliskanlikta Durtu
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = if (item.todayMeasuredValue != null) "Bugünkü kayıt:" else "Bugün:",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    if (isBad) {
+                        OutlinedButton(
+                            onClick = onUrgeClick,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier.testTag("habit_urge_${item.habit.id}")
+                        ) {
+                            Icon(Icons.Rounded.SelfImprovement, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Dürtü", style = MaterialTheme.typography.labelMedium)
+                        }
+                    } else {
+                        Text(
+                            text = if (item.todayMeasuredValue != null) "Bugünkü kayıt:" else "Bugün:",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     NumericHabitTodayControl(
                         item = item,
-                        onMarkYes = onCompletePrimary,
-                        onMarkNo = onMarkNo,
+                        onQuickAdjustValue = onQuickAdjustNumericValue,
                         onOpenNumericDialog = onOpenNumericDialog,
-                        onOpenDetail = onOpenDetail,
                         showLabels = true
                     )
                 }
@@ -928,7 +989,7 @@ private fun EditorialHabitCard(
                                 style = MaterialTheme.typography.labelMedium
                             )
                         }
-                    } else if (isBad && !isDoneToday && !isNoToday) {
+                    } else if (isBad) {
                         OutlinedButton(
                             onClick = onUrgeClick,
                             modifier = Modifier
@@ -971,6 +1032,7 @@ private fun CompactHabitRow(
     onOpenDetail: () -> Unit,
     onCompletePrimary: () -> Unit,
     onMarkNo: () -> Unit,
+    onQuickAdjustNumericValue: (Double) -> Unit,
     onOpenNumericDialog: () -> Unit,
     onCompleteTwoMinute: () -> Unit,
     onUrgeClick: () -> Unit
@@ -1036,10 +1098,8 @@ private fun CompactHabitRow(
             if (isNumeric) {
                 NumericHabitTodayControl(
                     item = item,
-                    onMarkYes = onCompletePrimary,
-                    onMarkNo = onMarkNo,
-                    onOpenNumericDialog = onOpenNumericDialog,
-                    onOpenDetail = onOpenDetail
+                    onQuickAdjustValue = onQuickAdjustNumericValue,
+                    onOpenNumericDialog = onOpenNumericDialog
                 )
             } else {
                 DirectYesNoButtons(
@@ -1194,6 +1254,27 @@ private fun BentoHabitTile(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary
                     )
+                }
+                item.habit.targetValue != null -> {
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = onOpenQuickModal)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Text(
+                                text = "Değer gir",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                    }
                 }
                 isDoneToday -> {
                     Text(

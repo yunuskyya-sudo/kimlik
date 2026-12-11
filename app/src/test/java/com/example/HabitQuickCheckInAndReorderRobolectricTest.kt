@@ -487,19 +487,36 @@ class HabitQuickCheckInAndReorderRobolectricTest {
             .allowMainThreadQueries()
             .build()
         try {
-            val templateCsv = com.example.domain.export.UnifiedExcelManager.buildSampleExcelTemplateCsv()
+            val templateCsv = com.example.domain.export.UnifiedExcelManager.buildSampleExcelTemplateCsv(context)
             val summary = com.example.domain.export.UnifiedExcelManager.importFromCsvText(db, templateCsv)
 
-            assertEquals(2, summary.habitsImported)
-            assertEquals(1, summary.logsImported)
-            assertEquals(1, summary.notesImported)
-            assertEquals(1, summary.awarenessImported)
+            assertEquals(13, summary.habitsImported)
+            // 90 gun (12.09.2026 - 10.12.2026) x 13 aliskanlik = en az 1170 kayit (bos gunler dolu)
+            assertTrue("Expected gap-filled logs >= 1170, got ${summary.logsImported}", summary.logsImported >= 1170)
+            assertEquals(23, summary.notesImported)
+            assertEquals(4, summary.awarenessImported)
+
+            // Bos gun (15.11.2026) kontrolu: Sigara 30 adet (SKIPPED), Oyun Full oynandi (SKIPPED)
+            val gapEpochDay = LocalDayHelper.parseIsoDateToEpochDay("2026-11-15")!!
+            val sigaraHabit = db.habitDao().findActiveHabitByTitle("Sigarayı azaltıyorum")!!
+            val oyunHabit = db.habitDao().findActiveHabitByTitle("Oyun oynamayı bırakıyorum")!!
+            val gapSigaraLog = db.habitDao().getLogForDate(sigaraHabit.id, gapEpochDay)!!
+            val gapOyunLog = db.habitDao().getLogForDate(oyunHabit.id, gapEpochDay)!!
+            assertEquals(30.0, gapSigaraLog.measuredValue ?: 0.0, 0.01)
+            assertEquals(HabitLogStatus.SKIPPED, gapSigaraLog.status)
+            assertEquals(HabitLogStatus.SKIPPED, gapOyunLog.status)
+            assertTrue(gapOyunLog.note.contains("Full oynandı"))
+
+            // Gercek kayitli gun (09.12.2026) korunmus mu?
+            val realEpochDay = LocalDayHelper.parseIsoDateToEpochDay("2026-12-09")!!
+            val realSigaraLog = db.habitDao().getLogForDate(sigaraHabit.id, realEpochDay)!!
+            assertEquals(22.0, realSigaraLog.measuredValue ?: 0.0, 0.01)
 
             val exportedCsv = com.example.domain.export.UnifiedExcelManager.buildAllDataCsv(db)
-            assertTrue(exportedCsv.contains("Kitap Oku"))
-            assertTrue(exportedCsv.contains("Sigarayı Azalt"))
-            assertTrue(exportedCsv.contains("Haftalık Odak Notu"))
-            assertTrue(exportedCsv.contains("Kısa mola verdim"))
+            assertTrue(exportedCsv.contains("Sigarayı azaltıyorum"))
+            assertTrue(exportedCsv.contains("KİTAP OKUMAK"))
+            assertTrue(exportedCsv.contains("Hızlı Kriz ve Saha Kontrol Listesi (5 Soru)"))
+            assertTrue(exportedCsv.contains("Haftalık raporu hazırlıyorum"))
         } finally {
             db.close()
         }
@@ -662,5 +679,172 @@ class HabitQuickCheckInAndReorderRobolectricTest {
         assertTrue(syntheticHash.startsWith("pbkdf2_v2:120000:"))
         assertTrue(UserPreferencesStore.verifyPassword("testuser", "Synthetic#Pass99", syntheticHash))
         assertEquals(false, UserPreferencesStore.verifyPassword("testuser", "Synthetic#Pass98", syntheticHash))
+    }
+
+    @Test
+    fun `numeric habit modal auto-saves immediately on input and presets without clicking Tamam or showing Evet Hayir`() {
+        val autoSavedValues = mutableListOf<Double?>()
+        val autoSavedStatuses = mutableListOf<HabitLogStatus?>()
+        var dismissed = false
+
+        composeTestRule.setContent {
+            MaterialTheme {
+                HabitQuickCheckInModal(
+                    item = sampleItem(
+                        id = 55L,
+                        title = "Sigarayı azaltıyorum",
+                        type = HabitType.BAD,
+                        targetValue = 10.0,
+                        targetUnit = "adet",
+                        todayMeasuredValue = null
+                    ),
+                    onDismiss = { dismissed = true },
+                    onOpenDetail = {},
+                    onSave = { _, _, _ -> },
+                    onAutoSave = { status, value, _ ->
+                        autoSavedStatuses.add(status)
+                        autoSavedValues.add(value)
+                    }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        // Sayisal aliskanlikta Evet / Korundu / Hayir butonlari kesinlikle olmamali
+        composeTestRule.onNodeWithTag("modal_choice_yes").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("modal_choice_no").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Evet").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Korundu (Evet)").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Hayır").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Kaydet").assertDoesNotExist()
+
+        // 1. 15 adet hazir cipine dokun -> Tamam'a basmadan aninda otomatik kaydetmeli
+        composeTestRule.onNodeWithText("15 adet").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(15.0, autoSavedValues.lastOrNull() ?: -1.0, 0.001)
+        assertEquals(HabitLogStatus.SKIPPED, autoSavedStatuses.lastOrNull())
+        assertEquals(false, dismissed)
+
+        // 2. +1 butonuna dokun -> 16 aninda otomatik kaydedilmeli
+        composeTestRule.onNodeWithTag("modal_numeric_plus_btn").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(16.0, autoSavedValues.lastOrNull() ?: -1.0, 0.001)
+
+        // 3. 5 adet cipine dokun -> limit (10) icinde oldugu icin AVOIDED olarak otomatik kaydedilmeli
+        composeTestRule.onNodeWithText("5 adet").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(5.0, autoSavedValues.lastOrNull() ?: -1.0, 0.001)
+        assertEquals(HabitLogStatus.AVOIDED, autoSavedStatuses.lastOrNull())
+        composeTestRule.onNodeWithTag("modal_autosave_indicator").assertIsDisplayed()
+    }
+
+    @Test
+    fun `numeric habit today control hides Evet Hayir and auto-saves on plus and minus steppers`() {
+        val adjustedValues = mutableListOf<Double>()
+        var openedDialogCount = 0
+
+        composeTestRule.setContent {
+            MaterialTheme {
+                androidx.compose.foundation.layout.Column {
+                    // 1. Bos sayisal aliskanlik: Evet / Hayir yok, sadece Deger Gir var
+                    com.example.ui.today.NumericHabitTodayControl(
+                        item = sampleItem(
+                            id = 71L,
+                            title = "Kitap Oku",
+                            type = HabitType.GOOD,
+                            targetValue = 20.0,
+                            targetUnit = "sayfa",
+                            todayMeasuredValue = null
+                        ),
+                        onQuickAdjustValue = { adjustedValues.add(it) },
+                        onOpenNumericDialog = { openedDialogCount++ },
+                        showLabels = true
+                    )
+
+                    // 2. Deger girilmis sayisal aliskanlik: aninda kaydeden - / deger / + kontrolleri
+                    com.example.ui.today.NumericHabitTodayControl(
+                        item = sampleItem(
+                            id = 72L,
+                            title = "Sigarayı azaltıyorum",
+                            type = HabitType.BAD,
+                            targetValue = 10.0,
+                            targetUnit = "adet",
+                            todayStatus = HabitLogStatus.SKIPPED,
+                            todayMeasuredValue = 12.0
+                        ),
+                        onQuickAdjustValue = { adjustedValues.add(it) },
+                        onOpenNumericDialog = { openedDialogCount++ },
+                        showLabels = true
+                    )
+
+                    // 3. QuickEntryHabitRow bos sayisal aliskanlikta "Değer gir" gostermeli
+                    QuickEntryHabitRow(
+                        item = sampleItem(
+                            id = 73L,
+                            title = "Diş Fırçalama",
+                            type = HabitType.GOOD,
+                            targetValue = 2.0,
+                            targetUnit = "kez",
+                            todayMeasuredValue = null
+                        ),
+                        cardStyle = CardDesignStyle.SOFT_ELEVATED,
+                        isHighlighted = false,
+                        onOpenQuickModal = {}
+                    )
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        // Evet / Korundu / Hayir butonlari hicbirinde yok
+        composeTestRule.onNodeWithTag("quick_yes_71").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("quick_no_71").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Evet").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Korundu").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Hayır").assertDoesNotExist()
+
+        composeTestRule.onNodeWithText("Değer Gir (sayfa)").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Değer gir").assertIsDisplayed()
+
+        // Deger girilmis satirda + ve - aninda callback tetikler
+        composeTestRule.onNodeWithTag("quick_num_plus_72").performClick()
+        composeTestRule.onNodeWithTag("quick_num_minus_72").performClick()
+        composeTestRule.onNodeWithTag("quick_num_value_71").performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals(listOf(13.0, 11.0), adjustedValues)
+        assertEquals(1, openedDialogCount)
+    }
+
+    @Test
+    fun `bad numeric habit modal shows Durtu geldi button and invokes onUrgeClick`() {
+        var urgeClicked = 0
+
+        composeTestRule.setContent {
+            MaterialTheme {
+                HabitQuickCheckInModal(
+                    item = sampleItem(
+                        id = 88L,
+                        title = "Sigarayı azaltıyorum",
+                        type = HabitType.BAD,
+                        targetValue = 10.0,
+                        targetUnit = "adet",
+                        todayMeasuredValue = 5.0
+                    ),
+                    onDismiss = {},
+                    onOpenDetail = {},
+                    onSave = { _, _, _ -> },
+                    onAutoSave = { _, _, _ -> },
+                    onUrgeClick = { urgeClicked++ }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("modal_urge_btn").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("modal_urge_btn").performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals(1, urgeClicked)
     }
 }

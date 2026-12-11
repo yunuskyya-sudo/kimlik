@@ -74,8 +74,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.data.local.HabitType
 import com.example.domain.export.AwarenessExcelExporter
 import com.example.domain.model.AwarenessEntrySummary
+import com.example.ui.urge.UrgeDelaySheet
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -240,6 +242,7 @@ private fun AwarenessNewEntryPane(
     val identities by viewModel.identities.collectAsStateWithLifecycle()
     val haptic = LocalHapticFeedback.current
     var showOptionalLinks by remember(form.linkedHabitId) { mutableStateOf(form.linkedHabitId != null) }
+    var showUrgeDelaySheet by remember { mutableStateOf(false) }
 
     val quickAnchors = remember {
         listOf(
@@ -299,18 +302,63 @@ private fun AwarenessNewEntryPane(
             }
         }
 
-        if (form.isUrgeTriggered) {
-            item(key = "urge_banner") {
-                Surface(
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    shape = MaterialTheme.shapes.small
+        // Durtu Ani Modu & 10 sn Nefes Geciktirici (Her zaman erisilebilir)
+        item(key = "urge_mode_card") {
+            Surface(
+                color = if (form.isUrgeTriggered) {
+                    MaterialTheme.colorScheme.secondaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerLow
+                },
+                shape = MaterialTheme.shapes.large,
+                border = BorderStroke(
+                    width = if (form.isUrgeTriggered) 1.4.dp else 1.dp,
+                    color = if (form.isUrgeTriggered) {
+                        MaterialTheme.colorScheme.secondary
+                    } else {
+                        MaterialTheme.colorScheme.outlineVariant
+                    }
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(
-                        text = "Dürtü Anı Gözlemi • Yargılamadan fark et",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    FilterChip(
+                        selected = form.isUrgeTriggered,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.toggleUrgeTriggered()
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.SelfImprovement,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        label = {
+                            Text(
+                                text = if (form.isUrgeTriggered) "Dürtü Anı ✓" else "Dürtü Anı",
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        },
+                        modifier = Modifier.testTag("awareness_urge_toggle")
                     )
+
+                    Spacer(Modifier.weight(1f))
+
+                    FilledTonalButton(
+                        onClick = { showUrgeDelaySheet = true },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.testTag("awareness_open_urge_delay_btn")
+                    ) {
+                        Text("10 sn Nefes", style = MaterialTheme.typography.labelMedium)
+                    }
                 }
             }
         }
@@ -537,6 +585,32 @@ private fun AwarenessNewEntryPane(
                 Text(stringResource(R.string.awareness_save), style = MaterialTheme.typography.titleSmall)
             }
         }
+    }
+
+    if (showUrgeDelaySheet) {
+        val badHabits = remember(habits) { habits.filter { it.habit.type == HabitType.BAD } }
+        val activeHabit = remember(badHabits, form.linkedHabitId) {
+            badHabits.firstOrNull { it.habit.id == form.linkedHabitId } ?: badHabits.firstOrNull()
+        }
+        UrgeDelaySheet(
+            habitTitle = activeHabit?.habit?.title ?: "Dürtü Anı",
+            commitmentNote = activeHabit?.habit?.commitmentNote.orEmpty(),
+            avoidanceBenefit = activeHabit?.habit?.avoidanceBenefitLabel.orEmpty(),
+            selectableHabits = badHabits,
+            selectedHabitId = activeHabit?.habit?.id,
+            onSelectHabit = { habitId -> viewModel.selectLinkedHabit(habitId) },
+            onDismiss = { showUrgeDelaySheet = false },
+            onOvercameUrge = {
+                showUrgeDelaySheet = false
+                viewModel.logQuickPresentAnchor("Dürtüyü 10 saniye nefesle atlattım")
+            },
+            onLogUrgeAwareness = {
+                showUrgeDelaySheet = false
+                if (!form.isUrgeTriggered) {
+                    viewModel.toggleUrgeTriggered()
+                }
+            }
+        )
     }
 }
 

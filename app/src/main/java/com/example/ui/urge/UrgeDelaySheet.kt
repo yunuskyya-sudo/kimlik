@@ -16,9 +16,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -38,6 +41,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.domain.model.HabitDashboardItem
 import kotlinx.coroutines.delay
 
 /**
@@ -53,7 +57,10 @@ fun UrgeDelaySheet(
     avoidanceBenefit: String,
     onDismiss: () -> Unit,
     onOvercameUrge: () -> Unit,
-    onLogUrgeAwareness: () -> Unit
+    onLogUrgeAwareness: () -> Unit,
+    selectableHabits: List<HabitDashboardItem> = emptyList(),
+    selectedHabitId: Long? = null,
+    onSelectHabit: ((Long) -> Unit)? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var secondsLeft by remember { mutableIntStateOf(10) }
@@ -81,7 +88,8 @@ fun UrgeDelaySheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState
+        sheetState = sheetState,
+        modifier = Modifier.testTag("urge_delay_sheet")
     ) {
         Column(
             modifier = Modifier
@@ -91,11 +99,26 @@ fun UrgeDelaySheet(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
-                text = habitTitle,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.secondary
-            )
+            if (selectableHabits.size > 1 && onSelectHabit != null) {
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(selectableHabits, key = { it.habit.id }) { candidate ->
+                        FilterChip(
+                            selected = candidate.habit.id == selectedHabitId,
+                            onClick = { onSelectHabit(candidate.habit.id) },
+                            label = { Text(candidate.habit.title) }
+                        )
+                    }
+                }
+            } else {
+                Text(
+                    text = habitTitle,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+            }
             Text(
                 text = stringResource(R.string.urge_title),
                 style = MaterialTheme.typography.headlineSmall,

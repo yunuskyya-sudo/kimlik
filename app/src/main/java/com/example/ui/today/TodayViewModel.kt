@@ -50,6 +50,7 @@ data class TodayUiState(
         restDayEpochDays = emptySet()
     ),
     val activeUrgeHabit: HabitDashboardItem? = null,
+    val isUrgeSheetOpen: Boolean = false,
     val votePulseEvent: VotePulseEvent? = null,
     val highlightedHabitId: Long? = null,
     val preferences: UserPreferences = UserPreferences()
@@ -64,6 +65,7 @@ class TodayViewModel(
 
     private val selectedIdentityFilter = MutableStateFlow<Long?>(null)
     private val activeUrgeHabitId = MutableStateFlow<Long?>(null)
+    private val generalUrgeSheetOpen = MutableStateFlow(false)
     private val votePulse = MutableStateFlow<VotePulseEvent?>(null)
     private val highlightedHabit = MutableStateFlow<Long?>(null)
 
@@ -76,12 +78,12 @@ class TodayViewModel(
 
     private val extraFlow = combine(
         selectedIdentityFilter,
-        activeUrgeHabitId,
+        combine(activeUrgeHabitId, generalUrgeSheetOpen) { urgeId, isGeneral -> urgeId to isGeneral },
         votePulse,
         highlightedHabit,
         preferencesStore.preferencesFlow
-    ) { filterId, urgeId, pulse, highlightId, prefs ->
-        ExtraTodayState(filterId, urgeId, pulse, highlightId, prefs)
+    ) { filterId, urgePair, pulse, highlightId, prefs ->
+        ExtraTodayState(filterId, urgePair.first, urgePair.second, pulse, highlightId, prefs)
     }
 
     val uiState: StateFlow<TodayUiState> = combine(
@@ -125,6 +127,7 @@ class TodayViewModel(
             bestActiveStreak = bestStreak,
             evolution = evolution,
             activeUrgeHabit = extra.urgeId?.let { id -> orderedAllHabits.firstOrNull { it.habit.id == id } },
+            isUrgeSheetOpen = extra.urgeId != null || extra.isGeneralUrgeOpen,
             votePulseEvent = extra.pulse,
             highlightedHabitId = extra.highlightId,
             preferences = extra.prefs
@@ -317,15 +320,33 @@ class TodayViewModel(
 
     fun openUrgeDelay(habitId: Long) {
         activeUrgeHabitId.value = habitId
+        generalUrgeSheetOpen.value = true
+    }
+
+    fun openGeneralUrgeDelay() {
+        val firstBad = uiState.value.allActiveHabits.firstOrNull {
+            it.habit.type == com.example.data.local.HabitType.BAD
+        }
+        activeUrgeHabitId.value = firstBad?.habit?.id
+        generalUrgeSheetOpen.value = true
     }
 
     fun dismissUrgeDelay() {
         activeUrgeHabitId.value = null
+        generalUrgeSheetOpen.value = false
     }
 
-    fun recordUrgeOvercome(item: HabitDashboardItem) {
+    fun recordUrgeOvercome(item: HabitDashboardItem?) {
         activeUrgeHabitId.value = null
-        toggleHabit(item, HabitLogStatus.AVOIDED)
+        generalUrgeSheetOpen.value = false
+        if (item != null && item.habit.targetValue == null) {
+            toggleHabit(item, HabitLogStatus.AVOIDED)
+        } else {
+            showVotePulse(
+                identityName = item?.habit?.title ?: "Dürtü Atlatıldı",
+                rewardHint = "10 saniye durup kontrolü korudun."
+            )
+        }
     }
 
     fun updateHabitQuick(
@@ -412,6 +433,7 @@ class TodayViewModel(
     private data class ExtraTodayState(
         val filterId: Long?,
         val urgeId: Long?,
+        val isGeneralUrgeOpen: Boolean,
         val pulse: VotePulseEvent?,
         val highlightId: Long?,
         val prefs: UserPreferences
