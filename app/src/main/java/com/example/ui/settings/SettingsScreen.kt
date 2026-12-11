@@ -1,5 +1,9 @@
 package com.example.ui.settings
 
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,15 +25,22 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.TableChart
+import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -47,6 +58,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -68,9 +80,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.local.ReminderMode
 import com.example.data.local.entity.ReminderScheduleEntity
-import com.example.domain.export.AwarenessExcelExporter
-import com.example.domain.model.AwarenessEntrySummary
-import com.example.domain.model.HabitLogExportRow
 import com.example.domain.model.LocalDayHelper
 import com.example.notification.NotificationHelper
 import com.example.ui.components.BatteryChecklistCard
@@ -87,6 +96,8 @@ private enum class SettingsSectionTab(val label: String, val testTag: String) {
 @Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel,
+    onOpenAllDataHub: () -> Unit = {},
+    onOpenInsights: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
@@ -94,8 +105,9 @@ fun SettingsScreen(
     val estimatedDailyCount by viewModel.estimatedDailyCount.collectAsStateWithLifecycle()
     val awarenessEntries by viewModel.allAwarenessEntries.collectAsStateWithLifecycle()
     val habitLogs by viewModel.allHabitLogs.collectAsStateWithLifecycle()
+    val personalNotes by viewModel.allPersonalNotes.collectAsStateWithLifecycle()
+    val reflections by viewModel.allReflections.collectAsStateWithLifecycle()
     val archivedHabits by viewModel.archivedHabits.collectAsStateWithLifecycle()
-    val localBackups by viewModel.localBackups.collectAsStateWithLifecycle()
     val isBackupBusy by viewModel.isBackupBusy.collectAsStateWithLifecycle()
     val statusMsg by viewModel.statusMessage.collectAsStateWithLifecycle()
 
@@ -144,7 +156,6 @@ fun SettingsScreen(
                         )
                     }
 
-                    // Hizli Oturum Durum Rozeti (Hesap sekmesine tek dokunusla gider)
                     Surface(
                         shape = RoundedCornerShape(50),
                         color = if (prefs.loginEnabled) {
@@ -257,6 +268,19 @@ fun SettingsScreen(
                 }
 
                 SettingsSectionTab.NOTIFICATIONS -> {
+                    item(key = "persistent_sound_notifications") {
+                        PersistentSoundNotificationsCard(
+                            enabled = prefs.persistentRepeatNotificationsEnabled,
+                            repeatIntervalMinutes = prefs.notificationRepeatIntervalMinutes,
+                            onToggleEnabled = viewModel::setPersistentRepeatNotificationsEnabled,
+                            onSelectInterval = viewModel::setNotificationRepeatIntervalMinutes,
+                            onSendTest = { viewModel.triggerPersistentTestNotification(context) },
+                            onPermissionDeniedMessage = { msg ->
+                                scope.launch { snackbarHostState.showSnackbar(msg) }
+                            }
+                        )
+                    }
+
                     item(key = "transition_reminders") {
                         TransitionRemindersCard(
                             enabled1730 = prefs.transition1730Enabled,
@@ -273,6 +297,7 @@ fun SettingsScreen(
                         AwarenessReminderPlannerCard(
                             schedule = schedule,
                             estimatedDailyCount = estimatedDailyCount,
+                            persistentEnabled = prefs.persistentRepeatNotificationsEnabled,
                             onUpdateSchedule = viewModel::updateAwarenessSchedule,
                             onApplyPresencePreset = viewModel::applyPresencePreset,
                             onAddFixedSlot = viewModel::addFixedTimeSlot,
@@ -293,27 +318,29 @@ fun SettingsScreen(
                 }
 
                 SettingsSectionTab.DATA -> {
-                    item(key = "phone_backup") {
-                        PhoneBackupCard(
-                            autoBackupEnabled = prefs.autoBackupEnabled,
-                            lastBackupAtMillis = prefs.lastBackupAtMillis,
-                            localBackups = localBackups,
-                            isBusy = isBackupBusy,
-                            onToggleAutoBackup = viewModel::setAutoBackupEnabled,
-                            onCreateLocalBackupNow = viewModel::createLocalPhoneBackupNow,
-                            onExportToUri = viewModel::exportBackupToPhoneUri,
-                            onRestoreFromUri = viewModel::restoreFromPhoneUri,
-                            onRestoreFromLocal = viewModel::restoreFromLocalBackup,
-                            onDeleteLocal = viewModel::deleteLocalBackup,
-                            onShareError = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                    item(key = "unified_data_viewer") {
+                        UnifiedDataHubCard(
+                            habitLogsCount = habitLogs.size,
+                            notesCount = personalNotes.size + reflections.size,
+                            awarenessCount = awarenessEntries.size,
+                            onOpenAllDataHub = onOpenAllDataHub,
+                            onOpenInsights = onOpenInsights
                         )
                     }
 
-                    item(key = "excel_export") {
-                        ExcelExportCard(
-                            awarenessEntries = awarenessEntries,
-                            habitLogs = habitLogs,
-                            onMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                    item(key = "single_data_export") {
+                        SingleDataExportCard(
+                            totalRecords = habitLogs.size + personalNotes.size + reflections.size + awarenessEntries.size,
+                            isBusy = isBackupBusy,
+                            onExportAll = { viewModel.exportAllDataToExcel(context) }
+                        )
+                    }
+
+                    item(key = "excel_import") {
+                        ExcelImportCard(
+                            isBusy = isBackupBusy,
+                            onImportExcelUri = viewModel::importExcelFromUri,
+                            onDownloadTemplate = { viewModel.exportSampleExcelTemplate(context) }
                         )
                     }
 
@@ -324,11 +351,8 @@ fun SettingsScreen(
                         )
                     }
 
-                    item(key = "sample_data") {
-                        SampleDataManagementCard(
-                            onImportPersonalHabits = viewModel::importPersonalHabitsNow,
-                            onLoadSampleData = viewModel::loadSampleDataNow,
-                            onRemoveSampleData = viewModel::removeSampleDataNow,
+                    item(key = "clear_all_data") {
+                        ClearAllDataCard(
                             onClearAllData = viewModel::clearAllUserDataNow
                         )
                     }
@@ -374,13 +398,202 @@ fun SettingsScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ExcelExportCard(
-    awarenessEntries: List<AwarenessEntrySummary>,
-    habitLogs: List<HabitLogExportRow>,
-    onMessage: (String) -> Unit
+private fun PersistentSoundNotificationsCard(
+    enabled: Boolean,
+    repeatIntervalMinutes: Int,
+    onToggleEnabled: (Boolean) -> Unit,
+    onSelectInterval: (Int) -> Unit,
+    onSendTest: () -> Unit,
+    onPermissionDeniedMessage: (String) -> Unit
 ) {
     val context = LocalContext.current
+    var pendingAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            pendingAction?.invoke()
+        } else {
+            onPermissionDeniedMessage("Bildirim izni verilmedi. Sistem ayarlarından bildirim iznini açabilirsin.")
+        }
+        pendingAction = null
+    }
+
+    fun runWithPermission(action: () -> Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !NotificationHelper.hasNotificationPermission(context)
+        ) {
+            pendingAction = action
+            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            action()
+        }
+    }
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        shape = RoundedCornerShape(22.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.NotificationsActive,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Column {
+                        Text(
+                            text = "Sesli & Kalıcı Tekrarlı Bildirim",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "Değer veya kayıt girmediğin sürece bildirim ekrandan kapanmaz, art arda sesli hatırlatır.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
+                Switch(
+                    checked = enabled,
+                    onCheckedChange = { wantEnable ->
+                        if (wantEnable) {
+                            runWithPermission { onToggleEnabled(true) }
+                        } else {
+                            onToggleEnabled(false)
+                        }
+                    },
+                    modifier = Modifier.testTag("settings_persistent_repeat_switch")
+                )
+            }
+
+            if (enabled) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Art Arda Tekrar Aralığı (Değer girilene kadar):",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(2, 5, 10, 15).forEach { mins ->
+                            FilterChip(
+                                selected = repeatIntervalMinutes == mins,
+                                onClick = { onSelectInterval(mins) },
+                                label = { Text("$mins dk") },
+                                modifier = Modifier.testTag("settings_repeat_interval_$mins")
+                            )
+                        }
+                    }
+                }
+            }
+
+            FilledTonalButton(
+                onClick = { runWithPermission(onSendTest) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_test_persistent_notif_btn")
+            ) {
+                Icon(Icons.Rounded.NotificationsActive, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Test Sesli & Kalıcı Bildirim Gönder")
+            }
+        }
+    }
+}
+
+@Composable
+private fun UnifiedDataHubCard(
+    habitLogsCount: Int,
+    notesCount: Int,
+    awarenessCount: Int,
+    onOpenAllDataHub: () -> Unit,
+    onOpenInsights: () -> Unit
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        shape = RoundedCornerShape(22.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Visibility,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Tüm Verilerim (Tek Ekran)",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "$habitLogsCount alışkanlık · $notesCount not · $awarenessCount farkındalık kaydı",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            Button(
+                onClick = onOpenAllDataHub,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_open_all_data_btn")
+            ) {
+                Icon(Icons.Rounded.TableChart, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Tüm Verilerimi Gör")
+            }
+            OutlinedButton(
+                onClick = onOpenInsights,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_open_insights_btn")
+            ) {
+                Icon(Icons.Rounded.Insights, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Haftalık Rapor & Analizler")
+            }
+        }
+    }
+}
+
+@Composable
+private fun SingleDataExportCard(
+    totalRecords: Int,
+    isBusy: Boolean,
+    onExportAll: () -> Unit
+) {
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         shape = RoundedCornerShape(22.dp),
@@ -396,74 +609,190 @@ private fun ExcelExportCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.TableChart,
+                    imageVector = Icons.Rounded.Download,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary
                 )
                 Text(
-                    text = "Excel (CSV) Dışa Aktarma",
+                    text = "Verileri Dışa Aktar",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold
                 )
             }
             Text(
-                text = "Tüm kayıtların Türkçe karakter destekli (UTF-8 BOM) ve Excel'de sütunları otomatik ayrılacak biçimde dışa aktarılır.",
+                text = "Alışkanlıklar, notlar ve farkındalık verilerinin tamamı tek Excel (CSV) dosyası olarak indirilir.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             Button(
-                onClick = {
-                    val res = AwarenessExcelExporter.exportAndShareCsv(context, awarenessEntries, "tum")
-                    res.onSuccess { file -> onMessage("Farkındalık Excel dosyası hazır: ${file.name}") }
-                        .onFailure { onMessage("Dışa aktarma başarısız oldu.") }
-                },
-                enabled = awarenessEntries.isNotEmpty(),
+                onClick = onExportAll,
+                enabled = !isBusy,
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("settings_export_awareness_excel_btn")
+                    .testTag("settings_export_all_data_btn")
             ) {
-                Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                if (isBusy) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary
+                    )
+                } else {
+                    Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                }
                 Spacer(Modifier.width(8.dp))
-                Text("Farkındalık Kayıtları (${awarenessEntries.size})")
+                Text(
+                    if (totalRecords > 0) "Verileri İndir / Dışa Aktar ($totalRecords kayıt)"
+                    else "Verileri İndir / Dışa Aktar"
+                )
             }
+        }
+    }
+}
+
+@Composable
+private fun ExcelImportCard(
+    isBusy: Boolean,
+    onImportExcelUri: (android.net.Uri) -> Unit,
+    onDownloadTemplate: () -> Unit
+) {
+    val openCsvLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) onImportExcelUri(uri)
+    }
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        shape = RoundedCornerShape(22.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.UploadFile,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.secondary
+                )
+                Text(
+                    text = "Excel (CSV) ile Veri Yükle",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            Text(
+                text = "Hazırladığın veya daha önce indirdiğin Excel (CSV) dosyasını seçerek alışkanlık, not ve farkındalık verilerini yükleyebilirsin.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
 
             FilledTonalButton(
                 onClick = {
-                    val res = AwarenessExcelExporter.exportHabitLogsAndShareCsv(context, habitLogs)
-                    res.onSuccess { file -> onMessage("Alışkanlık Excel dosyası hazır: ${file.name}") }
-                        .onFailure { onMessage("Dışa aktarma başarısız oldu.") }
+                    openCsvLauncher.launch(
+                        arrayOf("text/csv", "text/comma-separated-values", "application/vnd.ms-excel", "text/plain", "*/*")
+                    )
                 },
-                enabled = habitLogs.isNotEmpty(),
+                enabled = !isBusy,
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("settings_export_habits_excel_btn")
+                    .testTag("settings_import_excel_btn")
             ) {
-                Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Alışkanlık & Kimlik Oyları (${habitLogs.size})")
+                Text("Excel (CSV) Dosyası Seç ve Yükle")
             }
 
             OutlinedButton(
-                onClick = {
-                    val res = AwarenessExcelExporter.exportFullBackupCsv(
-                        context = context,
-                        awarenessEntries = awarenessEntries,
-                        habitLogs = habitLogs
-                    )
-                    res.onSuccess { file -> onMessage("Tam Excel raporu hazır: ${file.name}") }
-                        .onFailure { onMessage("Dışa aktarma başarısız oldu.") }
-                },
-                enabled = awarenessEntries.isNotEmpty() || habitLogs.isNotEmpty(),
+                onClick = onDownloadTemplate,
+                enabled = !isBusy,
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("settings_export_full_excel_btn")
+                    .testTag("settings_download_excel_template_btn")
             ) {
-                Icon(Icons.Rounded.TableChart, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.TableChart, contentDescription = null, modifier = Modifier.size(17.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Tek Dosyada Tam Rapor (${awarenessEntries.size + habitLogs.size} satır)")
+                Text("Örnek Excel Şablonu İndir")
             }
         }
+    }
+}
+
+@Composable
+private fun ClearAllDataCard(
+    onClearAllData: () -> Unit
+) {
+    var showConfirm by remember { mutableStateOf(false) }
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        shape = RoundedCornerShape(22.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.28f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = "Verileri Sıfırla",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = "Tüm alışkanlıkları, notları ve farkındalık kayıtlarını kalıcı olarak temizler.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            OutlinedButton(
+                onClick = { showConfirm = true },
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_clear_all_data_btn")
+            ) {
+                Icon(Icons.Rounded.DeleteForever, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Tüm Verileri Sıfırla")
+            }
+        }
+    }
+
+    if (showConfirm) {
+        AlertDialog(
+            onDismissRequest = { showConfirm = false },
+            title = { Text("Tüm Veriler Silinsin mi?") },
+            text = { Text("Alışkanlıklar, günlük kayıtlar, notlar ve farkındalık geçmişi kalıcı olarak silinir. Önce Excel olarak dışa aktarman önerilir.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showConfirm = false
+                        onClearAllData()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    modifier = Modifier.testTag("confirm_clear_all_data_btn")
+                ) {
+                    Text("Evet, Sıfırla")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showConfirm = false }) {
+                    Text("Vazgeç")
+                }
+            }
+        )
     }
 }
 
@@ -472,6 +801,7 @@ private fun ExcelExportCard(
 private fun AwarenessReminderPlannerCard(
     schedule: ReminderScheduleEntity?,
     estimatedDailyCount: Int,
+    persistentEnabled: Boolean,
     onUpdateSchedule: ((ReminderScheduleEntity) -> ReminderScheduleEntity) -> Unit,
     onApplyPresencePreset: (Int) -> Unit,
     onAddFixedSlot: (Int) -> Unit,
@@ -719,7 +1049,8 @@ private fun AwarenessReminderPlannerCard(
                 onClick = {
                     NotificationHelper.showAwarenessReminder(
                         context = context,
-                        customPrompt = "Şimdiki ana dön: Şu an ne yapıyorsun, ne hissediyorsun?"
+                        customPrompt = "Şimdiki ana dön: Şu an ne yapıyorsun, ne hissediyorsun?",
+                        persistent = persistentEnabled
                     )
                 },
                 modifier = Modifier.testTag("settings_test_notification_btn")

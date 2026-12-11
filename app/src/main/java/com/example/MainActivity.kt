@@ -38,6 +38,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -54,6 +55,7 @@ import com.example.data.preferences.UserPreferences
 import com.example.notification.NotificationHelper
 import com.example.ui.awareness.AwarenessScreen
 import com.example.ui.awareness.AwarenessViewModel
+import com.example.ui.datahub.AllDataHubSheet
 import com.example.ui.detail.HabitDetailScreen
 import com.example.ui.detail.HabitDetailViewModel
 import com.example.ui.insights.InsightsScreen
@@ -103,9 +105,7 @@ class MainActivity : ComponentActivity() {
             }
 
             val resolvedPrefs = prefs ?: UserPreferences()
-            val needsLogin = resolvedPrefs.loginEnabled &&
-                resolvedPrefs.loginPasswordHash.isNotBlank() &&
-                !resolvedPrefs.isLoggedIn
+            val needsLogin = !resolvedPrefs.isLoggedIn
             val scope = rememberCoroutineScope()
 
             KimlikIzTheme(
@@ -122,18 +122,32 @@ class MainActivity : ComponentActivity() {
                                 onLoginSuccess = {
                                     scope.launch {
                                         container.preferencesStore.setLoggedIn(true)
+                                        if (!resolvedPrefs.onboardingCompleted) {
+                                            container.preferencesStore.setOnboardingCompleted(true)
+                                        }
+                                    }
+                                },
+                                onCreateAccountAndLogin = { user, pass ->
+                                    scope.launch {
+                                        container.preferencesStore.setupLoginAccount(user, pass)
+                                        container.preferencesStore.setOnboardingCompleted(true)
                                     }
                                 }
                             )
                         } else {
                             KimlikIzRootApp(
                                 container = container,
-                                onboardingCompleted = resolvedPrefs.onboardingCompleted,
+                                onboardingCompleted = true,
                                 pendingDeepLink = pendingDeepLink,
                                 onConsumeDeepLink = { _deepLinkFlow.value = null }
                             )
                         }
                     }
+                } else {
+                    androidx.compose.material3.Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = androidx.compose.material3.MaterialTheme.colorScheme.background
+                    ) {}
                 }
             }
         }
@@ -172,8 +186,10 @@ private fun KimlikIzRootApp(
         if (onboardingCompleted) NavRoutes.TODAY else NavRoutes.ONBOARDING
     }
 
+    val context = LocalContext.current
     var awarenessPrelinkHabitId by remember { mutableStateOf<Long?>(null) }
     var awarenessUrgeContext by remember { mutableStateOf(false) }
+    var showAllDataHub by remember { mutableStateOf(false) }
 
     val todayViewModel: TodayViewModel = viewModel(
         factory = TodayViewModel.Factory(
@@ -199,6 +215,11 @@ private fun KimlikIzRootApp(
     val settingsViewModel: SettingsViewModel = viewModel(
         factory = SettingsViewModel.Factory(container = container)
     )
+
+    val allHabitLogs by settingsViewModel.allHabitLogs.collectAsStateWithLifecycle()
+    val allPersonalNotes by settingsViewModel.allPersonalNotes.collectAsStateWithLifecycle()
+    val allReflections by settingsViewModel.allReflections.collectAsStateWithLifecycle()
+    val allAwarenessEntries by settingsViewModel.allAwarenessEntries.collectAsStateWithLifecycle()
 
     // Bildirim Deep Link akisi: Farkindalik -> 3 Soru ekrani, Aliskanlik -> Bugun + vurgulu kart
     LaunchedEffect(pendingDeepLink?.nonce, onboardingCompleted) {
@@ -355,11 +376,6 @@ private fun KimlikIzRootApp(
                                 navController.navigate(NavRoutes.AWARENESS) {
                                     launchSingleTop = true
                                 }
-                            },
-                            onOpenInsights = {
-                                navController.navigate(NavRoutes.INSIGHTS) {
-                                    launchSingleTop = true
-                                }
                             }
                         )
                     }
@@ -434,10 +450,29 @@ private fun KimlikIzRootApp(
                     }
 
                     composable(NavRoutes.SETTINGS) {
-                        SettingsScreen(viewModel = settingsViewModel)
+                        SettingsScreen(
+                            viewModel = settingsViewModel,
+                            onOpenAllDataHub = { showAllDataHub = true },
+                            onOpenInsights = {
+                                navController.navigate(NavRoutes.INSIGHTS) {
+                                    launchSingleTop = true
+                                }
+                            }
+                        )
                     }
                 }
             }
         }
+    }
+
+    if (showAllDataHub) {
+        AllDataHubSheet(
+            habitLogs = allHabitLogs,
+            personalNotes = allPersonalNotes,
+            reflections = allReflections,
+            awarenessEntries = allAwarenessEntries,
+            onExportAllExcel = { settingsViewModel.exportAllDataToExcel(context) },
+            onDismiss = { showAllDataHub = false }
+        )
     }
 }

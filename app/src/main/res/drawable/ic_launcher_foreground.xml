@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/img_icon_kimlikiz_1796914823962"
+        android:drawable="@drawable/kimlik_iz_logo_1796984571179"
         android:gravity="center" />
 </layer-list>

@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -477,5 +478,189 @@ class HabitQuickCheckInAndReorderRobolectricTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("rest_day_toggle_btn").performScrollTo().performClick()
         assertEquals(true, restDayToggled)
+    }
+
+    @Test
+    fun `unified Excel manager imports sample template and exports all habits notes and awareness`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, KimlikIzDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val templateCsv = com.example.domain.export.UnifiedExcelManager.buildSampleExcelTemplateCsv()
+            val summary = com.example.domain.export.UnifiedExcelManager.importFromCsvText(db, templateCsv)
+
+            assertEquals(2, summary.habitsImported)
+            assertEquals(1, summary.logsImported)
+            assertEquals(1, summary.notesImported)
+            assertEquals(1, summary.awarenessImported)
+
+            val exportedCsv = com.example.domain.export.UnifiedExcelManager.buildAllDataCsv(db)
+            assertTrue(exportedCsv.contains("Kitap Oku"))
+            assertTrue(exportedCsv.contains("Sigarayı Azalt"))
+            assertTrue(exportedCsv.contains("Haftalık Odak Notu"))
+            assertTrue(exportedCsv.contains("Kısa mola verdim"))
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun `first-step login screen creates account and invokes callback`() {
+        var createdUser = ""
+        var createdPass = ""
+
+        composeTestRule.setContent {
+            MaterialTheme {
+                com.example.ui.security.AppLoginScreen(
+                    savedUsername = "",
+                    savedPasswordHash = "",
+                    onLoginSuccess = {},
+                    onCreateAccountAndLogin = { u, p ->
+                        createdUser = u
+                        createdPass = p
+                    }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("login_username_input").performTextInput("ali")
+        composeTestRule.onNodeWithTag("login_password_input").performTextInput("123456")
+        composeTestRule.onNodeWithTag("login_confirm_password_input").performTextInput("123456")
+        composeTestRule.onNodeWithTag("login_submit_btn").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals("ali", createdUser)
+        assertEquals("123456", createdPass)
+    }
+
+    @Test
+    fun `all data hub sheet displays habits notes and awareness together and filters cleanly`() {
+        val today = LocalDayHelper.todayEpochDay()
+        val now = System.currentTimeMillis()
+        var exportClicked = false
+
+        composeTestRule.setContent {
+            MaterialTheme {
+                com.example.ui.datahub.AllDataHubSheet(
+                    habitLogs = listOf(
+                        com.example.domain.model.HabitLogExportRow(
+                            dateEpochDay = today,
+                            completedAt = now,
+                            habitTitle = "Sabah Koşusu",
+                            habitType = HabitType.GOOD,
+                            identityTitle = "Atlet",
+                            status = HabitLogStatus.FULL,
+                            votesEarned = 1,
+                            twoMinuteVersion = "Ayakkabını giy"
+                        )
+                    ),
+                    personalNotes = listOf(
+                        com.example.data.local.entity.PersonalNoteEntity(
+                            id = 1L,
+                            title = "Günlük Strateji",
+                            content = "Önce derin çalışma",
+                            category = "Odak",
+                            updatedAt = now - 1000L
+                        )
+                    ),
+                    reflections = emptyList(),
+                    awarenessEntries = listOf(
+                        com.example.domain.model.AwarenessEntrySummary(
+                            id = 1L,
+                            createdAt = now - 2000L,
+                            activityLabel = "Nefes Molası",
+                            emotions = listOf(com.example.domain.model.EmotionIntensityBadge(1L, "Sakin", 8)),
+                            emotionNote = "Rahatladım",
+                            thoughtLabel = "Anı yaşa",
+                            thoughtCategoryName = "Denge",
+                            thoughtNote = "",
+                            linkedHabitTitle = null,
+                            linkedIdentityTitle = null,
+                            isUrgeTriggered = false
+                        )
+                    ),
+                    onExportAllExcel = { exportClicked = true },
+                    onDismiss = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("all_data_list")
+            .performScrollToNode(androidx.compose.ui.test.hasText("Sabah Koşusu"))
+        composeTestRule.onNodeWithText("Sabah Koşusu").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("all_data_list")
+            .performScrollToNode(androidx.compose.ui.test.hasTestTag("all_data_filter_notes"))
+        composeTestRule.onNodeWithTag("all_data_filter_notes").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("all_data_list")
+            .performScrollToNode(androidx.compose.ui.test.hasText("Günlük Strateji"))
+        composeTestRule.onNodeWithText("Günlük Strateji").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Sabah Koşusu").assertDoesNotExist()
+
+        composeTestRule.onNodeWithTag("all_data_list")
+            .performScrollToNode(androidx.compose.ui.test.hasTestTag("all_data_filter_awareness"))
+        composeTestRule.onNodeWithTag("all_data_filter_awareness").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("all_data_list")
+            .performScrollToNode(androidx.compose.ui.test.hasText("Nefes Molası"))
+        composeTestRule.onNodeWithText("Nefes Molası").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Günlük Strateji").assertDoesNotExist()
+
+        composeTestRule.onNodeWithTag("all_data_export_excel_btn").performClick()
+        assertEquals(true, exportClicked)
+    }
+
+    @Test
+    fun `persistent repeating notification settings persist and onHabitLogged callback fires`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = UserPreferencesStore(context)
+        store.setPersistentRepeatNotificationsEnabled(true)
+        store.setNotificationRepeatIntervalMinutes(10)
+
+        val prefs = store.preferencesFlow.first()
+        assertEquals(true, prefs.persistentRepeatNotificationsEnabled)
+        assertEquals(10, prefs.notificationRepeatIntervalMinutes)
+
+        val db = Room.inMemoryDatabaseBuilder(context, KimlikIzDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            var loggedHabitIdCallback: Long? = null
+            val repo = HabitRepositoryImpl(
+                habitDao = db.habitDao(),
+                reminderDao = db.reminderDao(),
+                onRescheduleRequested = {},
+                onHabitLogged = { loggedHabitIdCallback = it }
+            )
+            val habitId = db.habitDao().insertHabit(
+                HabitEntity(type = HabitType.GOOD, title = "Su İç")
+            )
+            repo.logHabitWithValue(habitId, HabitLogStatus.FULL, LocalDayHelper.todayEpochDay(), 8.0, "")
+            assertEquals(habitId, loggedHabitIdCallback)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun `default yunuskyya account is provisioned with PBKDF2 verifier and rejects invalid password`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = UserPreferencesStore(context)
+        val prefs = store.preferencesFlow.first()
+
+        assertEquals(true, prefs.loginEnabled)
+        assertEquals("yunuskyya", prefs.loginUsername)
+        assertTrue(prefs.loginPasswordHash.startsWith("pbkdf2_v2:120000:"))
+        assertEquals(false, UserPreferencesStore.verifyPassword("yunuskyya", "wrong-pass", prefs.loginPasswordHash))
+
+        // Verify PBKDF2 round-trip with synthetic credentials
+        val syntheticHash = UserPreferencesStore.hashPassword("TestUser", "Synthetic#Pass99")
+        assertTrue(syntheticHash.startsWith("pbkdf2_v2:120000:"))
+        assertTrue(UserPreferencesStore.verifyPassword("testuser", "Synthetic#Pass99", syntheticHash))
+        assertEquals(false, UserPreferencesStore.verifyPassword("testuser", "Synthetic#Pass98", syntheticHash))
     }
 }

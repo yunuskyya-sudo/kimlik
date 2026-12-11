@@ -29,30 +29,26 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.GridView
-import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.LocalFireDepartment
-import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.SelfImprovement
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Spa
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.TrendingDown
 import androidx.compose.material.icons.rounded.TrendingUp
-import androidx.compose.material.icons.rounded.ViewAgenda
-import androidx.compose.material.icons.rounded.ViewStream
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -85,7 +81,6 @@ import com.example.domain.model.ChainCellState
 import com.example.domain.model.GoldilocksSuggestion
 import com.example.domain.model.HabitDashboardItem
 import com.example.domain.model.LocalDayHelper
-import com.example.ui.components.AppearanceStudioSheet
 import com.example.ui.components.HabitChainCalendar
 import com.example.ui.components.HabitIconBadge
 import com.example.ui.components.HabitIconCatalog
@@ -103,12 +98,10 @@ fun TodayScreen(
     onOpenHabitWizard: () -> Unit,
     onOpenHabitDetail: (Long) -> Unit,
     onOpenQuickAwareness: (linkedHabitId: Long?, isUrge: Boolean) -> Unit,
-    onOpenInsights: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val haptic = LocalHapticFeedback.current
-    var showAppearanceStudio by remember { mutableStateOf(false) }
     var showRankRoadmap by remember { mutableStateOf(false) }
     var showHabitAudit by remember { mutableStateOf(false) }
     var numericDialogHabit by remember { mutableStateOf<HabitDashboardItem?>(null) }
@@ -116,7 +109,7 @@ fun TodayScreen(
     var isReorderMode by remember { mutableStateOf(false) }
 
     val todayFormatted = remember {
-        SimpleDateFormat("d MMMM, EEEE", Locale("tr", "TR")).format(Date())
+        SimpleDateFormat("d MMMM, EEEE", Locale.forLanguageTag("tr-TR")).format(Date())
     }
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -129,17 +122,19 @@ fun TodayScreen(
                     .weight(1f)
                     .fillMaxWidth()
                     .widthIn(max = 640.dp),
-                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 104.dp),
+                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // Ust Baslik + Anlik Gorunum Degistirici & Tema Studyosu
+                // Sade Editorial Ust Baslik (Sadece tarih + baslik + varsa sessiz siralama dugmesi)
                 item(key = "editorial_header") {
                     TodayEditorialHeader(
                         dateLabel = todayFormatted,
-                        currentLayout = state.preferences.habitLayoutStyle,
-                        onSelectLayout = viewModel::setHabitLayoutStyle,
-                        onOpenInsights = onOpenInsights,
-                        onOpenStudio = { showAppearanceStudio = true }
+                        canReorder = state.habits.size > 1,
+                        isReorderMode = isReorderMode,
+                        onToggleReorder = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            isReorderMode = !isReorderMode
+                        }
                     )
                 }
 
@@ -156,45 +151,9 @@ fun TodayScreen(
                     )
                 }
 
-                item(key = "identity_filters") {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (state.habits.size > 1) {
-                            item(key = "reorder_chip") {
-                                FilterChip(
-                                    selected = isReorderMode,
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        isReorderMode = !isReorderMode
-                                    },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = if (isReorderMode) Icons.Rounded.Check else Icons.Rounded.SwapVert,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    },
-                                    label = { Text(if (isReorderMode) "Sıralama Bitti" else "Sırala") },
-                                    modifier = Modifier.testTag("today_reorder_mode_btn")
-                                )
-                            }
-                        }
-                        item(key = "audit_chip") {
-                            FilterChip(
-                                selected = false,
-                                onClick = { showHabitAudit = true },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Rounded.AutoAwesome,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                },
-                                label = { Text("Ekle / Çıkar Denetimi") },
-                                modifier = Modifier.testTag("today_open_habit_audit_chip")
-                            )
-                        }
-                        if (state.identities.isNotEmpty()) {
+                if (state.identities.size > 1 && !isReorderMode) {
+                    item(key = "identity_filters") {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             item {
                                 FilterChip(
                                     selected = state.selectedIdentityFilterId == null,
@@ -206,7 +165,7 @@ fun TodayScreen(
                                 FilterChip(
                                     selected = state.selectedIdentityFilterId == identity.id,
                                     onClick = { viewModel.selectIdentityFilter(identity.id) },
-                                    label = { Text("${identity.title} (${identity.totalVotes})") }
+                                    label = { Text(identity.title) }
                                 )
                             }
                         }
@@ -216,8 +175,7 @@ fun TodayScreen(
                 if (state.habits.isEmpty()) {
                     item(key = "empty_habits") {
                         EmptyHabitsCard(
-                            onCreateHabit = onOpenHabitWizard,
-                            onLoadSampleData = viewModel::loadSampleData
+                            onCreateHabit = onOpenHabitWizard
                         )
                     }
                 } else if (isReorderMode) {
@@ -418,58 +376,30 @@ fun TodayScreen(
                 .padding(top = 12.dp, start = 20.dp, end = 20.dp)
         )
 
-        // Tek elle kullanim icin alt cubuk: 1 belirgin "Yeni Aliskanlik" butonu + Hizli Farkindalik
-        Row(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .widthIn(max = 640.dp)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Button(
-                onClick = onOpenHabitWizard,
-                shape = MaterialTheme.shapes.large,
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-                modifier = Modifier
-                    .weight(1.15f)
-                    .testTag("today_add_habit_button")
-            ) {
+        // Sade ve odaklı tek birincil aksiyon (Yeni Alışkanlık)
+        ExtendedFloatingActionButton(
+            onClick = onOpenHabitWizard,
+            icon = {
                 Icon(
                     imageVector = Icons.Rounded.Add,
                     contentDescription = null,
                     modifier = Modifier.size(20.dp)
                 )
-                Spacer(Modifier.width(6.dp))
+            },
+            text = {
                 Text(
                     text = stringResource(R.string.today_add_habit),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-            }
-
-            FilledTonalButton(
-                onClick = { onOpenQuickAwareness(null, false) },
-                shape = MaterialTheme.shapes.large,
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
-                modifier = Modifier
-                    .weight(0.85f)
-                    .testTag("today_quick_awareness_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.SelfImprovement,
-                    contentDescription = null,
-                    modifier = Modifier.size(19.dp)
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = "Farkındalık",
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
+            },
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(horizontal = 18.dp, vertical = 16.dp)
+                .testTag("today_add_habit_button")
+        )
     }
 
     val quickCheckInTarget = remember(quickCheckInHabitId, state.allActiveHabits) {
@@ -526,18 +456,6 @@ fun TodayScreen(
         )
     }
 
-    if (showAppearanceStudio) {
-        AppearanceStudioSheet(
-            preferences = state.preferences,
-            onSelectLayout = viewModel::setHabitLayoutStyle,
-            onSelectPalette = viewModel::setColorPalette,
-            onSelectCardStyle = viewModel::setCardDesignStyle,
-            onSelectThemeMode = viewModel::setThemePreference,
-            onToggleDynamicColor = viewModel::setDynamicColor,
-            onDismiss = { showAppearanceStudio = false }
-        )
-    }
-
     if (showRankRoadmap) {
         IdentityRankRoadmapSheet(
             evolution = state.evolution,
@@ -591,119 +509,51 @@ fun TodayScreen(
 @Composable
 private fun TodayEditorialHeader(
     dateLabel: String,
-    currentLayout: HabitLayoutStyle,
-    onSelectLayout: (HabitLayoutStyle) -> Unit,
-    onOpenInsights: () -> Unit,
-    onOpenStudio: () -> Unit
+    canReorder: Boolean,
+    isReorderMode: Boolean,
+    onToggleReorder: () -> Unit
 ) {
-    Column(
+    Row(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = dateLabel,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    text = "Alışkanlıklar",
-                    style = MaterialTheme.typography.headlineLarge,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-            }
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilledTonalButton(
-                    onClick = onOpenInsights,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    modifier = Modifier.testTag("today_open_insights_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Insights,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text("Rapor", style = MaterialTheme.typography.labelLarge)
-                }
-
-                FilledTonalIconButton(
-                    onClick = onOpenStudio,
-                    modifier = Modifier
-                        .size(44.dp)
-                        .testTag("today_open_appearance_studio_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Palette,
-                        contentDescription = "Görünüm ve Tema Stüdyosu",
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = dateLabel,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Text(
+                text = "Alışkanlıklar",
+                style = MaterialTheme.typography.headlineLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
 
-        // Hizli 4'lu Gorunum Degistirici (Hizli Giris / Kart / Kompakt / Bento)
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            shape = MaterialTheme.shapes.large,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-        ) {
-            Row(
+        if (canReorder) {
+            FilledTonalIconButton(
+                onClick = onToggleReorder,
+                colors = if (isReorderMode) {
+                    IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    )
+                } else {
+                    IconButtonDefaults.filledTonalIconButtonColors()
+                },
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                    .size(44.dp)
+                    .testTag("today_reorder_mode_btn")
             ) {
-                val items = listOf(
-                    HabitLayoutStyle.QUICK_ENTRY to Icons.Rounded.Checklist,
-                    HabitLayoutStyle.EDITORIAL_CARD to Icons.Rounded.ViewAgenda,
-                    HabitLayoutStyle.COMPACT_LIST to Icons.Rounded.ViewStream,
-                    HabitLayoutStyle.BENTO_GRID to Icons.Rounded.GridView
+                Icon(
+                    imageVector = if (isReorderMode) Icons.Rounded.Check else Icons.Rounded.SwapVert,
+                    contentDescription = if (isReorderMode) "Sıralamayı Bitir" else "Alışkanlıkları Sırala",
+                    modifier = Modifier.size(20.dp)
                 )
-                items.forEach { (style, icon) ->
-                    val active = currentLayout == style
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(MaterialTheme.shapes.medium)
-                            .background(if (active) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent)
-                            .clickable { onSelectLayout(style) }
-                            .padding(vertical = 7.dp, horizontal = 4.dp)
-                            .testTag("today_quick_layout_${style.name.lowercase()}"),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = style.displayName,
-                            tint = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            text = when (style) {
-                                HabitLayoutStyle.QUICK_ENTRY -> "Basit"
-                                HabitLayoutStyle.EDITORIAL_CARD -> "Kart"
-                                HabitLayoutStyle.COMPACT_LIST -> "Liste"
-                                HabitLayoutStyle.BENTO_GRID -> "Izgara"
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
             }
         }
     }
@@ -1394,8 +1244,7 @@ private fun BentoHabitTile(
 
 @Composable
 private fun EmptyHabitsCard(
-    onCreateHabit: () -> Unit,
-    onLoadSampleData: () -> Unit
+    onCreateHabit: () -> Unit
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -1421,7 +1270,7 @@ private fun EmptyHabitsCard(
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                text = stringResource(R.string.today_empty_habits_desc),
+                text = "İlk alışkanlığını oluştur veya Ayarlar > Veri sekmesinden Excel (CSV) dosyanı yükle.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -1433,13 +1282,6 @@ private fun EmptyHabitsCard(
                 Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(R.string.today_add_habit))
-            }
-            Spacer(Modifier.height(8.dp))
-            OutlinedButton(
-                onClick = onLoadSampleData,
-                modifier = Modifier.testTag("empty_load_sample_btn")
-            ) {
-                Text("Örnek Verilerle Keşfet")
             }
         }
     }

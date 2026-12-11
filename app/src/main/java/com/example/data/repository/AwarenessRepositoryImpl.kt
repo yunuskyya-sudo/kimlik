@@ -17,7 +17,8 @@ import kotlinx.coroutines.flow.combine
 
 class AwarenessRepositoryImpl(
     private val awarenessDao: AwarenessDao,
-    private val habitDao: HabitDao
+    private val habitDao: HabitDao,
+    private val onAwarenessLogged: () -> Unit = {}
 ) : AwarenessRepository {
 
     override fun observeActivities(): Flow<List<ActivityTagEntity>> =
@@ -183,7 +184,9 @@ class AwarenessRepositoryImpl(
             linkedIdentityId = linkedIdentityId,
             isUrgeTriggered = isUrgeTriggered
         )
-        return awarenessDao.saveFullAwarenessEntry(entry, selectedEmotions, now)
+        val entryId = awarenessDao.saveFullAwarenessEntry(entry, selectedEmotions, now)
+        onAwarenessLogged()
+        return entryId
     }
 
     override suspend fun deleteAwarenessEntry(entryId: Long) {

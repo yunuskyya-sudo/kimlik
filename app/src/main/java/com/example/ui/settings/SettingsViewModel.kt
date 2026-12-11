@@ -1,5 +1,6 @@
 package com.example.ui.settings
 
+import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -7,6 +8,8 @@ import androidx.lifecycle.viewModelScope
 import com.example.AppContainer
 import com.example.data.local.ReminderMode
 import com.example.data.local.entity.HabitEntity
+import com.example.data.local.entity.PersonalNoteEntity
+import com.example.data.local.entity.ReflectionNoteEntity
 import com.example.data.local.entity.ReminderScheduleEntity
 import com.example.data.preferences.AppColorPalette
 import com.example.data.preferences.CardDesignStyle
@@ -46,8 +49,16 @@ class SettingsViewModel(
     val allAwarenessEntries: StateFlow<List<AwarenessEntrySummary>> = container.awarenessRepository.observeAllEntries()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    // Tum aliskanlik ve kimlik oyu gecmisi (Excel disari aktarim icin)
+    // Tum aliskanlik ve kimlik oyu gecmisi (Tek buton veri goruntuleyici + Excel)
     val allHabitLogs: StateFlow<List<HabitLogExportRow>> = container.habitRepository.observeAllHabitLogsForExport()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    // Tum kisisel notlar (Tek buton veri goruntuleyici + Excel)
+    val allPersonalNotes: StateFlow<List<PersonalNoteEntity>> = container.planAndInsightsRepository.observeAllNotes()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    // Tum gun sonu yansima notlari
+    val allReflections: StateFlow<List<ReflectionNoteEntity>> = container.awarenessRepository.observeRecentReflections(365)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     // Arsivlenmis aliskanliklar (Geri Alma ekrani icin)
@@ -123,6 +134,91 @@ class SettingsViewModel(
                 "22:30 Dijital Kapanış & Ayna bildirimi aktif edildi."
             } else {
                 "22:30 Dijital Kapanış bildirimi kapatıldı."
+            }
+        }
+    }
+
+    fun setPersistentRepeatNotificationsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesStore.setPersistentRepeatNotificationsEnabled(enabled)
+            _statusMessage.value = if (enabled) {
+                "Sesli ve değer girilene kadar kapanmayan tekrarlı bildirimler açıldı."
+            } else {
+                "Tekrarlı kalıcı bildirim modu kapatıldı."
+            }
+        }
+    }
+
+    fun setNotificationRepeatIntervalMinutes(minutes: Int) {
+        viewModelScope.launch {
+            preferencesStore.setNotificationRepeatIntervalMinutes(minutes)
+            _statusMessage.value = "Tekrar hatırlatma aralığı $minutes dakika olarak ayarlandı."
+        }
+    }
+
+    fun triggerPersistentTestNotification(context: Context) {
+        val currentPrefs = preferences.value
+        val prompt = "Şimdiki ana dön: Değer veya kayıt girene kadar bildirim açık kalır."
+        com.example.notification.NotificationHelper.showAwarenessReminder(
+            context = context,
+            customPrompt = prompt,
+            attemptCount = 1,
+            persistent = currentPrefs.persistentRepeatNotificationsEnabled,
+            sinceMillis = System.currentTimeMillis()
+        )
+        if (currentPrefs.persistentRepeatNotificationsEnabled) {
+            reminderScheduler.scheduleAwarenessRepeatNag(
+                prompt = prompt,
+                attempt = 2,
+                sinceMillis = System.currentTimeMillis(),
+                delayMinutes = currentPrefs.notificationRepeatIntervalMinutes
+            )
+        }
+        _statusMessage.value = if (currentPrefs.persistentRepeatNotificationsEnabled) {
+            "Sesli ve kalıcı test bildirimi gönderildi (${currentPrefs.notificationRepeatIntervalMinutes} dk arayla tekrarlar)."
+        } else {
+            "Sesli test bildirimi gönderildi."
+        }
+    }
+
+    fun exportAllDataToExcel(context: Context) {
+        viewModelScope.launch {
+            _isBackupBusy.value = true
+            val res = container.exportAllDataExcelShare(
+                context = context,
+                awarenessEntries = allAwarenessEntries.value
+            )
+            _isBackupBusy.value = false
+            res.onSuccess { file ->
+                _statusMessage.value = "Tüm veriler tek Excel dosyasında hazırlandı: ${file.name}"
+            }.onFailure {
+                _statusMessage.value = "Dışa aktarma başarısız oldu: ${it.localizedMessage ?: "Bilinmeyen hata"}"
+            }
+        }
+    }
+
+    fun exportSampleExcelTemplate(context: Context) {
+        val res = container.exportSampleExcelTemplateShare(context)
+        res.onSuccess { file ->
+            _statusMessage.value = "Örnek Excel şablonu hazır: ${file.name}"
+        }.onFailure {
+            _statusMessage.value = "Şablon oluşturulamadı: ${it.localizedMessage ?: "Bilinmeyen hata"}"
+        }
+    }
+
+    fun importExcelFromUri(uri: Uri) {
+        viewModelScope.launch {
+            _isBackupBusy.value = true
+            val res = container.importExcelFromUri(uri)
+            _isBackupBusy.value = false
+            res.onSuccess { summary ->
+                _statusMessage.value = if (summary.totalImported > 0) {
+                    "Excel yüklendi: ${summary.habitsImported} alışkanlık, ${summary.logsImported} kayıt, ${summary.notesImported} not, ${summary.awarenessImported} farkındalık."
+                } else {
+                    "Excel dosyasında içe aktarılacak yeni satır bulunamadı."
+                }
+            }.onFailure {
+                _statusMessage.value = "Excel dosyası okunamadı: ${it.localizedMessage ?: "Geçersiz CSV dosyası"}"
             }
         }
     }

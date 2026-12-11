@@ -61,33 +61,51 @@ import androidx.compose.ui.unit.dp
 import com.example.data.preferences.UserPreferencesStore
 
 /**
- * %100 cevrimdisi, ekstra cihaz/biyometrik kontrol istemeyen kalici yerel giris ekrani.
- * Kullanici giris yaptiktan sonra Ayarlar'dan acikca "Cikis Yap" diyene kadar oturum acik kalir.
+ * %100 cevrimdisi, ilk acilista zorunlu kalici yerel giris ekrani.
+ * - Ilk acilista (henuz hesap yoksa) kullanici adi ve sifre belirleyerek dogrudan giris yapilir.
+ * - Hesap varsa kullanici adi ve sifre ile giris yapilir.
+ * - Giris yapildiktan sonra Ayarlar'dan "Cikis Yap" denmedikce oturum kalici olarak acik kalir.
  */
 @Composable
 fun AppLoginScreen(
     savedUsername: String,
     savedPasswordHash: String,
     onLoginSuccess: () -> Unit,
+    onCreateAccountAndLogin: (username: String, password: String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
+    val isFirstSetup = savedPasswordHash.isBlank()
     var username by remember(savedUsername) { mutableStateOf(savedUsername) }
     var password by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     val primaryGlow = MaterialTheme.colorScheme.primary
     val tertiaryGlow = MaterialTheme.colorScheme.tertiary
 
-    fun attemptLogin() {
+    fun attemptSubmit() {
         val cleanUser = username.trim()
+        if (isFirstSetup) {
+            when {
+                cleanUser.length < 2 -> errorMessage = "Kullanıcı adı en az 2 karakter olmalı."
+                password.length < 4 -> errorMessage = "Şifre en az 4 karakter olmalı."
+                password != confirmPassword -> errorMessage = "Şifreler eşleşmiyor."
+                else -> {
+                    errorMessage = null
+                    onCreateAccountAndLogin(cleanUser, password)
+                }
+            }
+            return
+        }
+
         if (cleanUser.isEmpty() || password.isEmpty()) {
             errorMessage = "Kullanıcı adı ve şifre alanlarını doldur."
             return
         }
         val expectedUser = savedUsername.trim()
         val userMatches = cleanUser.equals(expectedUser, ignoreCase = true)
-        val passMatches = UserPreferencesStore.hashPassword(expectedUser, password) == savedPasswordHash
+        val passMatches = UserPreferencesStore.verifyPassword(expectedUser, password, savedPasswordHash)
         if (userMatches && passMatches) {
             errorMessage = null
             onLoginSuccess()
@@ -108,14 +126,14 @@ fun AppLoginScreen(
                 .drawBehind {
                     drawCircle(
                         brush = Brush.radialGradient(
-                            colors = listOf(primaryGlow.copy(alpha = 0.14f), primaryGlow.copy(alpha = 0f)),
+                            colors = listOf(primaryGlow.copy(alpha = 0.16f), primaryGlow.copy(alpha = 0f)),
                             center = Offset(size.width * 0.2f, size.height * 0.12f),
-                            radius = size.width * 0.75f
+                            radius = size.width * 0.78f
                         )
                     )
                     drawCircle(
                         brush = Brush.radialGradient(
-                            colors = listOf(tertiaryGlow.copy(alpha = 0.08f), tertiaryGlow.copy(alpha = 0f)),
+                            colors = listOf(tertiaryGlow.copy(alpha = 0.09f), tertiaryGlow.copy(alpha = 0f)),
                             center = Offset(size.width * 0.85f, size.height * 0.85f),
                             radius = size.width * 0.65f
                         )
@@ -135,19 +153,18 @@ fun AppLoginScreen(
                 verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
                 Surface(
-                    shape = RoundedCornerShape(22.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)),
-                    modifier = Modifier.size(68.dp)
+                    shape = RoundedCornerShape(24.dp),
+                    color = androidx.compose.ui.graphics.Color(0xFF1C0E0C),
+                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                    shadowElevation = 6.dp,
+                    modifier = Modifier.size(84.dp)
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Rounded.Shield,
-                            contentDescription = "Kimlik & İz",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(34.dp)
-                        )
-                    }
+                    androidx.compose.foundation.Image(
+                        painter = androidx.compose.ui.res.painterResource(id = com.example.R.drawable.kimlik_iz_logo_1796984571179),
+                        contentDescription = "Kimlik & İz logosu",
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
                 }
 
                 Column(
@@ -160,7 +177,11 @@ fun AppLoginScreen(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Devam etmek için giriş yap. Çıkış yapmadığın sürece oturumun açık kalır.",
+                        text = if (isFirstSetup) {
+                            "Başlamak için yerel giriş bilgilerini oluştur. Giriş yaptıktan sonra çıkış yapmadıkça oturumun açık kalır."
+                        } else {
+                            "Devam etmek için giriş yap. Çıkış yapmadığın sürece oturumun açık kalır."
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
@@ -202,7 +223,7 @@ fun AppLoginScreen(
                                 password = it
                                 errorMessage = null
                             },
-                            label = { Text("Şifre") },
+                            label = { Text(if (isFirstSetup) "Şifre (en az 4 karakter)" else "Şifre") },
                             leadingIcon = {
                                 Icon(Icons.Rounded.Lock, contentDescription = null)
                             },
@@ -218,13 +239,39 @@ fun AppLoginScreen(
                             visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.Password,
-                                imeAction = ImeAction.Done
+                                imeAction = if (isFirstSetup) ImeAction.Next else ImeAction.Done
                             ),
-                            keyboardActions = KeyboardActions(onDone = { attemptLogin() }),
+                            keyboardActions = KeyboardActions(
+                                onDone = { if (!isFirstSetup) attemptSubmit() }
+                            ),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("login_password_input")
                         )
+
+                        if (isFirstSetup) {
+                            OutlinedTextField(
+                                value = confirmPassword,
+                                onValueChange = {
+                                    confirmPassword = it
+                                    errorMessage = null
+                                },
+                                label = { Text("Şifre (Tekrar)") },
+                                leadingIcon = {
+                                    Icon(Icons.Rounded.Lock, contentDescription = null)
+                                },
+                                singleLine = true,
+                                visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Password,
+                                    imeAction = ImeAction.Done
+                                ),
+                                keyboardActions = KeyboardActions(onDone = { attemptSubmit() }),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("login_confirm_password_input")
+                            )
+                        }
 
                         if (errorMessage != null) {
                             Text(
@@ -237,7 +284,7 @@ fun AppLoginScreen(
                         Spacer(Modifier.height(4.dp))
 
                         Button(
-                            onClick = ::attemptLogin,
+                            onClick = ::attemptSubmit,
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -251,7 +298,7 @@ fun AppLoginScreen(
                             )
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                text = "Giriş Yap",
+                                text = if (isFirstSetup) "Giriş Yap ve Başla" else "Giriş Yap",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -414,7 +461,7 @@ fun ChangePasswordDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    val currentOk = UserPreferencesStore.hashPassword(savedUsername, currentPassword) == savedPasswordHash
+                    val currentOk = UserPreferencesStore.verifyPassword(savedUsername, currentPassword, savedPasswordHash)
                     when {
                         !currentOk -> errorText = "Mevcut şifre hatalı."
                         newPassword.length < 4 -> errorText = "Yeni şifre en az 4 karakter olmalı."
@@ -473,7 +520,7 @@ fun DisableLoginVerifyDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    if (UserPreferencesStore.hashPassword(savedUsername, password) == savedPasswordHash) {
+                    if (UserPreferencesStore.verifyPassword(savedUsername, password, savedPasswordHash)) {
                         onConfirmedDisable()
                     } else {
                         errorText = "Şifre hatalı."

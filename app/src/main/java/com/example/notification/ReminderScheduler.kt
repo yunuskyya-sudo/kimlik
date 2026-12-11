@@ -168,6 +168,58 @@ class ReminderScheduler(private val context: Context) {
         }
     }
 
+    /**
+     * Aliskanlik icin deger girilene kadar arda arda tekrarlayan sesli bildirim planlar.
+     */
+    fun scheduleHabitRepeatNag(
+        habitId: Long,
+        attempt: Int,
+        delayMinutes: Int
+    ) {
+        if (attempt > MAX_REPEAT_ATTEMPTS) return
+        val triggerAt = System.currentTimeMillis() + delayMinutes.coerceIn(1, 30) * 60_000L
+        scheduleExactOrInexact(
+            requestCode = BASE_HABIT_REPEAT_REQ_CODE + (habitId % 5000).toInt(),
+            triggerAtMillis = triggerAt,
+            intent = Intent(context, ReminderAlarmReceiver::class.java).apply {
+                putExtra(ReminderAlarmReceiver.EXTRA_MODE, ReminderAlarmReceiver.MODE_HABIT_REPEAT)
+                putExtra(ReminderAlarmReceiver.EXTRA_HABIT_ID, habitId)
+                putExtra(ReminderAlarmReceiver.EXTRA_ATTEMPT_COUNT, attempt)
+            }
+        )
+    }
+
+    fun cancelHabitRepeatNag(habitId: Long) {
+        cancelSlotRange(BASE_HABIT_REPEAT_REQ_CODE + (habitId % 5000).toInt(), 1)
+    }
+
+    /**
+     * Farkindalik kaydi girilene kadar arda arda tekrarlayan sesli bildirim planlar.
+     */
+    fun scheduleAwarenessRepeatNag(
+        prompt: String,
+        attempt: Int,
+        sinceMillis: Long,
+        delayMinutes: Int
+    ) {
+        if (attempt > MAX_REPEAT_ATTEMPTS) return
+        val triggerAt = System.currentTimeMillis() + delayMinutes.coerceIn(1, 30) * 60_000L
+        scheduleExactOrInexact(
+            requestCode = AWARENESS_REPEAT_REQ_CODE,
+            triggerAtMillis = triggerAt,
+            intent = Intent(context, ReminderAlarmReceiver::class.java).apply {
+                putExtra(ReminderAlarmReceiver.EXTRA_MODE, ReminderAlarmReceiver.MODE_AWARENESS_REPEAT)
+                putExtra(ReminderAlarmReceiver.EXTRA_LABEL, prompt)
+                putExtra(ReminderAlarmReceiver.EXTRA_ATTEMPT_COUNT, attempt)
+                putExtra(ReminderAlarmReceiver.EXTRA_SINCE_MILLIS, sinceMillis)
+            }
+        )
+    }
+
+    fun cancelAwarenessRepeatNag() {
+        cancelSlotRange(AWARENESS_REPEAT_REQ_CODE, 1)
+    }
+
     private fun scheduleExactOrInexact(requestCode: Int, triggerAtMillis: Long, intent: Intent) {
         val pendingIntent = PendingIntent.getBroadcast(
             context,
@@ -373,8 +425,11 @@ class ReminderScheduler(private val context: Context) {
     companion object {
         private const val BASE_AWARENESS_REQ_CODE = 4000
         private const val BASE_HABIT_REQ_CODE = 7000
+        private const val BASE_HABIT_REPEAT_REQ_CODE = 14000
+        private const val AWARENESS_REPEAT_REQ_CODE = 19500
         private const val TRANSITION_1730_REQ_CODE = 9101
         private const val TRANSITION_2230_REQ_CODE = 9102
         private const val ROLLING_WINDOW_SLOTS = 12
+        private const val MAX_REPEAT_ATTEMPTS = 24
     }
 }

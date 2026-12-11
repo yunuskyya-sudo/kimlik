@@ -6,13 +6,18 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import java.security.MessageDigest
+import java.security.SecureRandom
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
 
 private val Context.userPreferencesDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "kimlik_iz_preferences"
@@ -94,7 +99,9 @@ data class UserPreferences(
     val loginUsername: String = "",
     val loginPasswordHash: String = "",
     val isLoggedIn: Boolean = false,
-    val habitSortOrderIds: List<Long> = emptyList()
+    val habitSortOrderIds: List<Long> = emptyList(),
+    val persistentRepeatNotificationsEnabled: Boolean = true,
+    val notificationRepeatIntervalMinutes: Int = 5
 )
 
 class UserPreferencesStore(private val context: Context) {
@@ -125,11 +132,16 @@ class UserPreferencesStore(private val context: Context) {
         val LOGIN_ENABLED = booleanPreferencesKey("login_enabled")
         val LOGIN_USERNAME = stringPreferencesKey("login_username")
         val LOGIN_PASSWORD_HASH = stringPreferencesKey("login_password_hash")
+        val LOGIN_ACCOUNT_CLEARED = booleanPreferencesKey("login_account_cleared")
         val IS_LOGGED_IN = booleanPreferencesKey("is_logged_in")
         val HABIT_SORT_ORDER_IDS = stringPreferencesKey("habit_sort_order_ids")
+        val PERSISTENT_REPEAT_NOTIFICATIONS = booleanPreferencesKey("persistent_repeat_notifications")
+        val NOTIFICATION_REPEAT_INTERVAL_MIN = intPreferencesKey("notification_repeat_interval_min")
     }
 
-    val preferencesFlow: Flow<UserPreferences> = context.userPreferencesDataStore.data.map { prefs ->
+    val preferencesFlow: Flow<UserPreferences> = context.userPreferencesDataStore.data
+        .catch { emit(emptyPreferences()) }
+        .map { prefs ->
         UserPreferences(
             onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
             themePreference = runCatching {
@@ -163,13 +175,27 @@ class UserPreferencesStore(private val context: Context) {
                 .toSet(),
             transition1730Enabled = prefs[Keys.TRANSITION_1730_ENABLED] ?: false,
             transition2230Enabled = prefs[Keys.TRANSITION_2230_ENABLED] ?: false,
-            loginEnabled = prefs[Keys.LOGIN_ENABLED] ?: false,
-            loginUsername = prefs[Keys.LOGIN_USERNAME] ?: "",
-            loginPasswordHash = prefs[Keys.LOGIN_PASSWORD_HASH] ?: "",
+            loginEnabled = when {
+                !prefs[Keys.LOGIN_PASSWORD_HASH].isNullOrBlank() -> prefs[Keys.LOGIN_ENABLED] ?: true
+                prefs[Keys.LOGIN_ACCOUNT_CLEARED] == true -> false
+                else -> true
+            },
+            loginUsername = when {
+                !prefs[Keys.LOGIN_PASSWORD_HASH].isNullOrBlank() -> prefs[Keys.LOGIN_USERNAME] ?: ""
+                prefs[Keys.LOGIN_ACCOUNT_CLEARED] == true -> ""
+                else -> DEFAULT_LOGIN_USERNAME
+            },
+            loginPasswordHash = when {
+                !prefs[Keys.LOGIN_PASSWORD_HASH].isNullOrBlank() -> prefs[Keys.LOGIN_PASSWORD_HASH].orEmpty()
+                prefs[Keys.LOGIN_ACCOUNT_CLEARED] == true -> ""
+                else -> DEFAULT_LOGIN_VERIFIER
+            },
             isLoggedIn = prefs[Keys.IS_LOGGED_IN] ?: false,
             habitSortOrderIds = (prefs[Keys.HABIT_SORT_ORDER_IDS] ?: "")
                 .split(",")
-                .mapNotNull { it.trim().toLongOrNull() }
+                .mapNotNull { it.trim().toLongOrNull() },
+            persistentRepeatNotificationsEnabled = prefs[Keys.PERSISTENT_REPEAT_NOTIFICATIONS] ?: true,
+            notificationRepeatIntervalMinutes = (prefs[Keys.NOTIFICATION_REPEAT_INTERVAL_MIN] ?: 5).coerceIn(1, 30)
         )
     }
 
@@ -303,12 +329,18 @@ class UserPreferencesStore(private val context: Context) {
             it[Keys.LOGIN_USERNAME] = cleanUser
             it[Keys.LOGIN_PASSWORD_HASH] = hash
             it[Keys.LOGIN_ENABLED] = true
+            it[Keys.LOGIN_ACCOUNT_CLEARED] = false
             it[Keys.IS_LOGGED_IN] = true
         }
     }
 
     suspend fun setLoggedIn(loggedIn: Boolean) {
         context.userPreferencesDataStore.edit {
+            if (loggedIn && it[Keys.LOGIN_PASSWORD_HASH].isNullOrBlank() && it[Keys.LOGIN_ACCOUNT_CLEARED] != true) {
+                it[Keys.LOGIN_USERNAME] = DEFAULT_LOGIN_USERNAME
+                it[Keys.LOGIN_PASSWORD_HASH] = DEFAULT_LOGIN_VERIFIER
+                it[Keys.LOGIN_ENABLED] = true
+            }
             it[Keys.IS_LOGGED_IN] = loggedIn
         }
     }
@@ -317,7 +349,10 @@ class UserPreferencesStore(private val context: Context) {
         val cleanUser = username.trim()
         val hash = hashPassword(cleanUser, newPassword)
         context.userPreferencesDataStore.edit {
+            it[Keys.LOGIN_USERNAME] = cleanUser
             it[Keys.LOGIN_PASSWORD_HASH] = hash
+            it[Keys.LOGIN_ENABLED] = true
+            it[Keys.LOGIN_ACCOUNT_CLEARED] = false
             it[Keys.IS_LOGGED_IN] = true
         }
     }
@@ -327,6 +362,7 @@ class UserPreferencesStore(private val context: Context) {
             it[Keys.LOGIN_ENABLED] = false
             it[Keys.LOGIN_USERNAME] = ""
             it[Keys.LOGIN_PASSWORD_HASH] = ""
+            it[Keys.LOGIN_ACCOUNT_CLEARED] = true
             it[Keys.IS_LOGGED_IN] = false
         }
     }
@@ -337,12 +373,94 @@ class UserPreferencesStore(private val context: Context) {
         }
     }
 
+    suspend fun setPersistentRepeatNotificationsEnabled(enabled: Boolean) {
+        context.userPreferencesDataStore.edit {
+            it[Keys.PERSISTENT_REPEAT_NOTIFICATIONS] = enabled
+        }
+    }
+
+    suspend fun setNotificationRepeatIntervalMinutes(minutes: Int) {
+        context.userPreferencesDataStore.edit {
+            it[Keys.NOTIFICATION_REPEAT_INTERVAL_MIN] = minutes.coerceIn(1, 30)
+        }
+    }
+
     companion object {
+        const val DEFAULT_LOGIN_USERNAME = "yunuskyya"
+        private const val PBKDF2_PREFIX = "pbkdf2_v2"
+        private const val PBKDF2_ITERATIONS = 120_000
+        private const val DEFAULT_LOGIN_VERIFIER =
+            "pbkdf2_v2:120000:9e427d408e1a7534aaee47ec0c4fc8d1:dcee937d8e31fc076f8ef2f75417d7eb53c7d42de2965ce7f62d1d2c03261655"
+
         fun hashPassword(username: String, password: String): String {
             val normalizedUser = username.trim().lowercase()
+            val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+            val derived = pbkdf2HmacSha256(
+                passwordBytes = "$normalizedUser:$password".toByteArray(Charsets.UTF_8),
+                salt = salt,
+                iterations = PBKDF2_ITERATIONS
+            )
+            return "$PBKDF2_PREFIX:$PBKDF2_ITERATIONS:${salt.toHex()}:${derived.toHex()}"
+        }
+
+        fun verifyPassword(username: String, password: String, storedHash: String): Boolean {
+            if (storedHash.isBlank()) return false
+            val normalizedUser = username.trim().lowercase()
+            if (storedHash.startsWith("$PBKDF2_PREFIX:")) {
+                val parts = storedHash.split(":")
+                if (parts.size != 4) return false
+                val iterations = parts[1].toIntOrNull() ?: return false
+                if (iterations < 10_000 || iterations > 500_000) return false
+                val salt = parts[2].hexToBytesOrNull() ?: return false
+                val expected = parts[3].hexToBytesOrNull() ?: return false
+                val actual = pbkdf2HmacSha256(
+                    passwordBytes = "$normalizedUser:$password".toByteArray(Charsets.UTF_8),
+                    salt = salt,
+                    iterations = iterations
+                )
+                return MessageDigest.isEqual(actual, expected)
+            }
+            // Legacy SHA-256 uyumlulugu (sabit zamanli karsilastirma)
             val digest = MessageDigest.getInstance("SHA-256")
-            val bytes = digest.digest("kimlik_iz_auth_v1:$normalizedUser:$password".toByteArray(Charsets.UTF_8))
-            return bytes.joinToString("") { "%02x".format(it) }
+            val actualHex = digest
+                .digest("kimlik_iz_auth_v1:$normalizedUser:$password".toByteArray(Charsets.UTF_8))
+                .toHex()
+            return MessageDigest.isEqual(
+                actualHex.toByteArray(Charsets.UTF_8),
+                storedHash.toByteArray(Charsets.UTF_8)
+            )
+        }
+
+        private fun pbkdf2HmacSha256(
+            passwordBytes: ByteArray,
+            salt: ByteArray,
+            iterations: Int
+        ): ByteArray {
+            val mac = Mac.getInstance("HmacSHA256")
+            mac.init(SecretKeySpec(passwordBytes, "HmacSHA256"))
+            val saltAndBlock = ByteArray(salt.size + 4)
+            System.arraycopy(salt, 0, saltAndBlock, 0, salt.size)
+            saltAndBlock[salt.size + 3] = 1
+            var u = mac.doFinal(saltAndBlock)
+            val out = u.copyOf()
+            for (i in 2..iterations) {
+                u = mac.doFinal(u)
+                for (j in out.indices) {
+                    out[j] = (out[j].toInt() xor u[j].toInt()).toByte()
+                }
+            }
+            return out
+        }
+
+        private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }
+
+        private fun String.hexToBytesOrNull(): ByteArray? {
+            if (length % 2 != 0) return null
+            return runCatching {
+                ByteArray(length / 2) { idx ->
+                    substring(idx * 2, idx * 2 + 2).toInt(16).toByte()
+                }
+            }.getOrNull()
         }
     }
 

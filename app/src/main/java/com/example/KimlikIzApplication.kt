@@ -39,14 +39,20 @@ class AppContainer(private val application: Application) {
             habitDao = database.habitDao(),
             reminderDao = database.reminderDao(),
             onRescheduleRequested = triggerReschedule,
-            onHabitsChanged = triggerWidgetUpdate
+            onHabitsChanged = triggerWidgetUpdate,
+            onHabitLogged = { habitId ->
+                NotificationHelper.cancelHabitReminderAndRepeat(application, habitId)
+            }
         )
     }
 
     val awarenessRepository: AwarenessRepository by lazy {
         AwarenessRepositoryImpl(
             awarenessDao = database.awarenessDao(),
-            habitDao = database.habitDao()
+            habitDao = database.habitDao(),
+            onAwarenessLogged = {
+                NotificationHelper.cancelAwarenessReminderAndRepeat(application)
+            }
         )
     }
 
@@ -99,6 +105,38 @@ class AppContainer(private val application: Application) {
         preferencesStore.setInitialSampleHandled(true)
         com.example.data.local.SampleDataSeeder.clearAllUserData(database)
         triggerReschedule()
+    }
+
+    suspend fun importExcelFromUri(
+        uri: android.net.Uri
+    ): Result<com.example.domain.export.ExcelImportSummary> {
+        val result = com.example.domain.export.UnifiedExcelManager.importFromUri(
+            context = application,
+            uri = uri,
+            database = database
+        )
+        if (result.isSuccess) {
+            triggerWidgetUpdate()
+            triggerReschedule()
+        }
+        return result
+    }
+
+    suspend fun exportAllDataExcelShare(
+        context: android.content.Context,
+        awarenessEntries: List<com.example.domain.model.AwarenessEntrySummary>
+    ): Result<java.io.File> {
+        return com.example.domain.export.UnifiedExcelManager.exportAllAndShareCsv(
+            context = context,
+            database = database,
+            awarenessEntries = awarenessEntries
+        )
+    }
+
+    fun exportSampleExcelTemplateShare(
+        context: android.content.Context
+    ): Result<java.io.File> {
+        return com.example.domain.export.UnifiedExcelManager.exportSampleTemplateAndShare(context)
     }
 
     suspend fun createLocalPhoneBackup(isAutomatic: Boolean = false): Result<com.example.domain.backup.LocalBackupInfo> {
@@ -168,13 +206,6 @@ class KimlikIzApplication : Application() {
         appScope.launch {
             DefaultCatalogSeeder.seedIfNeeded(container.database)
             val prefs = container.preferencesStore.preferencesFlow.first()
-            if (!prefs.personalHabitsImported) {
-                container.importBundledPersonalHabits(removeGenericSamplesFirst = true)
-            }
-            if (!prefs.handbookNotesSeeded) {
-                com.example.data.local.PersonalNotesHandbookSeeder.seedIfNeeded(container.database)
-                container.preferencesStore.setHandbookNotesSeeded(true)
-            }
             if (prefs.autoBackupEnabled) {
                 com.example.domain.backup.AutoLocalBackupWorker.ensureDailyPeriodic(this@KimlikIzApplication)
             }

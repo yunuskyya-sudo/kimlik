@@ -36,7 +36,8 @@ class HabitRepositoryImpl(
     private val habitDao: HabitDao,
     private val reminderDao: ReminderDao,
     private val onRescheduleRequested: () -> Unit,
-    private val onHabitsChanged: () -> Unit = {}
+    private val onHabitsChanged: () -> Unit = {},
+    private val onHabitLogged: (Long) -> Unit = {}
 ) : HabitRepository {
 
     override fun observeIdentities(): Flow<List<IdentityEntity>> = habitDao.observeIdentities()
@@ -544,6 +545,9 @@ class HabitRepositoryImpl(
             )
         }
         onHabitsChanged()
+        if (existing == null || existing.status != status) {
+            onHabitLogged(habitId)
+        }
         return result
     }
 
@@ -568,6 +572,7 @@ class HabitRepositoryImpl(
             identityId = habit.identityId
         )
         onHabitsChanged()
+        onHabitLogged(habitId)
         return result
     }
 
@@ -610,6 +615,7 @@ class HabitRepositoryImpl(
             identityId = habit.identityId
         )
         onHabitsChanged()
+        onHabitLogged(habitId)
         return result
     }
 
