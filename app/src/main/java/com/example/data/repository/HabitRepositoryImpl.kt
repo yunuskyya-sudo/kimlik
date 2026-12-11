@@ -72,7 +72,7 @@ class HabitRepositoryImpl(
 
     override fun observeDashboardHabits(): Flow<List<HabitDashboardItem>> {
         val today = LocalDayHelper.todayEpochDay()
-        val lookbackStart = today - 35L
+        val lookbackStart = today - 120L
         return combine(
             habitDao.observeActiveHabits(),
             habitDao.observeIdentities(),
@@ -106,7 +106,7 @@ class HabitRepositoryImpl(
                 var consecutiveMisses = 0
                 var cursor = if (isCompletedOn(today)) today else today - 1
                 var steps = 0
-                while (steps < 35) {
+                while (steps < 120) {
                     if (isCompletedOn(cursor)) {
                         streak++
                         consecutiveMisses = 0
@@ -139,6 +139,7 @@ class HabitRepositoryImpl(
                         HabitLogStatus.FULL -> ChainCellState.COMPLETED_FULL
                         HabitLogStatus.TWO_MINUTE -> ChainCellState.COMPLETED_TWO_MIN
                         HabitLogStatus.AVOIDED -> ChainCellState.AVOIDED
+                        HabitLogStatus.SKIPPED -> ChainCellState.SKIPPED
                         else -> {
                             val prevDone = isCompletedOn(day - 1)
                             val nextDone = day < today && isCompletedOn(day + 1)
@@ -349,6 +350,7 @@ class HabitRepositoryImpl(
                     HabitLogStatus.FULL -> ChainCellState.COMPLETED_FULL
                     HabitLogStatus.TWO_MINUTE -> ChainCellState.COMPLETED_TWO_MIN
                     HabitLogStatus.AVOIDED -> ChainCellState.AVOIDED
+                    HabitLogStatus.SKIPPED -> ChainCellState.SKIPPED
                     else -> {
                         val prevDone = isDone(day - 1)
                         val nextDone = day < today && isDone(day + 1)
@@ -434,7 +436,9 @@ class HabitRepositoryImpl(
                 currentStageIndex = 1,
                 commitmentNote = draft.commitmentNote.trim(),
                 microRewardText = draft.microRewardText.trim(),
-                iconKey = draft.iconKey.trim()
+                iconKey = draft.iconKey.trim(),
+                targetValue = draft.targetValue,
+                targetUnit = draft.targetUnit.trim()
             )
         )
 
@@ -527,9 +531,6 @@ class HabitRepositoryImpl(
             false
         } else {
             val votes = if (status == HabitLogStatus.SKIPPED) 0 else 1
-            if (existing != null && existing.votesEarned > 0 && votes == 0 && habit.identityId != null) {
-                habitDao.adjustIdentityVotes(habit.identityId, -existing.votesEarned)
-            }
             habitDao.recordCompletionAndVote(
                 log = HabitLogEntity(
                     habitId = habitId,

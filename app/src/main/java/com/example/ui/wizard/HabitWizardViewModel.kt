@@ -22,10 +22,13 @@ data class HabitWizardUiState(
     val selectedIdentityId: Long? = null,
     val title: String = "",
     val iconKey: String = "",
+    val hasNumericTarget: Boolean = false,
+    val targetValueText: String = "",
+    val targetUnit: String = "dk",
     // Law 1
     val cueHour: Int = 8,
     val cueMinute: Int = 30,
-    val enableReminder: Boolean = true,
+    val enableReminder: Boolean = false,
     val cueLocation: String = "",
     val anchorHabitText: String = "",
     val triggerEnvironmentNote: String = "",
@@ -64,6 +67,12 @@ class HabitWizardViewModel(
     fun updateTitle(value: String) = _uiState.update { it.copy(title = value, validationError = null) }
 
     fun updateIconKey(key: String) = _uiState.update { it.copy(iconKey = key) }
+
+    fun setHasNumericTarget(enabled: Boolean) = _uiState.update { it.copy(hasNumericTarget = enabled) }
+
+    fun updateTargetValueText(value: String) = _uiState.update { it.copy(targetValueText = value) }
+
+    fun updateTargetUnit(unit: String) = _uiState.update { it.copy(targetUnit = unit) }
 
     fun updateCueTime(hour: Int, minute: Int) = _uiState.update {
         it.copy(cueHour = hour.coerceIn(0, 23), cueMinute = minute.coerceIn(0, 59))
@@ -150,13 +159,18 @@ class HabitWizardViewModel(
         _uiState.update { it.copy(isSaving = true) }
 
         val resolvedIdentityId = state.selectedIdentityId ?: identities.value.firstOrNull()?.id
+        val parsedTarget = if (state.hasNumericTarget) {
+            state.targetValueText.replace(",", ".").toDoubleOrNull()?.takeIf { it >= 0.0 }
+        } else {
+            null
+        }
         viewModelScope.launch {
             habitRepository.createHabit(
                 CreateHabitDraft(
                     identityId = resolvedIdentityId,
                     type = state.type,
                     title = state.title,
-                    cueTimeMinute = state.cueHour * 60 + state.cueMinute,
+                    cueTimeMinute = if (state.enableReminder) state.cueHour * 60 + state.cueMinute else null,
                     cueLocation = state.cueLocation,
                     anchorHabitText = state.anchorHabitText,
                     triggerEnvironmentNote = state.triggerEnvironmentNote,
@@ -172,7 +186,9 @@ class HabitWizardViewModel(
                     contractPartnerName = state.contractPartnerName,
                     contractConsequence = state.contractConsequence,
                     enableReminder = state.enableReminder,
-                    iconKey = state.iconKey
+                    iconKey = state.iconKey,
+                    targetValue = parsedTarget,
+                    targetUnit = if (parsedTarget != null) state.targetUnit else ""
                 )
             )
             _uiState.update { it.copy(isSaving = false) }

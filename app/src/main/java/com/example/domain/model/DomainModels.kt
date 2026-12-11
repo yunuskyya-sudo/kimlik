@@ -137,6 +137,7 @@ enum class ChainCellState {
     COMPLETED_FULL,
     COMPLETED_TWO_MIN,
     AVOIDED,
+    SKIPPED,
     RECOVERY_PROTECTED // Asla Iki Kez Atlama kalkani ile korunan tek kacirilmis gun
 }
 
@@ -159,7 +160,20 @@ data class HabitDashboardItem(
     val goldilocksSuggestion: GoldilocksSuggestion,
     val chainCells: List<ChainDayCell>, // Son 28 gun GitHub tarzi zincir
     val totalAvoidanceDays: Int
-)
+) {
+    val mastery: HabitMasteryInfo
+        get() {
+            val recentDone = chainCells.count {
+                it.state == ChainCellState.COMPLETED_FULL ||
+                    it.state == ChainCellState.COMPLETED_TWO_MIN ||
+                    it.state == ChainCellState.AVOIDED
+            }
+            return HabitMasteryEngine.evaluate(
+                activeStreakDays = activeStreakDays,
+                recent28CompletedDays = recentDone
+            )
+        }
+}
 
 data class ScorePoint(
     val epochDay: Long,
@@ -211,7 +225,20 @@ data class HabitDetailData(
     val numericBest: Double?,
     val heatmap91Days: List<ChainDayCell>,
     val recentLogs: List<com.example.data.local.entity.HabitLogEntity>
-)
+) {
+    val mastery: HabitMasteryInfo
+        get() {
+            val recent28Done = heatmap91Days.takeLast(28).count {
+                it.state == ChainCellState.COMPLETED_FULL ||
+                    it.state == ChainCellState.COMPLETED_TWO_MIN ||
+                    it.state == ChainCellState.AVOIDED
+            }
+            return HabitMasteryEngine.evaluate(
+                activeStreakDays = currentStreakDays,
+                recent28CompletedDays = recent28Done
+            )
+        }
+}
 
 data class HabitEditDraft(
     val title: String,
@@ -283,5 +310,7 @@ data class CreateHabitDraft(
     val contractPartnerName: String,
     val contractConsequence: String,
     val enableReminder: Boolean,
-    val iconKey: String = ""
+    val iconKey: String = "",
+    val targetValue: Double? = null,
+    val targetUnit: String = ""
 )

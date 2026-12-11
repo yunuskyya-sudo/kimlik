@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Insights
@@ -37,6 +39,7 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.SelfImprovement
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Spa
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.TrendingDown
 import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.ViewAgenda
@@ -69,6 +72,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -85,7 +89,9 @@ import com.example.ui.components.AppearanceStudioSheet
 import com.example.ui.components.HabitChainCalendar
 import com.example.ui.components.HabitIconBadge
 import com.example.ui.components.HabitIconCatalog
+import com.example.ui.components.HabitMasteryBadge
 import com.example.ui.components.VotePulseBanner
+import com.example.ui.components.resolveHabitMasteryPalette
 import com.example.ui.urge.UrgeDelaySheet
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -106,6 +112,8 @@ fun TodayScreen(
     var showRankRoadmap by remember { mutableStateOf(false) }
     var showHabitAudit by remember { mutableStateOf(false) }
     var numericDialogHabit by remember { mutableStateOf<HabitDashboardItem?>(null) }
+    var quickCheckInHabitId by remember { mutableStateOf<Long?>(null) }
+    var isReorderMode by remember { mutableStateOf(false) }
 
     val todayFormatted = remember {
         SimpleDateFormat("d MMMM, EEEE", Locale("tr", "TR")).format(Date())
@@ -150,6 +158,26 @@ fun TodayScreen(
 
                 item(key = "identity_filters") {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (state.habits.size > 1) {
+                            item(key = "reorder_chip") {
+                                FilterChip(
+                                    selected = isReorderMode,
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        isReorderMode = !isReorderMode
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = if (isReorderMode) Icons.Rounded.Check else Icons.Rounded.SwapVert,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    },
+                                    label = { Text(if (isReorderMode) "Sıralama Bitti" else "Sırala") },
+                                    modifier = Modifier.testTag("today_reorder_mode_btn")
+                                )
+                            }
+                        }
                         item(key = "audit_chip") {
                             FilterChip(
                                 selected = false,
@@ -192,6 +220,64 @@ fun TodayScreen(
                             onLoadSampleData = viewModel::loadSampleData
                         )
                     }
+                } else if (isReorderMode) {
+                    item(key = "reorder_mode_banner") {
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                            shape = MaterialTheme.shapes.large,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.SwapVert,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Sıralama Modu",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "Tutamaçtan sürükle veya oklarla yerini değiştir.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                FilledTonalButton(
+                                    onClick = { isReorderMode = false },
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                                    modifier = Modifier.testTag("today_reorder_done_btn")
+                                ) {
+                                    Text("Bitti")
+                                }
+                            }
+                        }
+                    }
+
+                    itemsIndexed(
+                        items = state.habits,
+                        key = { _, item -> item.habit.id }
+                    ) { index, item ->
+                        ReorderableHabitRow(
+                            index = index,
+                            totalCount = state.habits.size,
+                            item = item,
+                            onMoveUp = { viewModel.moveHabitOrder(item.habit.id, -1) },
+                            onMoveDown = { viewModel.moveHabitOrder(item.habit.id, 1) },
+                            modifier = Modifier.animateItem()
+                        )
+                    }
                 } else {
                     when (state.preferences.habitLayoutStyle) {
                         HabitLayoutStyle.QUICK_ENTRY -> {
@@ -200,21 +286,8 @@ fun TodayScreen(
                                     item = item,
                                     cardStyle = state.preferences.cardDesignStyle,
                                     isHighlighted = state.highlightedHabitId == item.habit.id,
-                                    onOpenDetail = { onOpenHabitDetail(item.habit.id) },
-                                    onMarkYes = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        val status = if (item.habit.type == HabitType.BAD) HabitLogStatus.AVOIDED else HabitLogStatus.FULL
-                                        viewModel.toggleHabit(item, status)
-                                    },
-                                    onMarkNo = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        viewModel.toggleHabitNo(item)
-                                    },
-                                    onStepNumeric = { newVal ->
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        viewModel.saveTodayNumericValue(item, newVal)
-                                    },
-                                    onOpenNumericDialog = { numericDialogHabit = item }
+                                    onOpenQuickModal = { quickCheckInHabitId = item.habit.id },
+                                    modifier = Modifier.animateItem()
                                 )
                             }
                         }
@@ -225,21 +298,28 @@ fun TodayScreen(
                                     item = item,
                                     cardStyle = state.preferences.cardDesignStyle,
                                     isHighlighted = state.highlightedHabitId == item.habit.id,
+                                    onOpenQuickModal = { quickCheckInHabitId = item.habit.id },
                                     onOpenDetail = { onOpenHabitDetail(item.habit.id) },
                                     onCompletePrimary = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        val status = if (item.habit.type == HabitType.BAD) HabitLogStatus.AVOIDED else HabitLogStatus.FULL
-                                        viewModel.toggleHabit(item, status)
+                                        if (item.todayMeasuredValue != null) {
+                                            onOpenHabitDetail(item.habit.id)
+                                        } else {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            val status = if (item.habit.type == HabitType.BAD) HabitLogStatus.AVOIDED else HabitLogStatus.FULL
+                                            viewModel.toggleHabit(item, status)
+                                        }
                                     },
                                     onMarkNo = {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         viewModel.toggleHabitNo(item)
                                     },
-                                    onStepNumeric = { newVal ->
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        viewModel.saveTodayNumericValue(item, newVal)
+                                    onOpenNumericDialog = {
+                                        if (item.todayMeasuredValue == null) {
+                                            numericDialogHabit = item
+                                        } else {
+                                            onOpenHabitDetail(item.habit.id)
+                                        }
                                     },
-                                    onOpenNumericDialog = { numericDialogHabit = item },
                                     onCompleteTwoMinute = {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         viewModel.toggleHabit(item, HabitLogStatus.TWO_MINUTE)
@@ -258,21 +338,28 @@ fun TodayScreen(
                                     item = item,
                                     cardStyle = state.preferences.cardDesignStyle,
                                     isHighlighted = state.highlightedHabitId == item.habit.id,
+                                    onOpenQuickModal = { quickCheckInHabitId = item.habit.id },
                                     onOpenDetail = { onOpenHabitDetail(item.habit.id) },
                                     onCompletePrimary = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        val status = if (item.habit.type == HabitType.BAD) HabitLogStatus.AVOIDED else HabitLogStatus.FULL
-                                        viewModel.toggleHabit(item, status)
+                                        if (item.todayMeasuredValue != null) {
+                                            onOpenHabitDetail(item.habit.id)
+                                        } else {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            val status = if (item.habit.type == HabitType.BAD) HabitLogStatus.AVOIDED else HabitLogStatus.FULL
+                                            viewModel.toggleHabit(item, status)
+                                        }
                                     },
                                     onMarkNo = {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         viewModel.toggleHabitNo(item)
                                     },
-                                    onStepNumeric = { newVal ->
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        viewModel.saveTodayNumericValue(item, newVal)
+                                    onOpenNumericDialog = {
+                                        if (item.todayMeasuredValue == null) {
+                                            numericDialogHabit = item
+                                        } else {
+                                            onOpenHabitDetail(item.habit.id)
+                                        }
                                     },
-                                    onOpenNumericDialog = { numericDialogHabit = item },
                                     onCompleteTwoMinute = {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         viewModel.toggleHabit(item, HabitLogStatus.TWO_MINUTE)
@@ -293,11 +380,15 @@ fun TodayScreen(
                                         BentoHabitTile(
                                             item = item,
                                             cardStyle = state.preferences.cardDesignStyle,
-                                            onOpenDetail = { onOpenHabitDetail(item.habit.id) },
+                                            onOpenQuickModal = { quickCheckInHabitId = item.habit.id },
                                             onCompletePrimary = {
-                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                val status = if (item.habit.type == HabitType.BAD) HabitLogStatus.AVOIDED else HabitLogStatus.FULL
-                                                viewModel.toggleHabit(item, status)
+                                                if (item.todayMeasuredValue != null) {
+                                                    onOpenHabitDetail(item.habit.id)
+                                                } else {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    val status = if (item.habit.type == HabitType.BAD) HabitLogStatus.AVOIDED else HabitLogStatus.FULL
+                                                    viewModel.toggleHabit(item, status)
+                                                }
                                             },
                                             onCompleteTwoMinute = {
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -379,6 +470,48 @@ fun TodayScreen(
                 )
             }
         }
+    }
+
+    val quickCheckInTarget = remember(quickCheckInHabitId, state.allActiveHabits) {
+        quickCheckInHabitId?.let { id -> state.allActiveHabits.firstOrNull { it.habit.id == id } }
+    }
+    quickCheckInTarget?.let { targetItem ->
+        HabitQuickCheckInModal(
+            item = targetItem,
+            onDismiss = { quickCheckInHabitId = null },
+            onOpenDetail = {
+                val id = targetItem.habit.id
+                quickCheckInHabitId = null
+                onOpenHabitDetail(id)
+            },
+            onSave = { selectedStatus, newMeasuredValue, note ->
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                viewModel.saveQuickCheckIn(
+                    item = targetItem,
+                    selectedStatus = selectedStatus,
+                    newMeasuredValue = newMeasuredValue,
+                    note = note
+                )
+                quickCheckInHabitId = null
+            },
+            onSaveHabitEdit = { title, iconKey, targetValue, targetUnit, freq, twoMinOrBenefit ->
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                viewModel.updateHabitQuick(
+                    item = targetItem,
+                    title = title,
+                    iconKey = iconKey,
+                    targetValue = targetValue,
+                    targetUnit = targetUnit,
+                    frequencyPerWeek = freq,
+                    twoMinuteOrBenefit = twoMinOrBenefit
+                )
+            },
+            onArchiveHabit = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                viewModel.archiveHabit(targetItem.habit.id)
+                quickCheckInHabitId = null
+            }
+        )
     }
 
     numericDialogHabit?.let { targetItem ->
@@ -559,7 +692,7 @@ private fun TodayEditorialHeader(
                         Spacer(Modifier.width(4.dp))
                         Text(
                             text = when (style) {
-                                HabitLayoutStyle.QUICK_ENTRY -> "Hızlı"
+                                HabitLayoutStyle.QUICK_ENTRY -> "Basit"
                                 HabitLayoutStyle.EDITORIAL_CARD -> "Kart"
                                 HabitLayoutStyle.COMPACT_LIST -> "Liste"
                                 HabitLayoutStyle.BENTO_GRID -> "Izgara"
@@ -577,15 +710,32 @@ private fun TodayEditorialHeader(
 }
 
 @Composable
-private fun cardContainerColor(cardStyle: CardDesignStyle, isDoneToday: Boolean) = when (cardStyle) {
-    CardDesignStyle.SOFT_ELEVATED -> if (isDoneToday) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surfaceContainerLowest
-    CardDesignStyle.CRISP_OUTLINED -> MaterialTheme.colorScheme.surface
-    CardDesignStyle.TONAL_LAYERED -> if (isDoneToday) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f) else MaterialTheme.colorScheme.surfaceContainer
+private fun cardContainerColor(
+    cardStyle: CardDesignStyle,
+    isDoneToday: Boolean,
+    isNoToday: Boolean = false
+) = when {
+    isNoToday -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.20f)
+    cardStyle == CardDesignStyle.SOFT_ELEVATED ->
+        if (isDoneToday) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.14f)
+        else MaterialTheme.colorScheme.surfaceContainerLowest
+    cardStyle == CardDesignStyle.CRISP_OUTLINED -> MaterialTheme.colorScheme.surface
+    cardStyle == CardDesignStyle.TONAL_LAYERED ->
+        if (isDoneToday) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+        else MaterialTheme.colorScheme.surfaceContainer
+    else -> MaterialTheme.colorScheme.surfaceContainerLowest
 }
 
 @Composable
-private fun cardBorder(cardStyle: CardDesignStyle, isHighlighted: Boolean): BorderStroke? = when {
+private fun cardBorder(
+    cardStyle: CardDesignStyle,
+    isHighlighted: Boolean,
+    isDoneToday: Boolean = false,
+    isNoToday: Boolean = false
+): BorderStroke? = when {
     isHighlighted -> BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+    isNoToday -> BorderStroke(1.2.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.48f))
+    isDoneToday -> BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.42f))
     cardStyle == CardDesignStyle.CRISP_OUTLINED -> BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline)
     cardStyle == CardDesignStyle.SOFT_ELEVATED -> BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant)
     else -> null
@@ -597,29 +747,31 @@ private fun cardElevation(cardStyle: CardDesignStyle) = CardDefaults.cardElevati
 )
 
 /**
- * GORUNUM 1: Detayli Editorial Kart (28 gunluk zincir, toparlanma kalkani, Goldilocks)
+ * GORUNUM 1: Detayli Editorial Kart (28 gunluk zincir + buyuk BUGUN kutusu, toparlanma kalkani, Goldilocks)
  */
 @Composable
 private fun EditorialHabitCard(
     item: HabitDashboardItem,
     cardStyle: CardDesignStyle,
     isHighlighted: Boolean,
+    onOpenQuickModal: () -> Unit,
     onOpenDetail: () -> Unit,
     onCompletePrimary: () -> Unit,
     onMarkNo: () -> Unit,
-    onStepNumeric: (Double) -> Unit,
     onOpenNumericDialog: () -> Unit,
     onCompleteTwoMinute: () -> Unit,
     onUrgeClick: () -> Unit,
     onApplyGoldilocks: (Int) -> Unit
 ) {
     val isDoneToday = item.todayStatus != null && item.todayStatus != HabitLogStatus.SKIPPED
+    val isNoToday = item.todayStatus == HabitLogStatus.SKIPPED
     val isBad = item.habit.type == HabitType.BAD
 
     val checkBgColor by animateColorAsState(
         targetValue = when {
             isDoneToday && isBad -> MaterialTheme.colorScheme.secondary
             isDoneToday -> MaterialTheme.colorScheme.primary
+            isNoToday -> MaterialTheme.colorScheme.error
             else -> MaterialTheme.colorScheme.surfaceContainerHigh
         },
         label = "check_bg"
@@ -628,19 +780,29 @@ private fun EditorialHabitCard(
         targetValue = when {
             isDoneToday && isBad -> MaterialTheme.colorScheme.onSecondary
             isDoneToday -> MaterialTheme.colorScheme.onPrimary
+            isNoToday -> MaterialTheme.colorScheme.onError
             else -> MaterialTheme.colorScheme.onSurfaceVariant
         },
         label = "check_icon"
     )
 
+    val mastery = item.mastery
+    val palette = resolveHabitMasteryPalette(
+        tier = mastery.tier,
+        isBad = isBad,
+        isNoToday = isNoToday,
+        cardStyle = cardStyle
+    )
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onOpenDetail)
+            .clickable(onClick = onOpenQuickModal)
             .testTag("habit_card_${item.habit.id}"),
         shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = cardContainerColor(cardStyle, isDoneToday)),
-        border = cardBorder(cardStyle, isHighlighted),
+        colors = CardDefaults.cardColors(containerColor = palette.containerColor),
+        border = if (isHighlighted) BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+        else BorderStroke(palette.borderWidthDp.dp, palette.borderColor),
         elevation = cardElevation(cardStyle)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -658,12 +820,16 @@ private fun EditorialHabitCard(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = if (isDoneToday) {
-                            Icons.Rounded.Check
-                        } else {
-                            HabitIconCatalog.resolveIcon(item.habit.iconKey, item.habit.title, item.habit.type)
+                        imageVector = when {
+                            isDoneToday -> Icons.Rounded.Check
+                            isNoToday -> Icons.Rounded.Close
+                            else -> HabitIconCatalog.resolveIcon(item.habit.iconKey, item.habit.title, item.habit.type)
                         },
-                        contentDescription = if (isDoneToday) "Tamamlandı" else "Tamamla",
+                        contentDescription = when {
+                            isDoneToday -> "Tamamlandı"
+                            isNoToday -> "Yapılmadı"
+                            else -> "Tamamla"
+                        },
                         tint = checkIconColor,
                         modifier = Modifier.size(24.dp)
                     )
@@ -731,7 +897,13 @@ private fun EditorialHabitCard(
 
                 Spacer(Modifier.width(8.dp))
 
-                Column(horizontalAlignment = Alignment.End) {
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    modifier = Modifier
+                        .clip(MaterialTheme.shapes.small)
+                        .clickable(onClick = onOpenDetail)
+                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             imageVector = if (isBad) Icons.Rounded.Shield else Icons.Rounded.LocalFireDepartment,
@@ -841,35 +1013,52 @@ private fun EditorialHabitCard(
             }
 
             Spacer(Modifier.height(12.dp))
-            HabitChainCalendar(cells = item.chainCells, showLegend = true)
+            HabitChainCalendar(
+                cells = item.chainCells,
+                showLegend = true,
+                todayStatus = item.todayStatus,
+                todayMeasuredValue = item.todayMeasuredValue,
+                targetUnit = item.habit.targetUnit,
+                isBad = isBad,
+                onTodayBoxClick = {
+                    when {
+                        item.todayMeasuredValue != null -> onOpenDetail()
+                        item.habit.targetValue != null -> onOpenNumericDialog()
+                        else -> onCompletePrimary()
+                    }
+                }
+            )
 
             Spacer(Modifier.height(10.dp))
             if (item.habit.targetValue != null) {
-                // Sayisal aliskanliklarda kart uzerinden direkt deger girisi
+                // Sayisal aliskanliklarda: deger girildiyse kilitli rozet (detaydan guncellenir), girilmediyse Evet/Hayir + Deger
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Bugünkü ölçüm:",
+                        text = if (item.todayMeasuredValue != null) "Bugünkü kayıt:" else "Bugün:",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    InlineNumericStepper(
+                    NumericHabitTodayControl(
                         item = item,
-                        onStepNumeric = onStepNumeric,
-                        onOpenNumericDialog = onOpenNumericDialog
+                        onMarkYes = onCompletePrimary,
+                        onMarkNo = onMarkNo,
+                        onOpenNumericDialog = onOpenNumericDialog,
+                        onOpenDetail = onOpenDetail,
+                        showLabels = true
                     )
                 }
             } else {
-                // Evet / Hayir direkt secimi + 2 dk / Durtu kisayolu
+                // Evet / Hayir net secimi + 2 dk / Durtu kisayolu
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (!isBad && !isDoneToday) {
+                    if (!isBad && !isDoneToday && !isNoToday) {
                         val twoMinText = item.habit.twoMinuteVersion.ifBlank {
                             stringResource(R.string.today_two_min_action)
                         }
@@ -889,7 +1078,7 @@ private fun EditorialHabitCard(
                                 style = MaterialTheme.typography.labelMedium
                             )
                         }
-                    } else if (isBad && !isDoneToday) {
+                    } else if (isBad && !isDoneToday && !isNoToday) {
                         OutlinedButton(
                             onClick = onUrgeClick,
                             modifier = Modifier
@@ -909,9 +1098,10 @@ private fun EditorialHabitCard(
                         habitId = item.habit.id,
                         isBad = isBad,
                         isYes = isDoneToday,
-                        isNo = item.todayStatus == HabitLogStatus.SKIPPED,
+                        isNo = isNoToday,
                         onYes = onCompletePrimary,
-                        onNo = onMarkNo
+                        onNo = onMarkNo,
+                        showLabels = true
                     )
                 }
             }
@@ -927,26 +1117,36 @@ private fun CompactHabitRow(
     item: HabitDashboardItem,
     cardStyle: CardDesignStyle,
     isHighlighted: Boolean,
+    onOpenQuickModal: () -> Unit,
     onOpenDetail: () -> Unit,
     onCompletePrimary: () -> Unit,
     onMarkNo: () -> Unit,
-    onStepNumeric: (Double) -> Unit,
     onOpenNumericDialog: () -> Unit,
     onCompleteTwoMinute: () -> Unit,
     onUrgeClick: () -> Unit
 ) {
     val isDoneToday = item.todayStatus != null && item.todayStatus != HabitLogStatus.SKIPPED
+    val isNoToday = item.todayStatus == HabitLogStatus.SKIPPED
     val isBad = item.habit.type == HabitType.BAD
     val isNumeric = item.habit.targetValue != null
+
+    val mastery = item.mastery
+    val palette = resolveHabitMasteryPalette(
+        tier = mastery.tier,
+        isBad = isBad,
+        isNoToday = isNoToday,
+        cardStyle = cardStyle
+    )
 
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onOpenDetail)
+            .clickable(onClick = onOpenQuickModal)
             .testTag("compact_habit_${item.habit.id}"),
         shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(containerColor = cardContainerColor(cardStyle, isDoneToday)),
-        border = cardBorder(cardStyle, isHighlighted),
+        colors = CardDefaults.cardColors(containerColor = palette.containerColor),
+        border = if (isHighlighted) BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+        else BorderStroke(palette.borderWidthDp.dp, palette.borderColor),
         elevation = cardElevation(cardStyle)
     ) {
         Row(
@@ -965,64 +1165,38 @@ private fun CompactHabitRow(
             )
             Spacer(Modifier.width(10.dp))
 
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(
                     text = item.habit.title,
                     style = MaterialTheme.typography.titleSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    // Son 7 gun mini nokta seridi
-                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                        item.chainCells.takeLast(7).forEach { cell ->
-                            val dotColor = when (cell.state) {
-                                ChainCellState.COMPLETED_FULL -> MaterialTheme.colorScheme.primary
-                                ChainCellState.COMPLETED_TWO_MIN -> MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
-                                ChainCellState.AVOIDED -> MaterialTheme.colorScheme.secondary
-                                ChainCellState.RECOVERY_PROTECTED -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.55f)
-                                ChainCellState.EMPTY -> MaterialTheme.colorScheme.surfaceContainerHigh
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(dotColor)
-                            )
-                        }
-                    }
-                    Text(
-                        text = if (isBad) "${item.totalAvoidanceDays}g kaçınma" else "${item.activeStreakDays}g seri",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    if (item.isInRecoveryMode) {
-                        Text(
-                            text = "• Toparlanma",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.tertiary
-                        )
-                    }
-                }
+                WeekWithTodayBoxStrip(
+                    chainCells = item.chainCells,
+                    todayStatus = item.todayStatus,
+                    todayMeasuredValue = item.todayMeasuredValue,
+                    targetUnit = item.habit.targetUnit,
+                    isBad = isBad
+                )
             }
 
             Spacer(Modifier.width(8.dp))
 
             if (isNumeric) {
-                InlineNumericStepper(
+                NumericHabitTodayControl(
                     item = item,
-                    onStepNumeric = onStepNumeric,
-                    onOpenNumericDialog = onOpenNumericDialog
+                    onMarkYes = onCompletePrimary,
+                    onMarkNo = onMarkNo,
+                    onOpenNumericDialog = onOpenNumericDialog,
+                    onOpenDetail = onOpenDetail
                 )
             } else {
                 DirectYesNoButtons(
                     habitId = item.habit.id,
                     isBad = isBad,
                     isYes = isDoneToday,
-                    isNo = item.todayStatus == HabitLogStatus.SKIPPED,
+                    isNo = isNoToday,
                     onYes = onCompletePrimary,
                     onNo = onMarkNo
                 )
@@ -1032,28 +1206,37 @@ private fun CompactHabitRow(
 }
 
 /**
- * GORUNUM 3: Vitrin Izgara (2 sutunlu Bento kartlari, buyuk Fraunces seri sayaci)
+ * GORUNUM 3: Vitrin Izgara (2 sutunlu Bento kartlari, belirgin BUGUN cubugu ve net durum rozeti)
  */
 @Composable
 private fun BentoHabitTile(
     item: HabitDashboardItem,
     cardStyle: CardDesignStyle,
-    onOpenDetail: () -> Unit,
+    onOpenQuickModal: () -> Unit,
     onCompletePrimary: () -> Unit,
     onCompleteTwoMinute: () -> Unit,
     onUrgeClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val isDoneToday = item.todayStatus != null && item.todayStatus != HabitLogStatus.SKIPPED
+    val isNoToday = item.todayStatus == HabitLogStatus.SKIPPED
     val isBad = item.habit.type == HabitType.BAD
+
+    val mastery = item.mastery
+    val palette = resolveHabitMasteryPalette(
+        tier = mastery.tier,
+        isBad = isBad,
+        isNoToday = isNoToday,
+        cardStyle = cardStyle
+    )
 
     Card(
         modifier = modifier
-            .clickable(onClick = onOpenDetail)
+            .clickable(onClick = onOpenQuickModal)
             .testTag("bento_habit_${item.habit.id}"),
         shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = cardContainerColor(cardStyle, isDoneToday)),
-        border = cardBorder(cardStyle, false),
+        colors = CardDefaults.cardColors(containerColor = palette.containerColor),
+        border = BorderStroke(palette.borderWidthDp.dp, palette.borderColor),
         elevation = cardElevation(cardStyle)
     ) {
         Column(
@@ -1075,6 +1258,7 @@ private fun BentoHabitTile(
                             when {
                                 isDoneToday && isBad -> MaterialTheme.colorScheme.secondary
                                 isDoneToday -> MaterialTheme.colorScheme.primary
+                                isNoToday -> MaterialTheme.colorScheme.error
                                 else -> MaterialTheme.colorScheme.surfaceContainerHigh
                             }
                         )
@@ -1082,13 +1266,17 @@ private fun BentoHabitTile(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = if (isDoneToday) {
-                            Icons.Rounded.Check
-                        } else {
-                            HabitIconCatalog.resolveIcon(item.habit.iconKey, item.habit.title, item.habit.type)
+                        imageVector = when {
+                            isDoneToday -> Icons.Rounded.Check
+                            isNoToday -> Icons.Rounded.Close
+                            else -> HabitIconCatalog.resolveIcon(item.habit.iconKey, item.habit.title, item.habit.type)
                         },
                         contentDescription = "Tamamla",
-                        tint = if (isDoneToday) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                        tint = when {
+                            isDoneToday -> MaterialTheme.colorScheme.onPrimary
+                            isNoToday -> MaterialTheme.colorScheme.onError
+                            else -> MaterialTheme.colorScheme.primary
+                        },
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -1124,62 +1312,81 @@ private fun BentoHabitTile(
                 )
             }
 
-            // 10 gunluk mini cubuk seridi
+            // 9 gecmis gun kucuk cubuk + 10. gun (BUGUN) daha yuksek ve genis odak kutusu
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 item.chainCells.takeLast(10).forEach { cell ->
                     val fill = when (cell.state) {
                         ChainCellState.COMPLETED_FULL -> MaterialTheme.colorScheme.primary
                         ChainCellState.COMPLETED_TWO_MIN -> MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
                         ChainCellState.AVOIDED -> MaterialTheme.colorScheme.secondary
+                        ChainCellState.SKIPPED -> MaterialTheme.colorScheme.error.copy(alpha = 0.55f)
                         ChainCellState.RECOVERY_PROTECTED -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.5f)
                         ChainCellState.EMPTY -> MaterialTheme.colorScheme.surfaceContainerHigh
                     }
                     Box(
                         modifier = Modifier
-                            .weight(1f)
-                            .height(6.dp)
+                            .weight(if (cell.isToday) 2.2f else 1f)
+                            .height(if (cell.isToday) 12.dp else 6.dp)
                             .clip(MaterialTheme.shapes.small)
                             .background(fill)
                     )
                 }
             }
 
-            if (!isDoneToday) {
-                Surface(
-                    color = if (isBad) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
-                    shape = MaterialTheme.shapes.small,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = if (isBad) onUrgeClick else onCompleteTwoMinute)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
+            when {
+                item.todayMeasuredValue != null -> {
+                    Text(
+                        text = "Bugün: ${LocalDayHelper.formatDecimalCompact(item.todayMeasuredValue)} ${item.habit.targetUnit} ✓".trim(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                isDoneToday -> {
+                    Text(
+                        text = if (item.todayStatus == HabitLogStatus.TWO_MINUTE) "Bugün: 2 dk ✓" else "Bugün: Evet ✓",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                isNoToday -> {
+                    Text(
+                        text = "Bugün: Hayır ✕",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+                else -> {
+                    Surface(
+                        color = if (isBad) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = if (isBad) onUrgeClick else onCompleteTwoMinute)
                     ) {
-                        Icon(
-                            imageVector = if (isBad) Icons.Rounded.SelfImprovement else Icons.Rounded.Bolt,
-                            contentDescription = null,
-                            modifier = Modifier.size(14.dp),
-                            tint = if (isBad) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            text = if (isBad) "Dürtü geldi" else "2 dk yap",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (isBad) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onPrimaryContainer
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = if (isBad) Icons.Rounded.SelfImprovement else Icons.Rounded.Bolt,
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp),
+                                tint = if (isBad) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = if (isBad) "Dürtü geldi" else "2 dk yap",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isBad) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
                     }
                 }
-            } else {
-                Text(
-                    text = if (item.todayStatus == HabitLogStatus.TWO_MINUTE) "2 dk ile tamamlandı ✓" else "Bugün tamamlandı ✓",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
             }
         }
     }

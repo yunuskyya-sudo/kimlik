@@ -39,17 +39,21 @@ class AutoLocalBackupWorker(
         private const val UNIQUE_WORK_NAME = "kimlik_iz_auto_local_phone_backup"
 
         fun ensureDailyPeriodic(context: Context) {
-            val request = PeriodicWorkRequestBuilder<AutoLocalBackupWorker>(24, TimeUnit.HOURS)
-                .build()
-            WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-                UNIQUE_WORK_NAME,
-                ExistingPeriodicWorkPolicy.KEEP,
-                request
-            )
+            runCatching {
+                val request = PeriodicWorkRequestBuilder<AutoLocalBackupWorker>(24, TimeUnit.HOURS)
+                    .build()
+                WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+                    UNIQUE_WORK_NAME,
+                    ExistingPeriodicWorkPolicy.KEEP,
+                    request
+                )
+            }
         }
 
         fun cancelPeriodic(context: Context) {
-            WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_WORK_NAME)
+            runCatching {
+                WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_WORK_NAME)
+            }
         }
     }
 }

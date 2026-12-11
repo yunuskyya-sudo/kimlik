@@ -58,6 +58,9 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -95,8 +98,11 @@ import com.example.domain.model.AwarenessEntrySummary
 import com.example.domain.model.HabitDetailData
 import com.example.domain.model.HabitEditDraft
 import com.example.domain.model.LocalDayHelper
+import com.example.data.preferences.CardDesignStyle
 import com.example.ui.components.HabitIconBadge
 import com.example.ui.components.HabitIconPickerSection
+import com.example.ui.components.HabitMasteryBadge
+import com.example.ui.components.resolveHabitMasteryPalette
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -117,6 +123,7 @@ fun HabitDetailScreen(
     var showEditSheet by remember { mutableStateOf(false) }
     var showArchiveDialog by remember { mutableStateOf(false) }
     var noteEditorTarget by remember { mutableStateOf<Pair<Long, String>?>(null) }
+    var selectedDetailTab by remember { mutableIntStateOf(0) } // 0: Ozet, 1: Grafikler, 2: Sistem
 
     LaunchedEffect(state.feedbackMessage) {
         val msg = state.feedbackMessage ?: return@LaunchedEffect
@@ -241,157 +248,177 @@ fun HabitDetailScreen(
                         .fillMaxWidth()
                         .widthIn(max = 680.dp),
                     contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 40.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    // 1. GUC HALKASI & TEMEL KPI OZETI
+                    // 1. SEVIYE, GUC HALKASI & TEMEL KPI OZETI
                     item(key = "hero_kpis") {
                         HabitStrengthHeroCard(detail = detail)
                     }
 
-                    // 2. BUGUN HIZLI KAYIT / SAYISAL OLCUM & GUNLUK NOT KARTI
-                    item(key = "today_quick_log") {
-                        TodayQuickLogCard(
-                            detail = detail,
-                            isNumeric = isNumeric,
-                            onTogglePrimary = {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                viewModel.toggleTodayPrimary()
-                            },
-                            onToggleNo = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                viewModel.toggleTodayNo()
-                            },
-                            onToggleTwoMinute = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                viewModel.toggleTodayTwoMinute()
-                            },
-                            onSaveNumeric = { value, note ->
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                viewModel.saveTodayNumericLog(value, note)
-                            },
-                            onSaveTodayNote = { note ->
-                                viewModel.saveNoteForDay(LocalDayHelper.todayEpochDay(), note)
-                            },
-                            onOpenUrgeAwareness = { onOpenAwarenessForHabit(detail.habit.id, true) }
-                        )
-                    }
-
-                    // 2b. SIGARA & BIRAKMA KAZANIM SAYACI (Yalnizca sigara aliskanliginda)
-                    state.smokingSavings?.let { savings ->
-                        item(key = "smoking_savings_mini") {
-                            HabitSmokingSavingsMiniCard(
-                                savings = savings,
-                                onOpenFullInsights = onOpenInsights
-                            )
+                    // 2. SADE 3'LU SEKME CUBUGU (Ozet / Grafikler / Sistem)
+                    item(key = "detail_tabs") {
+                        val tabs = listOf("Özet", "Grafikler", "Sistem")
+                        SingleChoiceSegmentedButtonRow(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("habit_detail_tab_row")
+                        ) {
+                            tabs.forEachIndexed { idx, label ->
+                                SegmentedButton(
+                                    selected = selectedDetailTab == idx,
+                                    onClick = { selectedDetailTab = idx },
+                                    shape = SegmentedButtonDefaults.itemShape(index = idx, count = tabs.size),
+                                    modifier = Modifier.testTag("habit_detail_tab_$idx")
+                                ) {
+                                    Text(label)
+                                }
+                            }
                         }
                     }
 
-                    // 2c. ALISKANLIK ICI ODAK & NEFES ZAMANLAYICISI
-                    item(key = "focus_timer") {
-                        HabitFocusTimerCard(
-                            habit = detail.habit,
-                            onCompleteTimerSession = { elapsedMinutes ->
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                viewModel.logFocusTimerSession(elapsedMinutes)
+                    when (selectedDetailTab) {
+                        0 -> {
+                            // OZET: Bugunku kayit/guncelleme + sigara sayaci + notlar + son kayitlar
+                            item(key = "today_quick_log") {
+                                TodayQuickLogCard(
+                                    detail = detail,
+                                    isNumeric = isNumeric,
+                                    onTogglePrimary = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        viewModel.toggleTodayPrimary()
+                                    },
+                                    onToggleNo = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        viewModel.toggleTodayNo()
+                                    },
+                                    onToggleTwoMinute = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        viewModel.toggleTodayTwoMinute()
+                                    },
+                                    onSaveNumeric = { value, note ->
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        viewModel.saveTodayNumericLog(value, note)
+                                    },
+                                    onSaveTodayNote = { note ->
+                                        viewModel.saveNoteForDay(LocalDayHelper.todayEpochDay(), note)
+                                    },
+                                    onOpenUrgeAwareness = { onOpenAwarenessForHabit(detail.habit.id, true) }
+                                )
                             }
-                        )
-                    }
 
-                    // 3. BENI BU ALISKANLIGA ITEN SEYLER & ENGEL PLANI
-                    item(key = "driving_reasons") {
-                        DrivingReasonsCard(
-                            detail = detail,
-                            onEditClick = { showEditSheet = true }
-                        )
-                    }
-
-                    // 3b. GUNLUK NOTLARIM (Aliskanlik gunluk notlari + Gunun genel yansima notlari)
-                    item(key = "daily_notes") {
-                        DailyNotesSectionCard(
-                            habitLogs = detail.recentLogs,
-                            reflections = state.recentReflections,
-                            unit = detail.habit.targetUnit,
-                            onAddTodayNote = {
-                                noteEditorTarget = LocalDayHelper.todayEpochDay() to (detail.todayLog?.note.orEmpty())
-                            },
-                            onEditDayNote = { epochDay, existingNote ->
-                                noteEditorTarget = epochDay to existingNote
+                            state.smokingSavings?.let { savings ->
+                                item(key = "smoking_savings_mini") {
+                                    HabitSmokingSavingsMiniCard(
+                                        savings = savings,
+                                        onOpenFullInsights = onOpenInsights
+                                    )
+                                }
                             }
-                        )
-                    }
 
-                    // 4. ALISKANLIK GUCU EGRISI (30g / 90g / Tumu)
-                    item(key = "score_chart") {
-                        HabitScoreTrendChart(
-                            scoreHistory = detail.scoreHistory,
-                            isBadHabit = isBad
-                        )
-                    }
+                            item(key = "daily_notes") {
+                                DailyNotesSectionCard(
+                                    habitLogs = detail.recentLogs,
+                                    reflections = state.recentReflections,
+                                    unit = detail.habit.targetUnit,
+                                    onAddTodayNote = {
+                                        noteEditorTarget = LocalDayHelper.todayEpochDay() to (detail.todayLog?.note.orEmpty())
+                                    },
+                                    onEditDayNote = { epochDay, existingNote ->
+                                        noteEditorTarget = epochDay to existingNote
+                                    }
+                                )
+                            }
 
-                    // 5. SAYISAL GRAFIK veya 12 HAFTALIK IVME
-                    if (detail.numericHistory.isNotEmpty()) {
-                        item(key = "numeric_chart") {
-                            NumericProgressChart(
-                                points = detail.numericHistory,
-                                targetValue = detail.habit.targetValue,
-                                unit = detail.habit.targetUnit,
-                                average = detail.numericAverage,
-                                bestValue = detail.numericBest,
-                                isBadHabit = isBad
-                            )
+                            item(key = "recent_logs") {
+                                RecentLogsCard(
+                                    logs = detail.recentLogs,
+                                    unit = detail.habit.targetUnit,
+                                    isBadHabit = isBad,
+                                    onClickLogForNote = { log ->
+                                        noteEditorTarget = log.dateEpochDay to log.note
+                                    }
+                                )
+                            }
                         }
-                    }
 
-                    item(key = "weekly_momentum") {
-                        WeeklyMomentumChart(
-                            weeks = detail.weeklyMomentum,
-                            isBadHabit = isBad
-                        )
-                    }
-
-                    // 6. HAFTANIN GUNLERINE GORE PERFORMANS
-                    item(key = "weekday_chart") {
-                        WeekdayPerformanceChart(
-                            stats = detail.weekdayStats,
-                            strongest = detail.strongestWeekday,
-                            weakest = detail.weakestWeekday,
-                            isBadHabit = isBad
-                        )
-                    }
-
-                    // 7. 91 GUNLUK ISI HARITASI
-                    item(key = "heatmap_91") {
-                        NinetyDayHeatmapCard(cells = detail.heatmap91Days)
-                    }
-
-                    // 8. 4 YASA SISTEMI & SAFHALAR
-                    item(key = "four_laws_system") {
-                        FourLawsSystemCard(
-                            detail = detail,
-                            onSelectStage = viewModel::selectStage,
-                            onEditClick = { showEditSheet = true }
-                        )
-                    }
-
-                    // 9. BAGLI FARKINDALIK & DURTU KAYITLARI
-                    item(key = "linked_awareness") {
-                        LinkedAwarenessCard(
-                            entries = state.linkedAwarenessEntries,
-                            isBadHabit = isBad,
-                            onAddEntry = { onOpenAwarenessForHabit(detail.habit.id, isBad) }
-                        )
-                    }
-
-                    // 10. SON GUNLUK KAYIT GECMISI (Satira tiklayip gunluk not eklenebilir/duzenlenebilir)
-                    item(key = "recent_logs") {
-                        RecentLogsCard(
-                            logs = detail.recentLogs,
-                            unit = detail.habit.targetUnit,
-                            isBadHabit = isBad,
-                            onClickLogForNote = { log ->
-                                noteEditorTarget = log.dateEpochDay to log.note
+                        1 -> {
+                            // GRAFIKLER: Isi haritasi + Guc egrisi + Sayisal grafik + Haftalik ivme + Gun performansi
+                            item(key = "heatmap_91") {
+                                NinetyDayHeatmapCard(cells = detail.heatmap91Days)
                             }
-                        )
+
+                            item(key = "score_chart") {
+                                HabitScoreTrendChart(
+                                    scoreHistory = detail.scoreHistory,
+                                    isBadHabit = isBad
+                                )
+                            }
+
+                            if (detail.numericHistory.isNotEmpty()) {
+                                item(key = "numeric_chart") {
+                                    NumericProgressChart(
+                                        points = detail.numericHistory,
+                                        targetValue = detail.habit.targetValue,
+                                        unit = detail.habit.targetUnit,
+                                        average = detail.numericAverage,
+                                        bestValue = detail.numericBest,
+                                        isBadHabit = isBad
+                                    )
+                                }
+                            }
+
+                            item(key = "weekly_momentum") {
+                                WeeklyMomentumChart(
+                                    weeks = detail.weeklyMomentum,
+                                    isBadHabit = isBad
+                                )
+                            }
+
+                            item(key = "weekday_chart") {
+                                WeekdayPerformanceChart(
+                                    stats = detail.weekdayStats,
+                                    strongest = detail.strongestWeekday,
+                                    weakest = detail.weakestWeekday,
+                                    isBadHabit = isBad
+                                )
+                            }
+                        }
+
+                        else -> {
+                            // SISTEM: Odak zamanlayici + Itici nedenler + 4 Yasa + Farkindalik kayitlari
+                            item(key = "focus_timer") {
+                                HabitFocusTimerCard(
+                                    habit = detail.habit,
+                                    onCompleteTimerSession = { elapsedMinutes ->
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        viewModel.logFocusTimerSession(elapsedMinutes)
+                                    }
+                                )
+                            }
+
+                            item(key = "driving_reasons") {
+                                DrivingReasonsCard(
+                                    detail = detail,
+                                    onEditClick = { showEditSheet = true }
+                                )
+                            }
+
+                            item(key = "four_laws_system") {
+                                FourLawsSystemCard(
+                                    detail = detail,
+                                    onSelectStage = viewModel::selectStage,
+                                    onEditClick = { showEditSheet = true }
+                                )
+                            }
+
+                            item(key = "linked_awareness") {
+                                LinkedAwarenessCard(
+                                    entries = state.linkedAwarenessEntries,
+                                    isBadHabit = isBad,
+                                    onAddEntry = { onOpenAwarenessForHabit(detail.habit.id, isBad) }
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -450,16 +477,33 @@ fun HabitDetailScreen(
 @Composable
 private fun HabitStrengthHeroCard(detail: HabitDetailData) {
     val isBad = detail.habit.type == HabitType.BAD
-    val ringColor = if (isBad) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary
-    val trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    val mastery = detail.mastery
+    val palette = resolveHabitMasteryPalette(
+        tier = mastery.tier,
+        isBad = isBad,
+        isNoToday = false,
+        cardStyle = CardDesignStyle.SOFT_ELEVATED
+    )
+    val ringColor = if (palette.isDarkSurface) {
+        palette.titleColor
+    } else if (isBad) {
+        MaterialTheme.colorScheme.secondary
+    } else {
+        MaterialTheme.colorScheme.primary
+    }
+    val trackColor = if (palette.isDarkSurface) {
+        palette.titleColor.copy(alpha = 0.22f)
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        colors = CardDefaults.cardColors(containerColor = palette.containerColor),
+        border = BorderStroke(palette.borderWidthDp.dp, palette.borderColor)
     ) {
-        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -467,11 +511,11 @@ private fun HabitStrengthHeroCard(detail: HabitDetailData) {
             ) {
                 // Dairesel Aliskanlik Gucu Gostergesi
                 Box(
-                    modifier = Modifier.size(86.dp),
+                    modifier = Modifier.size(82.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Canvas(modifier = Modifier.fillMaxSize()) {
-                        val strokeW = 9.dp.toPx()
+                        val strokeW = 8.dp.toPx()
                         drawArc(
                             color = trackColor,
                             startAngle = -90f,
@@ -497,38 +541,43 @@ private fun HabitStrengthHeroCard(detail: HabitDetailData) {
                         Text(
                             text = "Güç",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = palette.subtitleColor
                         )
                     }
                 }
 
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Surface(
-                        color = if (isBad) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.primaryContainer,
-                        shape = MaterialTheme.shapes.small
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        HabitMasteryBadge(
+                            mastery = mastery,
+                            badgeBg = palette.badgeBg,
+                            badgeFg = palette.badgeFg
+                        )
                         Text(
-                            text = buildString {
-                                append(if (isBad) "Bırakma / Azaltma" else "İyi Alışkanlık")
-                                append(" • Haftada ${detail.habit.frequencyPerWeek} gün")
-                            },
+                            text = if (isBad) "Bırakma" else "İyi",
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (isBad) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            color = palette.subtitleColor
                         )
                     }
 
-                    if (detail.habit.promptQuestion.isNotBlank()) {
+                    Text(
+                        text = if (mastery.nextTier != null) {
+                            "${mastery.tier.shortHint} • ${mastery.nextTier.title} için ${mastery.daysToNextTier} gün"
+                        } else {
+                            "Otomatikleşmiş kimlik alışkanlığı!"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.titleColor
+                    )
+
+                    if (detail.habit.targetValue != null) {
                         Text(
-                            text = detail.habit.promptQuestion,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    } else if (detail.habit.targetValue != null) {
-                        Text(
-                            text = "Hedef: ${LocalDayHelper.formatDecimalCompact(detail.habit.targetValue)} ${detail.habit.targetUnit}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface
+                            text = "Hedef: ${if (isBad) "≤ " else ""}${LocalDayHelper.formatDecimalCompact(detail.habit.targetValue)} ${detail.habit.targetUnit}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.subtitleColor
                         )
                     }
 
@@ -679,6 +728,10 @@ private fun TodayQuickLogCard(
             }
 
             if (isNumeric) {
+                val hasRecordedValue = todayLog?.measuredValue != null
+                var showValueEditor by remember(habit.id, todayLog?.measuredValue) {
+                    mutableStateOf(false)
+                }
                 val initialNum = todayLog?.measuredValue ?: habit.targetValue ?: 0.0
                 var valueText by remember(todayLog?.measuredValue) {
                     mutableStateOf(
@@ -689,81 +742,172 @@ private fun TodayQuickLogCard(
                 var noteText by remember(todayLog?.note) { mutableStateOf(todayLog?.note.orEmpty()) }
                 val step = if (habit.targetUnit.contains("dakika", ignoreCase = true)) 5.0 else 1.0
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    FilledTonalButton(
-                        onClick = {
-                            val current = valueText.replace(",", ".").toDoubleOrNull() ?: initialNum
-                            valueText = LocalDayHelper.formatDecimalCompact((current - step).coerceAtLeast(0.0))
-                        },
-                        contentPadding = PaddingValues(0.dp),
-                        modifier = Modifier.size(48.dp)
+                if (hasRecordedValue && !showValueEditor) {
+                    // Deger zaten girildiyse sakin ozet kutusu goster (tekrar deger istemez)
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
+                        shape = MaterialTheme.shapes.medium,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(Icons.Rounded.Remove, contentDescription = "Azalt")
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Bugün kaydedildi",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = "${LocalDayHelper.formatDecimalCompact(todayLog!!.measuredValue!!)} ${habit.targetUnit}".trim(),
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                if (todayLog.note.isNotBlank()) {
+                                    Text(
+                                        text = todayLog.note,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = { showValueEditor = true },
+                                modifier = Modifier.testTag("habit_detail_edit_numeric_btn")
+                            ) {
+                                Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Düzenle")
+                            }
+                        }
+                    }
+                } else if (!hasRecordedValue && !showValueEditor) {
+                    // Henuz deger girilmediyse: direkt Evet/Hayir + istege bagli "Deger Gir"
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = onTogglePrimary,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (isBad) "Korundu (Evet)" else "Yapıldı (Evet)")
+                        }
+                        OutlinedButton(
+                            onClick = onToggleNo,
+                            modifier = Modifier.weight(0.85f)
+                        ) {
+                            Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Hayır")
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilledTonalButton(
+                            onClick = { showValueEditor = true },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("habit_detail_open_numeric_btn")
+                        ) {
+                            Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("İstersen Sayısal Değer Gir (${habit.targetUnit.ifBlank { "adet" }})")
+                        }
+                        if (isBad) {
+                            OutlinedButton(onClick = onOpenUrgeAwareness) {
+                                Icon(Icons.Rounded.SelfImprovement, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Dürtü")
+                            }
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilledTonalButton(
+                            onClick = {
+                                val current = valueText.replace(",", ".").toDoubleOrNull() ?: initialNum
+                                valueText = LocalDayHelper.formatDecimalCompact((current - step).coerceAtLeast(0.0))
+                            },
+                            contentPadding = PaddingValues(0.dp),
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(Icons.Rounded.Remove, contentDescription = "Azalt")
+                        }
+
+                        OutlinedTextField(
+                            value = valueText,
+                            onValueChange = { valueText = it },
+                            label = { Text("Bugünkü değer (${habit.targetUnit.ifBlank { "adet" }})") },
+                            placeholder = {
+                                habit.targetValue?.let {
+                                    Text("Hedef: ${LocalDayHelper.formatDecimalCompact(it)}")
+                                }
+                            },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("habit_detail_numeric_input")
+                        )
+
+                        FilledTonalButton(
+                            onClick = {
+                                val current = valueText.replace(",", ".").toDoubleOrNull() ?: 0.0
+                                valueText = LocalDayHelper.formatDecimalCompact(current + step)
+                            },
+                            contentPadding = PaddingValues(0.dp),
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(Icons.Rounded.Add, contentDescription = "Artır")
+                        }
                     }
 
                     OutlinedTextField(
-                        value = valueText,
-                        onValueChange = { valueText = it },
-                        label = { Text("Bugünkü değer (${habit.targetUnit.ifBlank { "adet" }})") },
-                        placeholder = {
-                            habit.targetValue?.let {
-                                Text("Hedef: ${LocalDayHelper.formatDecimalCompact(it)}")
-                            }
-                        },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("habit_detail_numeric_input")
+                        value = noteText,
+                        onValueChange = { noteText = it },
+                        label = { Text("Bugünkü notun (isteğe bağlı)") },
+                        minLines = 2,
+                        modifier = Modifier.fillMaxWidth()
                     )
 
-                    FilledTonalButton(
-                        onClick = {
-                            val current = valueText.replace(",", ".").toDoubleOrNull() ?: 0.0
-                            valueText = LocalDayHelper.formatDecimalCompact(current + step)
-                        },
-                        contentPadding = PaddingValues(0.dp),
-                        modifier = Modifier.size(48.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(Icons.Rounded.Add, contentDescription = "Artır")
-                    }
-                }
-
-                OutlinedTextField(
-                    value = noteText,
-                    onValueChange = { noteText = it },
-                    label = { Text("Bugünkü notun (isteğe bağlı)") },
-                    minLines = 2,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Button(
-                        onClick = {
-                            val parsed = valueText.replace(",", ".").toDoubleOrNull()
-                            if (parsed != null) onSaveNumeric(parsed, noteText)
-                        },
-                        enabled = valueText.replace(",", ".").toDoubleOrNull() != null,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("habit_detail_save_numeric_btn")
-                    ) {
-                        Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Ölçümü & Notu Kaydet")
-                    }
-                    if (isBad) {
-                        OutlinedButton(onClick = onOpenUrgeAwareness) {
-                            Icon(Icons.Rounded.SelfImprovement, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Dürtü Notu")
+                        Button(
+                            onClick = {
+                                val parsed = valueText.replace(",", ".").toDoubleOrNull()
+                                if (parsed != null) {
+                                    onSaveNumeric(parsed, noteText)
+                                    showValueEditor = false
+                                }
+                            },
+                            enabled = valueText.replace(",", ".").toDoubleOrNull() != null,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("habit_detail_save_numeric_btn")
+                        ) {
+                            Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Kaydet")
+                        }
+                        TextButton(onClick = { showValueEditor = false }) {
+                            Text("Kapat")
                         }
                     }
                 }

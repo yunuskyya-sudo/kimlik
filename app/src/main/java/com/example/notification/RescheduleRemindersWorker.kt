@@ -34,21 +34,25 @@ class RescheduleRemindersWorker(
         private const val UNIQUE_PERIODIC = "kimlik_iz_daily_reschedule"
 
         fun enqueueImmediate(context: Context) {
-            val request = OneTimeWorkRequestBuilder<RescheduleRemindersWorker>().build()
-            WorkManager.getInstance(context).enqueueUniqueWork(
-                UNIQUE_ONE_TIME,
-                ExistingWorkPolicy.REPLACE,
-                request
-            )
+            runCatching {
+                val request = OneTimeWorkRequestBuilder<RescheduleRemindersWorker>().build()
+                WorkManager.getInstance(context).enqueueUniqueWork(
+                    UNIQUE_ONE_TIME,
+                    ExistingWorkPolicy.REPLACE,
+                    request
+                )
+            }
         }
 
         fun ensureDailyPeriodic(context: Context) {
-            val request = PeriodicWorkRequestBuilder<RescheduleRemindersWorker>(12, TimeUnit.HOURS).build()
-            WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-                UNIQUE_PERIODIC,
-                ExistingPeriodicWorkPolicy.KEEP,
-                request
-            )
+            runCatching {
+                val request = PeriodicWorkRequestBuilder<RescheduleRemindersWorker>(12, TimeUnit.HOURS).build()
+                WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+                    UNIQUE_PERIODIC,
+                    ExistingPeriodicWorkPolicy.KEEP,
+                    request
+                )
+            }
         }
     }
 }

@@ -91,19 +91,25 @@ class TodayViewModel(
         awarenessEpochDaysFlow,
         extraFlow
     ) { identities, totalVotes, allHabits, awarenessDays, extra ->
-        val filtered = if (extra.filterId == null) {
+        val orderMap = extra.prefs.habitSortOrderIds.withIndex().associate { it.value to it.index }
+        val orderedAllHabits = if (orderMap.isEmpty()) {
             allHabits
         } else {
-            allHabits.filter { it.habit.identityId == extra.filterId }
+            allHabits.sortedWith(compareBy<HabitDashboardItem> { orderMap[it.habit.id] ?: Int.MAX_VALUE })
         }
-        val completedCount = allHabits.count {
+        val filtered = if (extra.filterId == null) {
+            orderedAllHabits
+        } else {
+            orderedAllHabits.filter { it.habit.identityId == extra.filterId }
+        }
+        val completedCount = orderedAllHabits.count {
             it.todayStatus == HabitLogStatus.FULL ||
                 it.todayStatus == HabitLogStatus.TWO_MINUTE ||
                 it.todayStatus == HabitLogStatus.AVOIDED
         }
-        val bestStreak = allHabits.maxOfOrNull { it.activeStreakDays } ?: 0
+        val bestStreak = orderedAllHabits.maxOfOrNull { it.activeStreakDays } ?: 0
         val evolution = IdentityEvolutionEngine.evaluate(
-            habits = allHabits,
+            habits = orderedAllHabits,
             totalVotes = totalVotes,
             awarenessEntryEpochDays = awarenessDays,
             restDayEpochDays = extra.prefs.restDayEpochDays
@@ -113,12 +119,12 @@ class TodayViewModel(
             totalVotes = totalVotes,
             selectedIdentityFilterId = extra.filterId,
             habits = filtered,
-            allActiveHabits = allHabits,
-            totalHabitsCount = allHabits.size,
+            allActiveHabits = orderedAllHabits,
+            totalHabitsCount = orderedAllHabits.size,
             completedTodayCount = completedCount,
             bestActiveStreak = bestStreak,
             evolution = evolution,
-            activeUrgeHabit = extra.urgeId?.let { id -> allHabits.firstOrNull { it.habit.id == id } },
+            activeUrgeHabit = extra.urgeId?.let { id -> orderedAllHabits.firstOrNull { it.habit.id == id } },
             votePulseEvent = extra.pulse,
             highlightedHabitId = extra.highlightId,
             preferences = extra.prefs
@@ -204,7 +210,7 @@ class TodayViewModel(
         val isBad = item.habit.type == com.example.data.local.HabitType.BAD
         val target = item.habit.targetValue
         val status = when {
-            isBad -> if (target != null && value <= target) HabitLogStatus.AVOIDED else HabitLogStatus.TWO_MINUTE
+            isBad -> if (target != null && value <= target) HabitLogStatus.AVOIDED else HabitLogStatus.SKIPPED
             target != null && value >= target -> HabitLogStatus.FULL
             value > 0.0 -> HabitLogStatus.TWO_MINUTE
             else -> HabitLogStatus.SKIPPED
@@ -226,6 +232,83 @@ class TodayViewModel(
         }
     }
 
+    /**
+     * Kucuk kontrol modalindan tek seferde Evet/Hayir + istege bagli deger + gunluk not kaydeder.
+     */
+    fun saveQuickCheckIn(
+        item: HabitDashboardItem,
+        selectedStatus: HabitLogStatus?,
+        newMeasuredValue: Double?,
+        note: String
+    ) {
+        val today = LocalDayHelper.todayEpochDay()
+        val isBad = item.habit.type == com.example.data.local.HabitType.BAD
+        val target = item.habit.targetValue
+        val trimmedNote = note.trim()
+
+        viewModelScope.launch {
+            val effectiveValue = newMeasuredValue?.coerceAtLeast(0.0)
+
+            val resolvedStatus = when {
+                selectedStatus != null -> selectedStatus
+                effectiveValue != null -> when {
+                    isBad -> if (target != null && effectiveValue <= target) HabitLogStatus.AVOIDED else HabitLogStatus.SKIPPED
+                    target != null && effectiveValue >= target -> HabitLogStatus.FULL
+                    effectiveValue > 0.0 -> HabitLogStatus.TWO_MINUTE
+                    else -> HabitLogStatus.SKIPPED
+                }
+                else -> null
+            }
+
+            if (resolvedStatus == null) {
+                // Kullanici secimi temizlediyse ve mevcut not varsa sadece notu guncelle, yoksa gunluk kaydi kaldir
+                if (item.todayStatus != null && trimmedNote.isEmpty() && effectiveValue == null) {
+                    habitRepository.toggleHabitCompletion(
+                        habitId = item.habit.id,
+                        status = item.todayStatus,
+                        dateEpochDay = today
+                    )
+                } else if (trimmedNote != item.todayNote) {
+                    habitRepository.saveDailyLogNote(item.habit.id, today, trimmedNote)
+                }
+                return@launch
+            }
+
+            val earnedVote = habitRepository.logHabitWithValue(
+                habitId = item.habit.id,
+                status = resolvedStatus,
+                dateEpochDay = today,
+                measuredValue = effectiveValue,
+                note = trimmedNote
+            )
+            if (earnedVote && resolvedStatus != HabitLogStatus.SKIPPED) {
+                showVotePulse(
+                    identityName = item.identity?.title,
+                    rewardHint = item.habit.microRewardText.takeIf { it.isNotBlank() }
+                )
+            }
+        }
+    }
+
+    fun moveHabitOrder(habitId: Long, delta: Int) {
+        val currentIds = uiState.value.allActiveHabits.map { it.habit.id }.toMutableList()
+        val fromIdx = currentIds.indexOf(habitId)
+        if (fromIdx == -1) return
+        val toIdx = (fromIdx + delta).coerceIn(0, currentIds.lastIndex)
+        if (fromIdx == toIdx) return
+        val moved = currentIds.removeAt(fromIdx)
+        currentIds.add(toIdx, moved)
+        viewModelScope.launch {
+            preferencesStore.setHabitSortOrderIds(currentIds)
+        }
+    }
+
+    fun saveCustomHabitOrder(orderedIds: List<Long>) {
+        viewModelScope.launch {
+            preferencesStore.setHabitSortOrderIds(orderedIds)
+        }
+    }
+
     fun applyGoldilocksStage(habitId: Long, newStage: Int) {
         viewModelScope.launch {
             habitRepository.adjustHabitStage(habitId, newStage)
@@ -243,6 +326,46 @@ class TodayViewModel(
     fun recordUrgeOvercome(item: HabitDashboardItem) {
         activeUrgeHabitId.value = null
         toggleHabit(item, HabitLogStatus.AVOIDED)
+    }
+
+    fun updateHabitQuick(
+        item: HabitDashboardItem,
+        title: String,
+        iconKey: String,
+        targetValue: Double?,
+        targetUnit: String,
+        frequencyPerWeek: Int,
+        twoMinuteOrBenefit: String
+    ) {
+        val h = item.habit
+        val isBad = h.type == com.example.data.local.HabitType.BAD
+        viewModelScope.launch {
+            habitRepository.updateHabitDetails(
+                habitId = h.id,
+                draft = com.example.domain.model.HabitEditDraft(
+                    title = title.trim().ifBlank { h.title },
+                    promptQuestion = h.promptQuestion,
+                    drivingReasons = h.drivingReasons,
+                    obstaclePlan = h.obstaclePlan,
+                    cueLocation = h.cueLocation,
+                    triggerEnvironmentNote = h.triggerEnvironmentNote,
+                    temptationBundle = h.temptationBundle,
+                    motivationRitual = h.motivationRitual,
+                    avoidanceBenefitLabel = if (isBad) twoMinuteOrBenefit.trim() else h.avoidanceBenefitLabel,
+                    twoMinuteVersion = if (!isBad) twoMinuteOrBenefit.trim() else h.twoMinuteVersion,
+                    commitmentNote = h.commitmentNote,
+                    microRewardText = h.microRewardText,
+                    targetValue = targetValue,
+                    targetUnit = if (targetValue != null) targetUnit.trim() else "",
+                    frequencyPerWeek = frequencyPerWeek.coerceIn(1, 7),
+                    iconKey = iconKey.trim()
+                )
+            )
+            showVotePulse(
+                identityName = title.trim().ifBlank { h.title },
+                rewardHint = "Alışkanlık güncellendi."
+            )
+        }
     }
 
     fun archiveHabit(habitId: Long) {

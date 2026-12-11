@@ -610,6 +610,7 @@ fun NinetyDayHeatmapCard(
                                 ChainCellState.COMPLETED_FULL -> MaterialTheme.colorScheme.primary
                                 ChainCellState.COMPLETED_TWO_MIN -> MaterialTheme.colorScheme.primary.copy(alpha = 0.50f)
                                 ChainCellState.AVOIDED -> MaterialTheme.colorScheme.secondary
+                                ChainCellState.SKIPPED -> MaterialTheme.colorScheme.error.copy(alpha = 0.45f)
                                 ChainCellState.RECOVERY_PROTECTED -> MaterialTheme.colorScheme.tertiaryContainer
                                 ChainCellState.EMPTY -> MaterialTheme.colorScheme.surfaceContainerHigh
                             }

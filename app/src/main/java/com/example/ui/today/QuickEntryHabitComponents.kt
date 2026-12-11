@@ -1,14 +1,16 @@
 package com.example.ui.today
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,15 +18,18 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DragHandle
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EditNote
-import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -38,68 +43,124 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.example.data.local.HabitLogStatus
 import com.example.data.local.HabitType
 import com.example.data.preferences.CardDesignStyle
 import com.example.domain.model.ChainCellState
+import com.example.domain.model.ChainDayCell
 import com.example.domain.model.HabitDashboardItem
 import com.example.domain.model.LocalDayHelper
 import com.example.ui.components.HabitIconBadge
+import com.example.ui.components.HabitMasteryBadge
+import com.example.ui.components.resolveHabitMasteryPalette
 
 /**
- * HIZLI GIRIS LISTESI (Direkt Evet/Hayir butonlari veya Sayisal Deger Girisi):
- * Kullanici listeden cikmadan tek dokunusla Evet/Hayir isaretleyebilir veya
- * sayisal aliskanliklara (- / + veya rakam tiklayarak) direkt deger girebilir.
- * Satirin sol/baslik kismina dokunmak Aliskanlik Detay ekranini acar.
+ * BASIT SIRALI LISTE SATIRI:
+ * - Alt alta sakin ve temiz siralama
+ * - Solda ikon, baslik ve son 6 gunun mini izi; sagda belirgin ve daha buyuk BUGUN durum kutusu
+ * - Uzerine dokunuldugunda Evet/Hayir, deger ve not girilebilen kucuk modali acar
  */
 @Composable
 fun QuickEntryHabitRow(
     item: HabitDashboardItem,
     cardStyle: CardDesignStyle,
     isHighlighted: Boolean,
-    onOpenDetail: () -> Unit,
-    onMarkYes: () -> Unit,
-    onMarkNo: () -> Unit,
-    onStepNumeric: (Double) -> Unit,
-    onOpenNumericDialog: () -> Unit,
+    onOpenQuickModal: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val isBad = item.habit.type == HabitType.BAD
-    val isNumeric = item.habit.targetValue != null
     val isYesToday = item.todayStatus == HabitLogStatus.FULL ||
         item.todayStatus == HabitLogStatus.AVOIDED ||
         item.todayStatus == HabitLogStatus.TWO_MINUTE
     val isNoToday = item.todayStatus == HabitLogStatus.SKIPPED
 
-    val containerColor = when (cardStyle) {
-        CardDesignStyle.SOFT_ELEVATED -> if (isYesToday) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surfaceContainerLowest
-        CardDesignStyle.CRISP_OUTLINED -> MaterialTheme.colorScheme.surface
-        CardDesignStyle.TONAL_LAYERED -> if (isYesToday) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.30f) else MaterialTheme.colorScheme.surfaceContainer
+    val mastery = item.mastery
+    val palette = resolveHabitMasteryPalette(
+        tier = mastery.tier,
+        isBad = isBad,
+        isNoToday = isNoToday,
+        cardStyle = cardStyle
+    )
+
+    val border = if (isHighlighted) {
+        BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+    } else {
+        BorderStroke(palette.borderWidthDp.dp, palette.borderColor)
     }
-    val border = when {
-        isHighlighted -> BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
-        cardStyle == CardDesignStyle.CRISP_OUTLINED -> BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline)
-        cardStyle == CardDesignStyle.SOFT_ELEVATED -> BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant)
-        else -> null
+
+    val todayBg by animateColorAsState(
+        targetValue = when {
+            isYesToday && isBad -> MaterialTheme.colorScheme.secondary
+            isYesToday -> MaterialTheme.colorScheme.primary
+            isNoToday -> MaterialTheme.colorScheme.error
+            palette.isDarkSurface -> MaterialTheme.colorScheme.surface.copy(alpha = 0.90f)
+            else -> MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        label = "simple_today_bg"
+    )
+    val todayFg by animateColorAsState(
+        targetValue = when {
+            isYesToday && isBad -> MaterialTheme.colorScheme.onSecondary
+            isYesToday -> MaterialTheme.colorScheme.onPrimary
+            isNoToday -> MaterialTheme.colorScheme.onError
+            else -> MaterialTheme.colorScheme.onSurface
+        },
+        label = "simple_today_fg"
+    )
+    val todayBorder by animateColorAsState(
+        targetValue = when {
+            isYesToday && isBad -> MaterialTheme.colorScheme.secondary
+            isYesToday -> MaterialTheme.colorScheme.primary
+            isNoToday -> MaterialTheme.colorScheme.error
+            palette.isDarkSurface -> MaterialTheme.colorScheme.surface
+            else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+        },
+        label = "simple_today_border"
+    )
+
+    val todayStatusLabel = when {
+        item.todayMeasuredValue != null -> {
+            val v = LocalDayHelper.formatDecimalCompact(item.todayMeasuredValue)
+            if (item.habit.targetUnit.isNotBlank()) "$v ${item.habit.targetUnit}" else v
+        }
+        item.todayStatus == HabitLogStatus.TWO_MINUTE -> "2 dk"
+        isYesToday && isBad -> "Korundu"
+        isYesToday -> "Evet"
+        isNoToday -> "Hayır"
+        else -> "Seç"
     }
+
+    val past6 = remember(item.chainCells) { item.chainCells.filter { !it.isToday }.takeLast(6) }
 
     Card(
         modifier = modifier
             .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .clickable(onClick = onOpenQuickModal)
             .testTag("quick_entry_habit_${item.habit.id}"),
         shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = containerColor),
+        colors = CardDefaults.cardColors(containerColor = palette.containerColor),
         border = border,
         elevation = CardDefaults.cardElevation(
             defaultElevation = if (cardStyle == CardDesignStyle.SOFT_ELEVATED) 1.5.dp else 0.dp
@@ -108,116 +169,499 @@ fun QuickEntryHabitRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = 12.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            // Seviye derinlik seridi: yeni aliskanlikta ince/acik, koklesmis aliskanlikta koyu/belirgin
+            Box(
+                modifier = Modifier
+                    .width(4.dp)
+                    .height(42.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(palette.accentBarColor)
+            )
+
             HabitIconBadge(
                 iconKey = item.habit.iconKey,
                 habitTitle = item.habit.title,
                 habitType = item.habit.type,
                 isCompleted = isYesToday,
                 size = 38.dp,
-                iconSize = 20.dp,
-                modifier = Modifier.clickable(onClick = onOpenDetail)
+                iconSize = 19.dp
             )
 
-            // Sol bolge: Detaya gitmek icin tiklanabilir baslik + 7 gunluk iz + not isareti
+            // Orta bolge: Baslik + Seviye rozeti + son 6 gunun mini izi
             Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .clickable(onClick = onOpenDetail),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Text(
                         text = item.habit.title,
                         style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.titleColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                        contentDescription = "Detayı aç",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp)
-                    )
+                    if (item.todayNote.isNotBlank()) {
+                        Icon(
+                            imageVector = Icons.Rounded.EditNote,
+                            contentDescription = "Bugün not var",
+                            tint = palette.badgeFg,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
                 }
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    // 7 gunluk mini noktalar
-                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                        item.chainCells.takeLast(7).forEach { cell ->
+                    HabitMasteryBadge(
+                        mastery = mastery,
+                        badgeBg = palette.badgeBg,
+                        badgeFg = palette.badgeFg,
+                        showMeter = false
+                    )
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        past6.forEach { cell ->
                             val dotColor = when (cell.state) {
-                                ChainCellState.COMPLETED_FULL -> MaterialTheme.colorScheme.primary
-                                ChainCellState.COMPLETED_TWO_MIN -> MaterialTheme.colorScheme.primary.copy(alpha = 0.50f)
-                                ChainCellState.AVOIDED -> MaterialTheme.colorScheme.secondary
-                                ChainCellState.RECOVERY_PROTECTED -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.55f)
-                                ChainCellState.EMPTY -> MaterialTheme.colorScheme.surfaceContainerHigh
+                                ChainCellState.COMPLETED_FULL ->
+                                    if (palette.isDarkSurface) palette.titleColor.copy(alpha = 0.90f)
+                                    else MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
+                                ChainCellState.COMPLETED_TWO_MIN ->
+                                    if (palette.isDarkSurface) palette.titleColor.copy(alpha = 0.55f)
+                                    else MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                                ChainCellState.AVOIDED ->
+                                    if (palette.isDarkSurface) palette.titleColor.copy(alpha = 0.90f)
+                                    else MaterialTheme.colorScheme.secondary.copy(alpha = 0.85f)
+                                ChainCellState.SKIPPED -> MaterialTheme.colorScheme.error.copy(alpha = 0.65f)
+                                ChainCellState.RECOVERY_PROTECTED -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.60f)
+                                ChainCellState.EMPTY ->
+                                    if (palette.isDarkSurface) palette.titleColor.copy(alpha = 0.22f)
+                                    else MaterialTheme.colorScheme.surfaceContainerHigh
                             }
                             Box(
                                 modifier = Modifier
                                     .size(7.dp)
-                                    .clip(CircleShape)
+                                    .clip(RoundedCornerShape(2.5.dp))
                                     .background(dotColor)
                             )
                         }
                     }
 
-                    val targetMeta = if (isNumeric && item.habit.targetValue != null) {
-                        val t = LocalDayHelper.formatDecimalCompact(item.habit.targetValue)
-                        "${if (isBad) "≤" else "≥"}$t ${item.habit.targetUnit}".trim()
-                    } else {
-                        if (isBad) "${item.totalAvoidanceDays}g" else "${item.activeStreakDays}g seri"
+                    val subtleMeta = when {
+                        item.habit.targetValue != null -> {
+                            val t = LocalDayHelper.formatDecimalCompact(item.habit.targetValue)
+                            val u = item.habit.targetUnit
+                            "${if (isBad) "≤" else ""}$t $u".trim()
+                        }
+                        isBad && item.totalAvoidanceDays > 0 -> "${item.totalAvoidanceDays}g"
+                        !isBad && item.activeStreakDays > 0 -> "${item.activeStreakDays}g"
+                        else -> ""
                     }
-                    Text(
-                        text = targetMeta,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-
-                    if (item.todayNote.isNotBlank()) {
-                        Icon(
-                            imageVector = Icons.Rounded.EditNote,
-                            contentDescription = "Bugün not var",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(14.dp)
+                    if (subtleMeta.isNotBlank()) {
+                        Text(
+                            text = subtleMeta,
+                            fontSize = 10.sp,
+                            color = palette.subtitleColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
             }
 
-            // Sag bolge: Sayisal deger girisi VEYA direkt Evet/Hayir butonlari
-            if (isNumeric) {
-                InlineNumericStepper(
-                    item = item,
-                    onStepNumeric = onStepNumeric,
-                    onOpenNumericDialog = onOpenNumericDialog
-                )
+            // Sag bolge: Diger gunlerden belirgin bicimde daha buyuk, profesyonel BUGUN kutusu
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = todayBg,
+                border = BorderStroke(1.4.dp, todayBorder),
+                modifier = Modifier
+                    .widthIn(min = 78.dp, max = 104.dp)
+                    .height(48.dp)
+                    .testTag("quick_today_box_${item.habit.id}")
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        text = "BUGÜN",
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.5.sp,
+                        color = todayFg.copy(alpha = if (isYesToday || isNoToday) 0.85f else 0.65f),
+                        maxLines = 1
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        if (isYesToday) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = null,
+                                tint = todayFg,
+                                modifier = Modifier.size(13.dp)
+                            )
+                        } else if (isNoToday) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = null,
+                                tint = todayFg,
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
+                        Text(
+                            text = todayStatusLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = todayFg,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * PROFESYONEL SIRALAMA SATIRI:
+ * - On yuzde surukle-birak (DragHandle) ve tek dokunusla Yukari / Asagi ok tuslariyla aliskanlik yerlerini degistirir
+ */
+@Composable
+fun ReorderableHabitRow(
+    index: Int,
+    totalCount: Int,
+    item: HabitDashboardItem,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val rowSwapThresholdPx = remember(density) { with(density) { 58.dp.toPx() } }
+
+    var isDragging by remember { mutableStateOf(false) }
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+
+    val latestIndex by rememberUpdatedState(index)
+    val latestTotal by rememberUpdatedState(totalCount)
+    val latestMoveUp by rememberUpdatedState(onMoveUp)
+    val latestMoveDown by rememberUpdatedState(onMoveDown)
+
+    val canMoveUp = index > 0
+    val canMoveDown = index < totalCount - 1
+
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .zIndex(if (isDragging) 2f else 0f)
+            .graphicsLayer {
+                translationY = dragOffsetY
+                val scale = if (isDragging) 1.02f else 1f
+                scaleX = scale
+                scaleY = scale
+            }
+            .testTag("reorder_habit_${item.habit.id}"),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(
+            containerColor = if (isDragging) {
+                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
             } else {
-                DirectYesNoButtons(
-                    habitId = item.habit.id,
-                    isBad = isBad,
-                    isYes = isYesToday,
-                    isNo = isNoToday,
-                    onYes = onMarkYes,
-                    onNo = onMarkNo
+                MaterialTheme.colorScheme.surfaceContainerLowest
+            }
+        ),
+        border = BorderStroke(
+            width = if (isDragging) 1.6.dp else 1.dp,
+            color = if (isDragging) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (isDragging) 6.dp else 0.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            // Surukleme tutamaci + sira numarasi
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .pointerInput(item.habit.id) {
+                        detectVerticalDragGestures(
+                            onDragStart = {
+                                isDragging = true
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            },
+                            onDragEnd = {
+                                isDragging = false
+                                dragOffsetY = 0f
+                            },
+                            onDragCancel = {
+                                isDragging = false
+                                dragOffsetY = 0f
+                            },
+                            onVerticalDrag = { change, dragAmount ->
+                                change.consume()
+                                dragOffsetY += dragAmount
+                                if (dragOffsetY < -rowSwapThresholdPx && latestIndex > 0) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    latestMoveUp()
+                                    dragOffsetY += rowSwapThresholdPx
+                                } else if (dragOffsetY > rowSwapThresholdPx && latestIndex < latestTotal - 1) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    latestMoveDown()
+                                    dragOffsetY -= rowSwapThresholdPx
+                                }
+                            }
+                        )
+                    }
+                    .padding(horizontal = 4.dp, vertical = 6.dp)
+                    .testTag("reorder_drag_handle_${item.habit.id}"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.DragHandle,
+                    contentDescription = "Sürükleyerek sırayı değiştir",
+                    tint = if (isDragging) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp)
+                )
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "${index + 1}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            HabitIconBadge(
+                iconKey = item.habit.iconKey,
+                habitTitle = item.habit.title,
+                habitType = item.habit.type,
+                isCompleted = item.todayStatus != null && item.todayStatus != HabitLogStatus.SKIPPED,
+                size = 34.dp,
+                iconSize = 18.dp
+            )
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = item.habit.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                item.identity?.let { identity ->
+                    Text(
+                        text = identity.title,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            // Tek dokunusla Yukari / Asagi yer degistirme butonlari
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(
+                            if (canMoveUp) MaterialTheme.colorScheme.surfaceContainerHigh
+                            else MaterialTheme.colorScheme.surfaceContainerLow
+                        )
+                        .alpha(if (canMoveUp) 1f else 0.35f)
+                        .clickable(enabled = canMoveUp) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onMoveUp()
+                        }
+                        .testTag("reorder_up_${item.habit.id}"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.KeyboardArrowUp,
+                        contentDescription = "Yukarı taşı",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(
+                            if (canMoveDown) MaterialTheme.colorScheme.surfaceContainerHigh
+                            else MaterialTheme.colorScheme.surfaceContainerLow
+                        )
+                        .alpha(if (canMoveDown) 1f else 0.35f)
+                        .clickable(enabled = canMoveDown) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onMoveDown()
+                        }
+                        .testTag("reorder_down_${item.habit.id}"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = "Aşağı taşı",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 6 kucuk gecmis gun karesi + digerlerinden belirgin bicimde daha buyuk, profesyonel "BUGUN" kutusu.
+ */
+@Composable
+fun WeekWithTodayBoxStrip(
+    chainCells: List<ChainDayCell>,
+    todayStatus: HabitLogStatus?,
+    todayMeasuredValue: Double?,
+    targetUnit: String,
+    isBad: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val isYes = todayStatus == HabitLogStatus.FULL ||
+        todayStatus == HabitLogStatus.AVOIDED ||
+        todayStatus == HabitLogStatus.TWO_MINUTE
+    val isNo = todayStatus == HabitLogStatus.SKIPPED
+
+    val past6 = chainCells.filter { !it.isToday }.takeLast(6)
+
+    val todayBg = when {
+        isYes && isBad -> MaterialTheme.colorScheme.secondary
+        isYes -> MaterialTheme.colorScheme.primary
+        isNo -> MaterialTheme.colorScheme.error
+        else -> MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val todayFg = when {
+        isYes && isBad -> MaterialTheme.colorScheme.onSecondary
+        isYes -> MaterialTheme.colorScheme.onPrimary
+        isNo -> MaterialTheme.colorScheme.onError
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    val todayBorder = when {
+        isYes && isBad -> MaterialTheme.colorScheme.secondary
+        isYes -> MaterialTheme.colorScheme.primary
+        isNo -> MaterialTheme.colorScheme.error
+        else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+    }
+
+    val todayLabel = when {
+        todayMeasuredValue != null -> {
+            val v = LocalDayHelper.formatDecimalCompact(todayMeasuredValue)
+            if (targetUnit.isNotBlank()) "$v $targetUnit" else v
+        }
+        isYes && todayStatus == HabitLogStatus.TWO_MINUTE -> "2 dk"
+        isYes && isBad -> "Korundu"
+        isYes -> "Evet"
+        isNo -> "Hayır"
+        else -> "BUGÜN"
+    }
+
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        // Gecmis 6 gun: kucuk, sakin kareler
+        past6.forEach { cell ->
+            val dotColor = when (cell.state) {
+                ChainCellState.COMPLETED_FULL -> MaterialTheme.colorScheme.primary.copy(alpha = 0.80f)
+                ChainCellState.COMPLETED_TWO_MIN -> MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                ChainCellState.AVOIDED -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.80f)
+                ChainCellState.SKIPPED -> MaterialTheme.colorScheme.error.copy(alpha = 0.45f)
+                ChainCellState.RECOVERY_PROTECTED -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.50f)
+                ChainCellState.EMPTY -> MaterialTheme.colorScheme.surfaceContainerHigh
+            }
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(dotColor)
+            )
+        }
+
+        Spacer(Modifier.width(3.dp))
+
+        // 7. Gun: Belirgin bicimde daha buyuk, cerceveli BUGUN kutusu
+        Surface(
+            shape = RoundedCornerShape(7.dp),
+            color = todayBg,
+            border = BorderStroke(1.3.dp, todayBorder)
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                if (isYes) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = null,
+                        tint = todayFg,
+                        modifier = Modifier.size(11.dp)
+                    )
+                } else if (isNo) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = null,
+                        tint = todayFg,
+                        modifier = Modifier.size(11.dp)
+                    )
+                }
+                Text(
+                    text = todayLabel,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = todayFg,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
     }
 }
 
+/**
+ * Net Evet / Hayir butonlari:
+ * Secilen durum canli renkle vurgulanir, secilmeyen hafifce geri cekilir; o anda yapilip yapilmadigi %100 bellidir.
+ */
 @Composable
 fun DirectYesNoButtons(
     habitId: Long,
@@ -226,153 +670,267 @@ fun DirectYesNoButtons(
     isNo: Boolean,
     onYes: () -> Unit,
     onNo: () -> Unit,
+    showLabels: Boolean = false,
     modifier: Modifier = Modifier
 ) {
+    val hasDecision = isYes || isNo
+
+    val yesBg by animateColorAsState(
+        targetValue = when {
+            isYes && isBad -> MaterialTheme.colorScheme.secondary
+            isYes -> MaterialTheme.colorScheme.primary
+            else -> MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        label = "yes_bg"
+    )
+    val yesFg by animateColorAsState(
+        targetValue = when {
+            isYes && isBad -> MaterialTheme.colorScheme.onSecondary
+            isYes -> MaterialTheme.colorScheme.onPrimary
+            else -> MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        label = "yes_fg"
+    )
+
+    val noBg by animateColorAsState(
+        targetValue = if (isNo) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.surfaceContainerHigh,
+        label = "no_bg"
+    )
+    val noFg by animateColorAsState(
+        targetValue = if (isNo) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onSurfaceVariant,
+        label = "no_fg"
+    )
+
     Row(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         // EVET (✓)
-        val yesBg = when {
-            isYes && isBad -> MaterialTheme.colorScheme.secondary
-            isYes -> MaterialTheme.colorScheme.primary
-            else -> MaterialTheme.colorScheme.surfaceContainerHigh
-        }
-        val yesFg = when {
-            isYes && isBad -> MaterialTheme.colorScheme.onSecondary
-            isYes -> MaterialTheme.colorScheme.onPrimary
-            else -> MaterialTheme.colorScheme.onSurfaceVariant
-        }
         Box(
             modifier = Modifier
-                .size(44.dp)
-                .clip(CircleShape)
+                .height(40.dp)
+                .then(if (showLabels) Modifier else Modifier.width(42.dp))
+                .clip(RoundedCornerShape(12.dp))
                 .background(yesBg)
+                .border(
+                    width = if (isYes) 1.5.dp else 1.dp,
+                    color = if (isYes) yesBg else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+                    shape = RoundedCornerShape(12.dp)
+                )
+                .alpha(if (hasDecision && !isYes) 0.42f else 1f)
                 .clickable(onClick = onYes)
+                .padding(horizontal = if (showLabels) 12.dp else 0.dp)
                 .testTag("quick_yes_$habitId"),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                imageVector = Icons.Rounded.Check,
-                contentDescription = "Evet",
-                tint = yesFg,
-                modifier = Modifier.size(21.dp)
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = "Evet",
+                    tint = yesFg,
+                    modifier = Modifier.size(19.dp)
+                )
+                if (showLabels) {
+                    Text(
+                        text = if (isBad) "Korundu" else "Evet",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (isYes) FontWeight.Bold else FontWeight.Medium,
+                        color = yesFg
+                    )
+                }
+            }
         }
 
         // HAYIR (✕)
-        val noBg = if (isNo) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerHigh
-        val noFg = if (isNo) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant
         Box(
             modifier = Modifier
-                .size(44.dp)
-                .clip(CircleShape)
+                .height(40.dp)
+                .then(if (showLabels) Modifier else Modifier.width(42.dp))
+                .clip(RoundedCornerShape(12.dp))
                 .background(noBg)
+                .border(
+                    width = if (isNo) 1.5.dp else 1.dp,
+                    color = if (isNo) noBg else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+                    shape = RoundedCornerShape(12.dp)
+                )
+                .alpha(if (hasDecision && !isNo) 0.42f else 1f)
                 .clickable(onClick = onNo)
+                .padding(horizontal = if (showLabels) 12.dp else 0.dp)
                 .testTag("quick_no_$habitId"),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                imageVector = Icons.Rounded.Close,
-                contentDescription = "Hayır",
-                tint = noFg,
-                modifier = Modifier.size(20.dp)
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "Hayır",
+                    tint = noFg,
+                    modifier = Modifier.size(18.dp)
+                )
+                if (showLabels) {
+                    Text(
+                        text = "Hayır",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (isNo) FontWeight.Bold else FontWeight.Medium,
+                        color = noFg
+                    )
+                }
+            }
         }
     }
 }
 
+/**
+ * Sayisal aliskanliklar icin kilitli kontrol:
+ * - Bugun deger ZATEN girildiyse ana ekrandan tekrar deger girilemez; yalnizca kaydedilen
+ *   deger gosterilir ve dokunuldugunda guncelleme icin Aliskanlik Detay sayfasini acar.
+ * - Deger henuz girilmediyse dogrudan Evet / Hayir isaretlenebilir + istege bagli "Deger" butonu sunulur.
+ */
 @Composable
-fun InlineNumericStepper(
+fun NumericHabitTodayControl(
     item: HabitDashboardItem,
-    onStepNumeric: (Double) -> Unit,
+    onMarkYes: () -> Unit,
+    onMarkNo: () -> Unit,
     onOpenNumericDialog: () -> Unit,
+    onOpenDetail: () -> Unit,
+    showLabels: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val currentVal = item.todayMeasuredValue ?: 0.0
-    val step = if (item.habit.targetUnit.contains("dakika", ignoreCase = true)) 5.0 else 1.0
-    val hasValue = item.todayMeasuredValue != null
     val isBad = item.habit.type == HabitType.BAD
-    val target = item.habit.targetValue
-    val meetsTarget = hasValue && when {
-        target == null -> currentVal > 0.0
-        isBad -> currentVal <= target
-        else -> currentVal >= target
-    }
+    val hasValue = item.todayMeasuredValue != null
+    val isYes = item.todayStatus == HabitLogStatus.FULL ||
+        item.todayStatus == HabitLogStatus.AVOIDED ||
+        item.todayStatus == HabitLogStatus.TWO_MINUTE
+    val isNo = item.todayStatus == HabitLogStatus.SKIPPED
 
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = MaterialTheme.shapes.medium,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (meetsTarget) MaterialTheme.colorScheme.primary.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outlineVariant
-        ),
-        modifier = modifier
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp)
+    if (hasValue) {
+        val currentVal = item.todayMeasuredValue ?: 0.0
+        val target = item.habit.targetValue
+        val meetsTarget = when {
+            target == null -> currentVal > 0.0
+            isBad -> currentVal <= target
+            else -> currentVal >= target
+        }
+
+        val pillBg = when {
+            isNo -> MaterialTheme.colorScheme.errorContainer
+            meetsTarget && isBad -> MaterialTheme.colorScheme.secondaryContainer
+            meetsTarget -> MaterialTheme.colorScheme.primaryContainer
+            else -> MaterialTheme.colorScheme.surfaceContainerHigh
+        }
+        val pillFg = when {
+            isNo -> MaterialTheme.colorScheme.onErrorContainer
+            meetsTarget && isBad -> MaterialTheme.colorScheme.onSecondaryContainer
+            meetsTarget -> MaterialTheme.colorScheme.onPrimaryContainer
+            else -> MaterialTheme.colorScheme.onSurface
+        }
+        val pillBorder = when {
+            isNo -> MaterialTheme.colorScheme.error.copy(alpha = 0.55f)
+            meetsTarget -> MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+            else -> MaterialTheme.colorScheme.outlineVariant
+        }
+
+        // Kilitli kayit rozeti: ana ekrandan tekrar deger acmaz, detay sayfasina yonlendirir
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = pillBg,
+            border = BorderStroke(1.3.dp, pillBorder),
+            modifier = modifier
+                .clip(RoundedCornerShape(12.dp))
+                .clickable(onClick = onOpenDetail)
+                .testTag("quick_num_locked_${item.habit.id}")
         ) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .clickable {
-                        val next = (currentVal - step).coerceAtLeast(0.0)
-                        onStepNumeric(next)
-                    }
-                    .testTag("quick_num_minus_${item.habit.id}"),
-                contentAlignment = Alignment.Center
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Remove,
-                    contentDescription = "Değeri azalt",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp)
+                    imageVector = if (isNo) Icons.Rounded.Close else Icons.Rounded.Check,
+                    contentDescription = null,
+                    tint = pillFg,
+                    modifier = Modifier.size(16.dp)
                 )
-            }
-
-            Column(
-                modifier = Modifier
-                    .clip(MaterialTheme.shapes.small)
-                    .clickable(onClick = onOpenNumericDialog)
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
-                    .testTag("quick_num_value_${item.habit.id}"),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    text = if (hasValue) LocalDayHelper.formatDecimalCompact(currentVal) else "Gir",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = if (meetsTarget) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                )
-                if (item.habit.targetUnit.isNotBlank()) {
+                Column(horizontalAlignment = Alignment.Start) {
                     Text(
-                        text = item.habit.targetUnit,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        text = buildString {
+                            append(LocalDayHelper.formatDecimalCompact(currentVal))
+                            if (item.habit.targetUnit.isNotBlank()) {
+                                append(" ${item.habit.targetUnit}")
+                            }
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = pillFg,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = "Kaydedildi",
+                        fontSize = 9.sp,
+                        color = pillFg.copy(alpha = 0.78f),
+                        maxLines = 1
                     )
                 }
-            }
-
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .clickable {
-                        val next = currentVal + step
-                        onStepNumeric(next)
-                    }
-                    .testTag("quick_num_plus_${item.habit.id}"),
-                contentAlignment = Alignment.Center
-            ) {
                 Icon(
-                    imageVector = Icons.Rounded.Add,
-                    contentDescription = "Değeri artır",
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp)
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = "Detaydan güncelle",
+                    tint = pillFg.copy(alpha = 0.65f),
+                    modifier = Modifier.size(14.dp)
                 )
+            }
+        }
+    } else {
+        // Henuz deger girilmediyse: direkt Evet / Hayir + istege bagli "Deger" butonu
+        Row(
+            modifier = modifier,
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            DirectYesNoButtons(
+                habitId = item.habit.id,
+                isBad = isBad,
+                isYes = isYes,
+                isNo = isNo,
+                onYes = onMarkYes,
+                onNo = onMarkNo,
+                showLabels = showLabels
+            )
+
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier
+                    .height(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(onClick = onOpenNumericDialog)
+                    .testTag("quick_num_value_${item.habit.id}")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Edit,
+                        contentDescription = "İstersen değer gir",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    if (showLabels) {
+                        Text(
+                            text = "Değer",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
             }
         }
     }
@@ -394,14 +952,7 @@ fun QuickNumericInputDialog(
     }
     var noteText by remember(item.habit.id) { mutableStateOf(item.todayNote) }
 
-    val quickPresets = remember(target, unit) {
-        when {
-            unit.contains("dakika", ignoreCase = true) -> listOf(10.0, 20.0, 30.0, 45.0, 60.0)
-            target != null && target <= 3.0 -> listOf(0.0, 1.0, 2.0, 3.0)
-            target != null && target >= 10.0 -> listOf(5.0, 10.0, 12.0, 15.0, 20.0)
-            else -> listOf(1.0, 2.0, 5.0, 10.0)
-        }
-    }
+    val quickPresets = remember { listOf(5.0, 15.0, 30.0) }
 
     AlertDialog(
         onDismissRequest = onDismiss,

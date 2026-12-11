@@ -70,7 +70,7 @@ data class UserPreferences(
     val onboardingCompleted: Boolean = false,
     val themePreference: ThemePreference = ThemePreference.SYSTEM,
     val colorPalette: AppColorPalette = AppColorPalette.GLOBAL_SLATE,
-    val habitLayoutStyle: HabitLayoutStyle = HabitLayoutStyle.EDITORIAL_CARD,
+    val habitLayoutStyle: HabitLayoutStyle = HabitLayoutStyle.QUICK_ENTRY,
     val cardDesignStyle: CardDesignStyle = CardDesignStyle.SOFT_ELEVATED,
     val dynamicColorEnabled: Boolean = false,
     val screenPrivacyEnabled: Boolean = false,
@@ -93,7 +93,8 @@ data class UserPreferences(
     val loginEnabled: Boolean = false,
     val loginUsername: String = "",
     val loginPasswordHash: String = "",
-    val isLoggedIn: Boolean = false
+    val isLoggedIn: Boolean = false,
+    val habitSortOrderIds: List<Long> = emptyList()
 )
 
 class UserPreferencesStore(private val context: Context) {
@@ -125,6 +126,7 @@ class UserPreferencesStore(private val context: Context) {
         val LOGIN_USERNAME = stringPreferencesKey("login_username")
         val LOGIN_PASSWORD_HASH = stringPreferencesKey("login_password_hash")
         val IS_LOGGED_IN = booleanPreferencesKey("is_logged_in")
+        val HABIT_SORT_ORDER_IDS = stringPreferencesKey("habit_sort_order_ids")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.userPreferencesDataStore.data.map { prefs ->
@@ -135,8 +137,8 @@ class UserPreferencesStore(private val context: Context) {
             }.getOrDefault(ThemePreference.SYSTEM),
             colorPalette = AppColorPalette.fromStoredName(prefs[Keys.COLOR_PALETTE]),
             habitLayoutStyle = runCatching {
-                HabitLayoutStyle.valueOf(prefs[Keys.HABIT_LAYOUT_STYLE] ?: HabitLayoutStyle.EDITORIAL_CARD.name)
-            }.getOrDefault(HabitLayoutStyle.EDITORIAL_CARD),
+                HabitLayoutStyle.valueOf(prefs[Keys.HABIT_LAYOUT_STYLE] ?: HabitLayoutStyle.QUICK_ENTRY.name)
+            }.getOrDefault(HabitLayoutStyle.QUICK_ENTRY),
             cardDesignStyle = runCatching {
                 CardDesignStyle.valueOf(prefs[Keys.CARD_DESIGN_STYLE] ?: CardDesignStyle.SOFT_ELEVATED.name)
             }.getOrDefault(CardDesignStyle.SOFT_ELEVATED),
@@ -164,7 +166,10 @@ class UserPreferencesStore(private val context: Context) {
             loginEnabled = prefs[Keys.LOGIN_ENABLED] ?: false,
             loginUsername = prefs[Keys.LOGIN_USERNAME] ?: "",
             loginPasswordHash = prefs[Keys.LOGIN_PASSWORD_HASH] ?: "",
-            isLoggedIn = prefs[Keys.IS_LOGGED_IN] ?: false
+            isLoggedIn = prefs[Keys.IS_LOGGED_IN] ?: false,
+            habitSortOrderIds = (prefs[Keys.HABIT_SORT_ORDER_IDS] ?: "")
+                .split(",")
+                .mapNotNull { it.trim().toLongOrNull() }
         )
     }
 
@@ -323,6 +328,12 @@ class UserPreferencesStore(private val context: Context) {
             it[Keys.LOGIN_USERNAME] = ""
             it[Keys.LOGIN_PASSWORD_HASH] = ""
             it[Keys.IS_LOGGED_IN] = false
+        }
+    }
+
+    suspend fun setHabitSortOrderIds(orderedIds: List<Long>) {
+        context.userPreferencesDataStore.edit {
+            it[Keys.HABIT_SORT_ORDER_IDS] = orderedIds.distinct().joinToString(",")
         }
     }
 

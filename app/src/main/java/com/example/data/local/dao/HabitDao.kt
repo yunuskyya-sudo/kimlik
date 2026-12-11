@@ -115,12 +115,13 @@ interface HabitDao {
     @Transaction
     suspend fun recordCompletionAndVote(log: HabitLogEntity, identityId: Long?): Boolean {
         val existing = getLogForDate(log.habitId, log.dateEpochDay)
+        val previousVotes = existing?.votesEarned ?: 0
+        val delta = log.votesEarned - previousVotes
         upsertLog(log)
-        if (existing == null && identityId != null && log.votesEarned > 0) {
-            adjustIdentityVotes(identityId, log.votesEarned)
-            return true
+        if (identityId != null && delta != 0) {
+            adjustIdentityVotes(identityId, delta)
         }
-        return false
+        return delta > 0
     }
 
     @Transaction
