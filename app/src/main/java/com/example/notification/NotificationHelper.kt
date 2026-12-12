@@ -60,7 +60,7 @@ object NotificationHelper {
             val opts = BitmapFactory.Options().apply { inSampleSize = 4 }
             val decoded = BitmapFactory.decodeResource(
                 context.resources,
-                R.drawable.kimlik_iz_logo_1796984571179,
+                R.drawable.kimlik_iz_brand_logo_1797114635091,
                 opts
             )
             if (decoded != null) {

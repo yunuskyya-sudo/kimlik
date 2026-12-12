@@ -154,13 +154,13 @@ fun AppLoginScreen(
             ) {
                 Surface(
                     shape = RoundedCornerShape(24.dp),
-                    color = androidx.compose.ui.graphics.Color(0xFF1C0E0C),
-                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                    color = com.example.ui.theme.GlobalBgDark,
+                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
                     shadowElevation = 6.dp,
                     modifier = Modifier.size(84.dp)
                 ) {
                     androidx.compose.foundation.Image(
-                        painter = androidx.compose.ui.res.painterResource(id = com.example.R.drawable.kimlik_iz_logo_1796984571179),
+                        painter = androidx.compose.ui.res.painterResource(id = com.example.R.drawable.kimlik_iz_brand_logo_1797114635091),
                         contentDescription = "Kimlik & İz logosu",
                         contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
