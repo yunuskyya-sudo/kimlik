@@ -151,24 +151,31 @@ fun DirectInputHabitRow(
     }
 
     val todayEpochDay = remember { LocalDayHelper.todayEpochDay() }
-    val subtitleText = remember(item.habit, item.activeStreakDays, item.totalAvoidanceDays, todayEpochDay) {
+    val mastery = item.mastery
+    val subtitleText = remember(item.habit, item.activeStreakDays, item.totalAvoidanceDays, mastery, todayEpochDay) {
+        if (mastery.isEroding) {
+            return@remember "Birikim eriyor: -%1/gün · 7 günle onar"
+        }
         val parts = mutableListOf<String>()
         if (item.habit.isWeekdaysOnly) {
             if (item.habit.isScheduledOnEpochDay(todayEpochDay)) {
-                parts += "Hafta içi (Pzt–Cum)"
+                parts += "Hafta içi"
             } else {
-                parts += "Hafta içi • Dinlenme günü"
+                parts += "Hafta içi • Dinlenme"
             }
+        }
+        parts += "${mastery.tier.title} · ${mastery.accumulatedDaysRounded}g"
+        if (mastery.peakTier.level > mastery.tier.level) {
+            parts += "Zirve: ${mastery.peakTier.title}"
         }
         when {
             item.habit.targetValue != null -> {
                 val targetStr = LocalDayHelper.formatDecimalCompact(item.habit.targetValue)
                 val unit = item.habit.targetUnit
-                val prefix = if (isBad) "Limit ≤" else "Hedef"
+                val prefix = if (isBad) "≤" else "Hedef"
                 parts += "$prefix $targetStr $unit".trim()
             }
-            isBad && item.totalAvoidanceDays > 0 -> parts += "${item.totalAvoidanceDays} gün temiz"
-            !isBad && item.activeStreakDays > 0 -> parts += "${item.activeStreakDays} gün seri"
+            item.activeStreakDays > 0 -> parts += "Seri ${item.activeStreakDays}g"
         }
         parts.joinToString(" · ")
     }

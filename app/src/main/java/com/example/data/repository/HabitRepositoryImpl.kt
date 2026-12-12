@@ -21,6 +21,7 @@ import com.example.domain.model.GoldilocksSuggestion
 import com.example.domain.model.HabitDashboardItem
 import com.example.domain.model.HabitDetailData
 import com.example.domain.model.HabitEditDraft
+import com.example.domain.model.HabitMasteryEngine
 import com.example.domain.model.LocalDayHelper
 import com.example.domain.model.NumericLogPoint
 import com.example.domain.model.ScorePoint
@@ -72,15 +73,14 @@ class HabitRepositoryImpl(
     }
 
     override fun observeDashboardHabits(): Flow<List<HabitDashboardItem>> {
-        val today = LocalDayHelper.todayEpochDay()
-        val lookbackStart = today - 120L
         return combine(
             habitDao.observeActiveHabits(),
             habitDao.observeIdentities(),
             habitDao.observeAllStacks(),
             habitDao.observeAllStages(),
-            habitDao.observeLogsSince(lookbackStart)
+            habitDao.observeAllLogs()
         ) { habits, identities, stacks, stages, logs ->
+            val today = LocalDayHelper.todayEpochDay()
             val identityMap = identities.associateBy { it.id }
             val stackMap = stacks.associateBy { it.newHabitId }
             val stageMap = stages.groupBy { it.habitId }
@@ -92,34 +92,20 @@ class HabitRepositoryImpl(
                 val todayLog = logByDay[today]
 
                 val isCompletedOn = { day: Long ->
-                    val st = logByDay[day]?.status
-                    st == HabitLogStatus.FULL || st == HabitLogStatus.TWO_MINUTE || st == HabitLogStatus.AVOIDED
+                    HabitMasteryEngine.isDoneOnDay(habit, logByDay[day])
                 }
 
                 // Asla Iki Kez Atlama (Never Miss Twice) kalkan mantigi:
-                // Dun kacirilmissa ama ondan onceki gun tamamlandiysa seri sifirlanmaz, Toparlanma Moduna girer!
                 val yesterdayDone = isCompletedOn(today - 1)
                 val twoDaysAgoDone = isCompletedOn(today - 2)
                 val isInRecoveryMode = todayLog == null && !yesterdayDone && twoDaysAgoDone
 
-                // Seri hesaplama (1 gunluk tekil boslugu kalkanla tolere eder, 2 ardisik boslukta durur)
-                var streak = 0
-                var consecutiveMisses = 0
-                var cursor = if (isCompletedOn(today)) today else today - 1
-                var steps = 0
-                while (steps < 120) {
-                    if (isCompletedOn(cursor)) {
-                        streak++
-                        consecutiveMisses = 0
-                    } else {
-                        consecutiveMisses++
-                        if (consecutiveMisses >= 2 || (streak == 0 && !isInRecoveryMode)) {
-                            break
-                        }
-                    }
-                    cursor--
-                    steps++
-                }
+                // Tum gecmis uzerinden Aliskanlik Ustalik Kademesi, Birikim, Seri ve Erime/Onarim
+                val mastery = HabitMasteryEngine.evaluateHistory(
+                    habit = habit,
+                    logs = habitLogs,
+                    todayEpochDay = today
+                )
 
                 // Goldilocks Alani kontrolu:
                 val last5Full = (0L..4L).count { logByDay[today - it]?.status == HabitLogStatus.FULL }
@@ -154,7 +140,7 @@ class HabitRepositoryImpl(
                     ChainDayCell(epochDay = day, state = state, isToday = day == today)
                 }
 
-                val avoidanceCount = habitLogs.count { it.status == HabitLogStatus.AVOIDED }
+                val avoidanceCount = habitLogs.count { HabitMasteryEngine.isDoneOnDay(habit, it) && habit.type == HabitType.BAD }
 
                 HabitDashboardItem(
                     habit = habit,
@@ -164,11 +150,13 @@ class HabitRepositoryImpl(
                     todayStatus = todayLog?.status,
                     todayMeasuredValue = todayLog?.measuredValue,
                     todayNote = todayLog?.note.orEmpty(),
-                    activeStreakDays = streak,
+                    activeStreakDays = mastery.activeStreakDays,
                     isInRecoveryMode = isInRecoveryMode,
                     goldilocksSuggestion = goldilocks,
                     chainCells = chainCells,
-                    totalAvoidanceDays = avoidanceCount
+                    totalAvoidanceDays = avoidanceCount,
+                    allLogs = habitLogs,
+                    mastery = mastery
                 )
             }
         }
@@ -365,6 +353,12 @@ class HabitRepositoryImpl(
                 ChainDayCell(epochDay = day, state = state, isToday = day == today)
             }
 
+            val mastery = HabitMasteryEngine.evaluateHistory(
+                habit = habit,
+                logs = logs,
+                todayEpochDay = today
+            )
+
             HabitDetailData(
                 habit = habit,
                 identity = meta.identity,
@@ -373,8 +367,8 @@ class HabitRepositoryImpl(
                 contract = meta.contract,
                 todayLog = todayLog,
                 strengthScorePercent = currentStrengthPercent,
-                currentStreakDays = currentStreak,
-                longestStreakDays = longestStreak,
+                currentStreakDays = mastery.activeStreakDays,
+                longestStreakDays = maxOf(longestStreak, mastery.bestStreakDays),
                 totalCompletions = totalCompletions,
                 last30DaysSuccessPercent = last30Percent,
                 totalIdentityVotes = totalVotes,
@@ -388,7 +382,8 @@ class HabitRepositoryImpl(
                 numericAverage = numericAverage,
                 numericBest = numericBest,
                 heatmap91Days = heatmap91,
-                recentLogs = logs.take(45)
+                recentLogs = logs.take(45),
+                mastery = mastery
             )
         }
     }

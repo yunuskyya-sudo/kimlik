@@ -378,11 +378,11 @@ class HabitQuickCheckInAndReorderRobolectricTest {
 
     @Test
     fun `habit mastery engine progresses from light Seed to deep Identity and deepens color factor`() {
-        val seed = com.example.domain.model.HabitMasteryEngine.evaluate(activeStreakDays = 0)
-        val sprout = com.example.domain.model.HabitMasteryEngine.evaluate(activeStreakDays = 4)
-        val root = com.example.domain.model.HabitMasteryEngine.evaluate(activeStreakDays = 12)
-        val trunk = com.example.domain.model.HabitMasteryEngine.evaluate(activeStreakDays = 30)
-        val identity = com.example.domain.model.HabitMasteryEngine.evaluate(activeStreakDays = 66)
+        val seed = com.example.domain.model.HabitMasteryEngine.evaluateSnapshot(accumulatedDays = 0.0)
+        val sprout = com.example.domain.model.HabitMasteryEngine.evaluateSnapshot(accumulatedDays = 4.0)
+        val root = com.example.domain.model.HabitMasteryEngine.evaluateSnapshot(accumulatedDays = 12.0, recent14RatePercent = 80)
+        val trunk = com.example.domain.model.HabitMasteryEngine.evaluateSnapshot(accumulatedDays = 30.0, recent28RatePercent = 80)
+        val identity = com.example.domain.model.HabitMasteryEngine.evaluateSnapshot(accumulatedDays = 66.0, recent28RatePercent = 90)
 
         assertEquals(com.example.domain.model.HabitMasteryTier.SEED, seed.tier)
         assertEquals(com.example.domain.model.HabitMasteryTier.SPROUT, sprout.tier)
@@ -440,8 +440,7 @@ class HabitQuickCheckInAndReorderRobolectricTest {
     fun `identity level panel sheet shows clear hero level summary and 3 clean tabs`() {
         val snapshot = com.example.domain.model.IdentityEvolutionEngine.evaluate(
             habits = listOf(sampleItem(id = 1L, title = "Spor Yap", todayStatus = HabitLogStatus.FULL)),
-            totalVotes = 370,
-            awarenessEntryEpochDays = emptySet(),
+            awarenessByDay = emptyMap(),
             restDayEpochDays = emptySet()
         )
         var restDayToggled = false

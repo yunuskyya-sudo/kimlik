@@ -1,5 +1,7 @@
 package com.example.ui.plan
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -75,6 +77,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -116,6 +119,22 @@ fun PlanNotesScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val haptic = LocalHapticFeedback.current
+    val context = LocalContext.current
+
+    val exportNotesCsvLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        if (uri != null) {
+            viewModel.exportNotesExcelToUri(context, uri)
+        }
+    }
+    val importNotesCsvLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.importNotesExcelFromUri(context, uri)
+        }
+    }
 
     var readingNote by remember { mutableStateOf<PersonalNoteEntity?>(null) }
     var editingNote by remember { mutableStateOf<PersonalNoteEntity?>(null) }
@@ -335,7 +354,26 @@ fun PlanNotesScreen(
                             showNoteSheet = true
                         },
                         onTogglePin = viewModel::toggleNotePinned,
-                        onDeleteNote = viewModel::deleteNote
+                        onDeleteNote = viewModel::deleteNote,
+                        onExportNotesExcel = {
+                            exportNotesCsvLauncher.launch(
+                                com.example.domain.export.NotesExcelManager.suggestedFileName()
+                            )
+                        },
+                        onImportNotesExcel = {
+                            importNotesCsvLauncher.launch(
+                                arrayOf(
+                                    "text/csv",
+                                    "text/comma-separated-values",
+                                    "application/vnd.ms-excel",
+                                    "text/plain",
+                                    "*/*"
+                                )
+                            )
+                        },
+                        onShareNotesExcel = {
+                            viewModel.shareNotesExcel(context)
+                        }
                     )
                 }
             }
@@ -791,7 +829,10 @@ private fun PersonalNotesContent(
     onOpenNote: (PersonalNoteEntity) -> Unit,
     onCreateNote: () -> Unit,
     onTogglePin: (PersonalNoteEntity) -> Unit,
-    onDeleteNote: (Long) -> Unit
+    onDeleteNote: (Long) -> Unit,
+    onExportNotesExcel: () -> Unit,
+    onImportNotesExcel: () -> Unit,
+    onShareNotesExcel: () -> Unit
 ) {
     val dateFormatter = remember { SimpleDateFormat("d MMM, HH:mm", Locale("tr", "TR")) }
 
@@ -802,6 +843,15 @@ private fun PersonalNotesContent(
         contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        item(key = "notes_excel_bar") {
+            NotesExcelActionBar(
+                notesCount = state.allNotes.size,
+                onExportExcel = onExportNotesExcel,
+                onImportExcel = onImportNotesExcel,
+                onShareExcel = onShareNotesExcel
+            )
+        }
+
         item(key = "notes_search") {
             OutlinedTextField(
                 value = state.noteSearchQuery,

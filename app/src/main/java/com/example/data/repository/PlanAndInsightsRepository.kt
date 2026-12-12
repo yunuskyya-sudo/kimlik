@@ -206,6 +206,19 @@ class PlanAndInsightsRepository(
         planAndReviewDao.deleteNote(noteId)
     }
 
+    suspend fun getAllNotesOnce(): List<PersonalNoteEntity> =
+        planAndReviewDao.getAllNotesOnce()
+
+    suspend fun importNotesExcelFromUri(
+        context: android.content.Context,
+        uri: android.net.Uri
+    ): Result<com.example.domain.export.NotesExcelImportResult> =
+        com.example.domain.export.NotesExcelManager.importNotesFromUri(
+            context = context,
+            uri = uri,
+            planDao = planAndReviewDao
+        )
+
     // --- Weekly Review ---
     suspend fun saveWeeklyReview(
         weekStartEpochDay: Long,

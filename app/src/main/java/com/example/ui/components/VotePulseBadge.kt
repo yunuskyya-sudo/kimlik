@@ -31,8 +31,10 @@ fun VotePulseBanner(
     visible: Boolean,
     identityName: String?,
     rewardHint: String?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    customMessage: String? = null
 ) {
+    val isCoaching = !customMessage.isNullOrBlank()
     AnimatedVisibility(
         visible = visible,
         modifier = modifier,
@@ -43,8 +45,8 @@ fun VotePulseBanner(
         exit = slideOutVertically(targetOffsetY = { -it / 2 }) + fadeOut()
     ) {
         Surface(
-            color = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
+            color = if (isCoaching) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.primary,
+            contentColor = if (isCoaching) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onPrimary,
             shape = MaterialTheme.shapes.large,
             shadowElevation = 6.dp
         ) {
@@ -58,7 +60,7 @@ fun VotePulseBanner(
                     contentDescription = null,
                     modifier = Modifier.size(20.dp)
                 )
-                val message = buildString {
+                val message = customMessage ?: buildString {
                     append("+1 Kimlik Oyu")
                     if (!identityName.isNullOrBlank()) append(" • $identityName")
                     if (!rewardHint.isNullOrBlank()) append("\nÖdülün: $rewardHint")

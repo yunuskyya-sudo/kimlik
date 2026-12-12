@@ -588,13 +588,20 @@ private fun HabitStrengthHeroCard(detail: HabitDetailData) {
                     }
 
                     Text(
+                        text = mastery.summaryLine,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.titleColor
+                    )
+
+                    Text(
                         text = if (mastery.nextTier != null) {
                             "${mastery.tier.shortHint} • ${mastery.nextTier.title} için ${mastery.daysToNextTier} gün"
                         } else {
                             "Otomatikleşmiş kimlik alışkanlığı!"
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = palette.titleColor
+                        color = palette.subtitleColor
                     )
 
                     if (detail.habit.targetValue != null) {
@@ -605,7 +612,20 @@ private fun HabitStrengthHeroCard(detail: HabitDetailData) {
                         )
                     }
 
-                    if (detail.isInRecoveryMode) {
+                    mastery.primaryCoachingMessage?.let { notice ->
+                        Text(
+                            text = notice,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (mastery.isEroding) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                palette.titleColor
+                            }
+                        )
+                    }
+
+                    if (detail.isInRecoveryMode && mastery.primaryCoachingMessage == null) {
                         Text(
                             text = "Toparlanma Kalkanı aktif: Bugün yaparsan serin korunur!",
                             style = MaterialTheme.typography.labelSmall,

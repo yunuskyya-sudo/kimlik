@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CardGiftcard
 import androidx.compose.material.icons.rounded.FitnessCenter
+import androidx.compose.material.icons.rounded.HowToVote
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.MilitaryTech
@@ -63,11 +65,9 @@ import androidx.compose.ui.unit.dp
 import com.example.data.preferences.CardDesignStyle
 import com.example.domain.model.CharacterPillarScore
 import com.example.domain.model.CharacterPillarType
-import com.example.domain.model.DecayState
 import com.example.domain.model.IdentityEvolutionSnapshot
 import com.example.domain.model.IdentityStageSpec
 import com.example.domain.model.LocalDayHelper
-import kotlin.math.roundToInt
 
 internal fun stageIcon(stage: IdentityStageSpec): ImageVector = when (stage.level) {
     1 -> Icons.Rounded.Timeline
@@ -87,9 +87,10 @@ internal fun pillarIcon(type: CharacterPillarType): ImageVector = when (type) {
 }
 
 /**
- * Acilip kapanabilen (collapsible) profesyonel Seviye / Kimlik Evrimi karti:
- * - Kapaliyken: tek bakista Evre, canli guc, gunluk ozet, ince ilerleme cubugu ve acma oku
- * - Acildiginda: sonraki evre detayi, 4 sutunlu karakter dengesi ve yol haritasi / odul erisimi
+ * Acilip kapanabilen (collapsible) profesyonel Seviye / Kimlik Gucu karti:
+ * - Kapaliyken: tek bakista Evre, Birikim, Tutarlilik, gunluk puan/basari ve ince ilerleme cubugu
+ * - Acildiginda: Birikim & Tutarlilik ayri gostergeleri, sonraki evre icin iki ilerleme cubugu,
+ *   28 gunluk kimlik oy orani, erime/onarim durumu, 4 sutunlu karakter dengesi ve yol haritasi
  */
 @Composable
 fun IdentityRankHeroCard(
@@ -122,34 +123,31 @@ fun IdentityRankHeroCard(
         )
     )
 
-    val isDecaying = evolution.decayState == DecayState.DECAYING
-    val statusBadgeBg = when (evolution.decayState) {
-        DecayState.DECAYING -> MaterialTheme.colorScheme.errorContainer
-        DecayState.REST_DAY_SHIELD -> MaterialTheme.colorScheme.secondaryContainer
+    val isEroding = evolution.isEroding
+    val statusBadgeBg = when {
+        isEroding -> MaterialTheme.colorScheme.errorContainer
+        evolution.justCompletedRepair -> MaterialTheme.colorScheme.primaryContainer
+        evolution.isTodayRestDay -> MaterialTheme.colorScheme.secondaryContainer
         else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)
     }
-    val statusBadgeFg = when (evolution.decayState) {
-        DecayState.DECAYING -> MaterialTheme.colorScheme.onErrorContainer
-        DecayState.REST_DAY_SHIELD -> MaterialTheme.colorScheme.onSecondaryContainer
+    val statusBadgeFg = when {
+        isEroding -> MaterialTheme.colorScheme.onErrorContainer
+        evolution.justCompletedRepair -> MaterialTheme.colorScheme.onPrimaryContainer
+        evolution.isTodayRestDay -> MaterialTheme.colorScheme.onSecondaryContainer
         else -> MaterialTheme.colorScheme.primary
     }
-    val statusBadgeIcon = when (evolution.decayState) {
-        DecayState.DECAYING -> Icons.Rounded.TrendingDown
-        DecayState.REST_DAY_SHIELD -> Icons.Rounded.BatteryChargingFull
-        DecayState.TWO_MIN_SHIELD -> Icons.Rounded.Shield
-        DecayState.GRACE_DAY_1 -> Icons.Rounded.Shield
-        DecayState.ACTIVE_MOMENTUM -> Icons.Rounded.Bolt
+    val statusBadgeIcon = when {
+        isEroding -> Icons.Rounded.TrendingDown
+        evolution.justCompletedRepair -> Icons.Rounded.AutoAwesome
+        evolution.isTodayRestDay -> Icons.Rounded.BatteryChargingFull
+        else -> Icons.Rounded.Bolt
     }
-    val statusBadgeLabel = when (evolution.decayState) {
-        DecayState.REST_DAY_SHIELD -> "Şarj"
-        DecayState.TWO_MIN_SHIELD -> "2 Dk"
-        DecayState.GRACE_DAY_1 -> "Kalkan"
-        DecayState.DECAYING -> "-${evolution.consecutiveMissedDays}g"
-        DecayState.ACTIVE_MOMENTUM -> if (evolution.todayCapReached) {
-            "Tavan ✓"
-        } else {
-            "+${evolution.todayEarnedPower}/${evolution.todayDailyCap}"
-        }
+    val scoreSign = if (evolution.todayDailyScoreRounded > 0) "+" else ""
+    val statusBadgeLabel = when {
+        isEroding -> "-%1/gün"
+        evolution.justCompletedRepair -> "Onarıldı ✓"
+        evolution.isTodayRestDay -> "Şarj"
+        else -> "${scoreSign}${evolution.todayDailyScoreRounded} · %${evolution.todaySuccessPercent}"
     }
 
     val chevronRotation by animateFloatAsState(
@@ -166,8 +164,8 @@ fun IdentityRankHeroCard(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         border = BorderStroke(
             width = if (cardStyle == CardDesignStyle.CRISP_OUTLINED) 1.2.dp else 1.dp,
-            color = if (isDecaying) {
-                MaterialTheme.colorScheme.error.copy(alpha = 0.4f)
+            color = if (isEroding) {
+                MaterialTheme.colorScheme.error.copy(alpha = 0.45f)
             } else {
                 MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
             }
@@ -181,7 +179,7 @@ fun IdentityRankHeroCard(
                 .fillMaxWidth()
                 .background(gradient)
         ) {
-            // Her zaman gorunen kompakt & zarif Seviye Baslik Satiri (dokununca acilir/kapanir)
+            // Her zaman gorunen kompakt Seviye Baslik Satiri (dokununca acilir/kapanir)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -230,7 +228,7 @@ fun IdentityRankHeroCard(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
-                                text = "${evolution.livePower} Güç",
+                                text = "${evolution.accumulationDaysRounded}g · %${evolution.consistencyPercent}",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -311,7 +309,7 @@ fun IdentityRankHeroCard(
                 }
             }
 
-            // Acilir Detay Paneli: Ilerleme, 4 Sutunlu Karakter Dengesi ve Odul / Yol Haritasi
+            // Acilir Detay Paneli: Birikim & Tutarlilik, Iki Ilerleme Cubugu, Kimlik Oy Orani, 4 Sutun ve Yol Haritasi
             AnimatedVisibility(
                 visible = isExpanded,
                 enter = expandVertically(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(),
@@ -328,8 +326,61 @@ fun IdentityRankHeroCard(
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
                     )
 
-                    // 1. Evre Ilerleme Cubugu
-                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    // 1. Iki Temel Gosterge: Birikim ve Tutarlilik ayri ayri
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = "Birikim",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = "${evolution.accumulationDaysRounded} gün",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = "Tutarlılık (28g)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = "%${evolution.consistencyPercent}",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.secondary
+                                )
+                            }
+                        }
+                    }
+
+                    // 2. Bir Sonraki Evre Icin Iki Ayri Ilerleme Cubugu (Birikim + Tutarlilik)
+                    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -337,12 +388,8 @@ fun IdentityRankHeroCard(
                         ) {
                             Text(
                                 text = when {
-                                    evolution.isDemotedFromPeak ->
-                                        "Zirven: ${evolution.peakStage.title} (Dönüşte +%20 ivme)"
-                                    nextStage != null ->
-                                        "Sonraki: ${nextStage.title}"
-                                    else ->
-                                        "Zirve Kimlik Evresi"
+                                    nextStage != null -> "Sonraki Evre: ${nextStage.title}"
+                                    else -> "Zirve Kimlik Evresi"
                                 },
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
@@ -351,30 +398,159 @@ fun IdentityRankHeroCard(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
                             )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = if (nextStage != null) {
-                                    "${evolution.remainingToNext} güç (%${(evolution.stageProgress * 100f).roundToInt()})"
-                                } else {
-                                    "%100"
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.SemiBold
+                            if (evolution.isDemotedFromPeak) {
+                                Text(
+                                    text = "Zirve: ${evolution.peakStage.title}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.secondary
+                                )
+                            }
+                        }
+
+                        // Cubuk 1: Birikim
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                            modifier = Modifier.testTag("rank_birikim_progress")
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = evolution.accumulationProgressLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "%${(evolution.accumulationProgressToNext * 100f).toInt()}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            LinearProgressIndicator(
+                                progress = { evolution.accumulationProgressToNext },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(6.dp)
+                                    .clip(MaterialTheme.shapes.small),
+                                trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.75f),
+                                strokeCap = StrokeCap.Round
                             )
                         }
-                        LinearProgressIndicator(
-                            progress = { evolution.stageProgress },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(7.dp)
-                                .clip(MaterialTheme.shapes.small),
-                            trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.75f),
-                            strokeCap = StrokeCap.Round
-                        )
+
+                        // Cubuk 2: Tutarlilik
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                            modifier = Modifier.testTag("rank_tutarlilik_progress")
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = evolution.consistencyProgressLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "%${(evolution.consistencyProgressToNext * 100f).toInt()}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.secondary
+                                )
+                            }
+                            LinearProgressIndicator(
+                                progress = { evolution.consistencyProgressToNext },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(6.dp)
+                                    .clip(MaterialTheme.shapes.small),
+                                color = MaterialTheme.colorScheme.secondary,
+                                trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.75f),
+                                strokeCap = StrokeCap.Round
+                            )
+                        }
                     }
 
-                    // 2. 4 Sutunlu Karakter Dengesi
+                    // 3. Son 28 Gunluk Kimlik Oy Orani
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("rank_vote_ratio_text")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.HowToVote,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = evolution.voteRatioMessage,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+
+                    // 4. Erime veya Onarim Durum Bildirimi (varsa)
+                    val bannerMsg = evolution.statusBannerMessage
+                    if (bannerMsg != null) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (evolution.isEroding) {
+                                MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.75f)
+                            } else {
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f)
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("rank_erosion_banner")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (evolution.isEroding) Icons.Rounded.TrendingDown else Icons.Rounded.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = if (evolution.isEroding) {
+                                        MaterialTheme.colorScheme.onErrorContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    },
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = if (evolution.isEroding && evolution.repairProgressDays > 0) {
+                                        "$bannerMsg (${evolution.repairProgressDays}/7)"
+                                    } else {
+                                        bannerMsg
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (evolution.isEroding) {
+                                        MaterialTheme.colorScheme.onErrorContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    // 5. 4 Sutunlu Karakter Dengesi (Aynen korunur)
                     Surface(
                         shape = MaterialTheme.shapes.large,
                         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.64f),
@@ -424,7 +600,7 @@ fun IdentityRankHeroCard(
                         }
                     }
 
-                    // 3. Odul & Yol Haritasi Kisa Yolu (dokununca tam yol haritasi acilir)
+                    // 6. Odul & Yol Haritasi Kisa Yolu (dokununca tam yol haritasi acilir)
                     Surface(
                         onClick = onOpenRoadmap,
                         shape = MaterialTheme.shapes.medium,
@@ -448,7 +624,7 @@ fun IdentityRankHeroCard(
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
-                                        imageVector = if (evolution.rewardUnlocked) Icons.Rounded.AutoAwesome else Icons.Rounded.CardGiftcard,
+                                        imageVector = Icons.Rounded.CardGiftcard,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(16.dp)
@@ -461,11 +637,7 @@ fun IdentityRankHeroCard(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Text(
-                                        text = if (evolution.rewardUnlocked) {
-                                            "Ödül Kilidi Açıldı ✓"
-                                        } else {
-                                            "Kalıcılık ${evolution.retentionDaysInStage}/${evolution.retentionTargetDays}g"
-                                        },
+                                        text = "Zirve: ${evolution.peakStage.title}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.primary,
                                         fontWeight = FontWeight.Bold

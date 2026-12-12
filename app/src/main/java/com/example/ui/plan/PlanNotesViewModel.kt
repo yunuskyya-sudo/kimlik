@@ -346,6 +346,58 @@ class PlanNotesViewModel(
         }
     }
 
+    fun exportNotesExcelToUri(context: android.content.Context, uri: android.net.Uri) {
+        viewModelScope.launch {
+            val notes = repository.getAllNotesOnce()
+            com.example.domain.export.NotesExcelManager.writeNotesCsvToUri(
+                context = context,
+                uri = uri,
+                notes = notes
+            ).onSuccess { count ->
+                _feedback.value = "$count not kartı Excel (CSV) olarak kaydedildi."
+            }.onFailure { err ->
+                _feedback.value = "Excel kaydedilemedi: ${err.localizedMessage ?: "Bilinmeyen hata"}"
+            }
+        }
+    }
+
+    fun shareNotesExcel(context: android.content.Context) {
+        viewModelScope.launch {
+            val notes = repository.getAllNotesOnce()
+            com.example.domain.export.NotesExcelManager.shareNotesCsv(
+                context = context,
+                notes = notes
+            ).onSuccess {
+                _feedback.value = "${notes.size} not kartı Excel (CSV) olarak paylaşıma hazır."
+            }.onFailure { err ->
+                _feedback.value = "Excel paylaşılamadı: ${err.localizedMessage ?: "Bilinmeyen hata"}"
+            }
+        }
+    }
+
+    fun importNotesExcelFromUri(context: android.content.Context, uri: android.net.Uri) {
+        viewModelScope.launch {
+            repository.importNotesExcelFromUri(context, uri)
+                .onSuccess { res ->
+                    _feedback.value = when {
+                        res.addedCount > 0 && res.updatedCount > 0 ->
+                            "Excel eklendi: ${res.addedCount} yeni not, ${res.updatedCount} güncellendi."
+                        res.addedCount > 0 ->
+                            "Excel eklendi: ${res.addedCount} yeni not kartı kaydedildi."
+                        res.updatedCount > 0 ->
+                            "Excel yüklendi: ${res.updatedCount} mevcut not güncellendi."
+                        res.skippedCount > 0 ->
+                            "Tüm notlar zaten güncel (${res.skippedCount} tekrar atlandı)."
+                        else ->
+                            "Dosyada içe aktarılacak not satırı bulunamadı."
+                    }
+                }
+                .onFailure { err ->
+                    _feedback.value = "Excel okunamadı: ${err.localizedMessage ?: "Dosya biçimini kontrol et."}"
+                }
+        }
+    }
+
     // --- Protokol Araclari (Rahip Modu, Gunluk Bloklar, Kurabiye Kavanozu) ---
     fun startMonkMode() {
         viewModelScope.launch {

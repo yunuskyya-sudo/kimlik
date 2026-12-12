@@ -627,6 +627,20 @@ object UnifiedExcelManager {
         val headers = rows.first().map { it.trim().lowercase(Locale.forLanguageTag("tr-TR")) }
         val isUnifiedFormat = headers.any { it.contains("kayıt türü") || it.contains("kayit turu") }
 
+        // Sadece notlar Excel dosyasi Ayarlar uzerinden yuklenirse not olarak ice aktar
+        if (!isUnifiedFormat && NotesExcelManager.isNotesOnlyHeader(headers)) {
+            val result = NotesExcelManager.importNotesFromCsvText(
+                csvText = csvText,
+                planDao = database.planAndReviewDao()
+            )
+            return@withContext ExcelImportSummary(
+                habitsImported = 0,
+                logsImported = 0,
+                notesImported = result.totalProcessed,
+                awarenessImported = 0
+            )
+        }
+
         var habitsImported = 0
         var logsImported = 0
         var notesImported = 0

@@ -11,12 +11,14 @@ import com.example.data.preferences.HabitLayoutStyle
 import com.example.data.preferences.ThemePreference
 import com.example.data.preferences.UserPreferences
 import com.example.data.preferences.UserPreferencesStore
+import com.example.domain.model.AwarenessDayBonusInfo
 import com.example.domain.model.HabitDashboardItem
 import com.example.domain.model.IdentityEvolutionEngine
 import com.example.domain.model.IdentityEvolutionSnapshot
 import com.example.domain.model.LocalDayHelper
 import com.example.domain.repository.AwarenessRepository
 import com.example.domain.repository.HabitRepository
+import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -31,6 +33,7 @@ import kotlinx.coroutines.launch
 data class VotePulseEvent(
     val identityName: String?,
     val rewardHint: String?,
+    val customMessage: String? = null,
     val token: Long = System.currentTimeMillis()
 )
 
@@ -45,8 +48,7 @@ data class TodayUiState(
     val bestActiveStreak: Int = 0,
     val evolution: IdentityEvolutionSnapshot = IdentityEvolutionEngine.evaluate(
         habits = emptyList(),
-        totalVotes = 0,
-        awarenessEntryEpochDays = emptySet(),
+        awarenessByDay = emptyMap(),
         restDayEpochDays = emptySet()
     ),
     val activeUrgeHabit: HabitDashboardItem? = null,
@@ -69,12 +71,24 @@ class TodayViewModel(
     private val votePulse = MutableStateFlow<VotePulseEvent?>(null)
     private val highlightedHabit = MutableStateFlow<Long?>(null)
 
-    private val awarenessEpochDaysFlow = awarenessRepository
-        ?.observeRecentEntries(limit = 60)
+    private val trLocale = Locale.forLanguageTag("tr-TR")
+
+    private val awarenessByDayFlow = awarenessRepository
+        ?.observeAllEntries()
         ?.map { entries ->
-            entries.map { LocalDayHelper.todayEpochDay(it.createdAt) }.toSet()
+            entries.groupBy { LocalDayHelper.todayEpochDay(it.createdAt) }
+                .mapValues { (_, dayEntries) ->
+                    val hasUrge = dayEntries.any { entry ->
+                        entry.isUrgeTriggered ||
+                            entry.thoughtCategoryName?.lowercase(trLocale)?.contains("dürtü") == true
+                    }
+                    AwarenessDayBonusInfo(
+                        hasEntry = dayEntries.isNotEmpty(),
+                        hasUrge = hasUrge
+                    )
+                }
         }
-        ?: flowOf(emptySet())
+        ?: flowOf(emptyMap())
 
     private val extraFlow = combine(
         selectedIdentityFilter,
@@ -90,9 +104,9 @@ class TodayViewModel(
         habitRepository.observeIdentities(),
         habitRepository.observeTotalVotes(),
         habitRepository.observeDashboardHabits(),
-        awarenessEpochDaysFlow,
+        awarenessByDayFlow,
         extraFlow
-    ) { identities, totalVotes, allHabits, awarenessDays, extra ->
+    ) { identities, totalVotes, allHabits, awarenessByDay, extra ->
         val orderMap = extra.prefs.habitSortOrderIds.withIndex().associate { it.value to it.index }
         val orderedAllHabits = if (orderMap.isEmpty()) {
             allHabits
@@ -112,8 +126,7 @@ class TodayViewModel(
         val bestStreak = orderedAllHabits.maxOfOrNull { it.activeStreakDays } ?: 0
         val evolution = IdentityEvolutionEngine.evaluate(
             habits = orderedAllHabits,
-            totalVotes = totalVotes,
-            awarenessEntryEpochDays = awarenessDays,
+            awarenessByDay = awarenessByDay,
             restDayEpochDays = extra.prefs.restDayEpochDays
         )
         TodayUiState(
@@ -200,12 +213,21 @@ class TodayViewModel(
     }
 
     fun toggleHabitNo(item: HabitDashboardItem) {
+        val wasAlreadySkipped = item.todayStatus == HabitLogStatus.SKIPPED
         viewModelScope.launch {
             habitRepository.toggleHabitCompletion(
                 habitId = item.habit.id,
                 status = HabitLogStatus.SKIPPED,
                 dateEpochDay = LocalDayHelper.todayEpochDay()
             )
+            if (!wasAlreadySkipped) {
+                val msg = if (item.habit.type == com.example.data.local.HabitType.BAD) {
+                    IdentityEvolutionEngine.MSG_QUIT_SLIP
+                } else {
+                    IdentityEvolutionEngine.MSG_BUILD_MISS
+                }
+                showCoachingMessage(msg)
+            }
         }
     }
 
@@ -235,6 +257,13 @@ class TodayViewModel(
                     identityName = item.identity?.title,
                     rewardHint = item.habit.microRewardText.takeIf { it.isNotBlank() }
                 )
+            } else if (status == HabitLogStatus.SKIPPED) {
+                val msg = if (isBad) {
+                    IdentityEvolutionEngine.MSG_QUIT_SLIP
+                } else {
+                    IdentityEvolutionEngine.MSG_BUILD_MISS
+                }
+                showCoachingMessage(msg)
             }
         }
     }
@@ -430,6 +459,15 @@ class TodayViewModel(
         votePulse.value = event
         viewModelScope.launch {
             delay(2600)
+            votePulse.update { current -> if (current?.token == event.token) null else current }
+        }
+    }
+
+    private fun showCoachingMessage(message: String) {
+        val event = VotePulseEvent(identityName = null, rewardHint = null, customMessage = message)
+        votePulse.value = event
+        viewModelScope.launch {
+            delay(3600)
             votePulse.update { current -> if (current?.token == event.token) null else current }
         }
     }

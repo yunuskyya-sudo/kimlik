@@ -420,6 +420,7 @@ fun TodayScreen(
             visible = state.votePulseEvent != null,
             identityName = state.votePulseEvent?.identityName,
             rewardHint = state.votePulseEvent?.rewardHint,
+            customMessage = state.votePulseEvent?.customMessage,
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .padding(top = 12.dp, start = 20.dp, end = 20.dp)
@@ -950,6 +951,43 @@ private fun EditorialHabitCard(
                             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
                         )
                     }
+                }
+            }
+
+            // Aliskanlik kademe ozeti: "Su an: X | Zirve: Y | Birikim: Z gun"
+            Text(
+                text = mastery.summaryLine,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Medium,
+                color = palette.subtitleColor,
+                modifier = Modifier.padding(top = 8.dp)
+            )
+
+            // Erime, onarim veya yeniden baslama mesaji (varsa)
+            val masteryNotice = mastery.primaryCoachingMessage
+            if (masteryNotice != null) {
+                Surface(
+                    color = if (mastery.isEroding) {
+                        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.72f)
+                    } else {
+                        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)
+                    },
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                ) {
+                    Text(
+                        text = masteryNotice,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
+                        color = if (mastery.isEroding) {
+                            MaterialTheme.colorScheme.onErrorContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        },
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                    )
                 }
             }
 

@@ -159,21 +159,17 @@ data class HabitDashboardItem(
     val isInRecoveryMode: Boolean, // Dun kacirildi ama onceki gun yapildi: "Asla Iki Kez Atlama" aktif!
     val goldilocksSuggestion: GoldilocksSuggestion,
     val chainCells: List<ChainDayCell>, // Son 28 gun GitHub tarzi zincir
-    val totalAvoidanceDays: Int
-) {
-    val mastery: HabitMasteryInfo
-        get() {
-            val recentDone = chainCells.count {
-                it.state == ChainCellState.COMPLETED_FULL ||
-                    it.state == ChainCellState.COMPLETED_TWO_MIN ||
-                    it.state == ChainCellState.AVOIDED
-            }
-            return HabitMasteryEngine.evaluate(
-                activeStreakDays = activeStreakDays,
-                recent28CompletedDays = recentDone
-            )
-        }
-}
+    val totalAvoidanceDays: Int,
+    val allLogs: List<com.example.data.local.entity.HabitLogEntity> = emptyList(),
+    val mastery: HabitMasteryInfo = if (allLogs.isNotEmpty()) {
+        HabitMasteryEngine.evaluateHistory(habit, allLogs)
+    } else {
+        HabitMasteryEngine.evaluateSnapshot(
+            accumulatedDays = activeStreakDays.toDouble(),
+            activeStreakDays = activeStreakDays
+        )
+    }
+)
 
 data class ScorePoint(
     val epochDay: Long,
@@ -224,21 +220,14 @@ data class HabitDetailData(
     val numericAverage: Double?,
     val numericBest: Double?,
     val heatmap91Days: List<ChainDayCell>,
-    val recentLogs: List<com.example.data.local.entity.HabitLogEntity>
-) {
-    val mastery: HabitMasteryInfo
-        get() {
-            val recent28Done = heatmap91Days.takeLast(28).count {
-                it.state == ChainCellState.COMPLETED_FULL ||
-                    it.state == ChainCellState.COMPLETED_TWO_MIN ||
-                    it.state == ChainCellState.AVOIDED
-            }
-            return HabitMasteryEngine.evaluate(
-                activeStreakDays = currentStreakDays,
-                recent28CompletedDays = recent28Done
-            )
-        }
-}
+    val recentLogs: List<com.example.data.local.entity.HabitLogEntity>,
+    val mastery: HabitMasteryInfo = HabitMasteryEngine.evaluateSnapshot(
+        accumulatedDays = totalCompletions.toDouble(),
+        recent14RatePercent = last30DaysSuccessPercent,
+        recent28RatePercent = last30DaysSuccessPercent,
+        activeStreakDays = currentStreakDays
+    )
+)
 
 data class HabitEditDraft(
     val title: String,

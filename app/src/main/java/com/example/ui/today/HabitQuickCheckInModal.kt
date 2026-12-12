@@ -317,6 +317,26 @@ fun HabitQuickCheckInModal(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
+                            Text(
+                                text = item.mastery.summaryLine,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            item.mastery.primaryCoachingMessage?.let { notice ->
+                                Text(
+                                    text = notice,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (item.mastery.isEroding) {
+                                        MaterialTheme.colorScheme.error
+                                    } else {
+                                        MaterialTheme.colorScheme.primary
+                                    },
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
 
                         // Modal ici Duzenle butonu

@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CardGiftcard
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.HowToVote
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Shield
@@ -63,6 +64,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -76,7 +78,6 @@ import com.example.domain.model.IdentityEvolutionEngine
 import com.example.domain.model.IdentityEvolutionSnapshot
 import com.example.domain.model.IdentityStageSpec
 import com.example.ui.components.resolveHabitMasteryPalette
-import kotlin.math.roundToInt
 
 private val LEVEL_REWARD_PRESETS = listOf(
     "Kaliteli spor / koşu ekipmanı",
@@ -89,7 +90,7 @@ private val LEVEL_REWARD_PRESETS = listOf(
 private enum class LevelPanelTab(val label: String, val tag: String) {
     LEVELS("Seviyeler", "level_panel_tab_levels"),
     BALANCE("4 Sütun", "level_panel_tab_balance"),
-    REWARD("Ödül & Kalkan", "level_panel_tab_reward")
+    REWARD("Ödül & Kurallar", "level_panel_tab_reward")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -119,10 +120,10 @@ fun IdentityRankRoadmapSheet(
                 .padding(horizontal = 20.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // 1. Ust Hero Seviye Ozeti (Aninda okunur: Mevcut Seviye + Ilerleme + 3 Temel Sayac)
+            // 1. Ust Hero Seviye Ozeti (Mevcut Evre + Birikim/Tutarlilik + Iki Ilerleme Cubugu)
             LevelHeroSummaryCard(evolution = evolution)
 
-            // 2. Temiz 3 Sekmeli Gezinme (Seviyeler | 4 Sutun | Odul & Kalkan)
+            // 2. Temiz 3 Sekmeli Gezinme (Seviyeler | 4 Sutun | Odul & Kurallar)
             SingleChoiceSegmentedButtonRow(
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -179,7 +180,6 @@ private fun LevelHeroSummaryCard(
 ) {
     val currentStage = evolution.currentStage
     val nextStage = evolution.nextStage
-    val progressPct = (evolution.stageProgress * 100f).roundToInt()
     val heroGradient = Brush.linearGradient(
         colors = listOf(
             MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
@@ -217,7 +217,7 @@ private fun LevelHeroSummaryCard(
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = stageIcon(currentStage),
-                            contentDescription = "Seviye ${currentStage.level}",
+                            contentDescription = "Evre ${currentStage.romanNumeral}",
                             modifier = Modifier.size(28.dp)
                         )
                     }
@@ -236,7 +236,7 @@ private fun LevelHeroSummaryCard(
                             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
                         ) {
                             Text(
-                                text = "SEVİYE ${currentStage.level} / ${IdentityEvolutionEngine.stages.size}",
+                                text = "EVRE ${currentStage.romanNumeral} / VII",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary,
@@ -244,9 +244,11 @@ private fun LevelHeroSummaryCard(
                             )
                         }
                         Text(
-                            text = "Evre ${currentStage.romanNumeral}",
+                            text = "Zirve: ${evolution.peakStage.title}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
 
@@ -262,62 +264,144 @@ private fun LevelHeroSummaryCard(
 
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        text = "${evolution.livePower}",
+                        text = "${evolution.accumulationDaysRounded}g",
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.ExtraBold,
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = "Canlı Güç",
+                        text = "%${evolution.consistencyPercent} Tutarlılık",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
 
-            // Sonraki Seviye Ilerleme Cubugu
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = if (nextStage != null) {
-                            "Sonraki: ${nextStage.title} (${nextStage.minPower} güç)"
-                        } else {
-                            "Zirve seviyeye ulaştın"
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = if (nextStage != null) {
-                            "${evolution.remainingToNext} kaldı · %$progressPct"
-                        } else {
-                            "%100"
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
+            // Sonraki Evre Icin Iki Ayri Ilerleme Cubugu (Birikim + Tutarlilik)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = if (nextStage != null) {
+                        "Sonraki Evre: ${nextStage.title} (her iki şart birlikte)"
+                    } else {
+                        "Zirve seviyeye ulaştın"
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = evolution.accumulationProgressLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "%${(evolution.accumulationProgressToNext * 100f).toInt()}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    LinearProgressIndicator(
+                        progress = { evolution.accumulationProgressToNext },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(7.dp)
+                            .clip(RoundedCornerShape(6.dp)),
+                        trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+                        strokeCap = StrokeCap.Round
                     )
                 }
-                LinearProgressIndicator(
-                    progress = { evolution.stageProgress },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(8.dp)
-                        .clip(RoundedCornerShape(6.dp)),
-                    trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)
-                )
+
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = evolution.consistencyProgressLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "%${(evolution.consistencyProgressToNext * 100f).toInt()}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                    }
+                    LinearProgressIndicator(
+                        progress = { evolution.consistencyProgressToNext },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(7.dp)
+                            .clip(RoundedCornerShape(6.dp)),
+                        color = MaterialTheme.colorScheme.secondary,
+                        trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+                        strokeCap = StrokeCap.Round
+                    )
+                }
             }
 
-            // 3 Net Sayac Seridi (Bugun | Denge | Asinma)
+            // Kimlik Oy Orani (28 gun)
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.HowToVote,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = evolution.voteRatioMessage,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+
+            // Erime / Onarim uyarisi (varsa)
+            evolution.statusBannerMessage?.let { msg ->
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (evolution.isEroding) {
+                        MaterialTheme.colorScheme.errorContainer
+                    } else {
+                        MaterialTheme.colorScheme.primaryContainer
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = msg,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (evolution.isEroding) {
+                            MaterialTheme.colorScheme.onErrorContainer
+                        } else {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        },
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                    )
+                }
+            }
+
+            // 3 Net Sayac Seridi (Bugunku Puan | Basari % | 4 Sutun Denge)
             Surface(
                 shape = RoundedCornerShape(14.dp),
                 color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
@@ -331,10 +415,25 @@ private fun LevelHeroSummaryCard(
                         .padding(vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    val sign = if (evolution.todayDailyScoreRounded > 0) "+" else ""
                     HeroMiniMetric(
-                        label = "Bugünkü Puan",
-                        value = "${evolution.todayEarnedPower} / ${evolution.todayDailyCap}",
-                        valueColor = MaterialTheme.colorScheme.onSurface,
+                        label = "Günlük Puan",
+                        value = "$sign${evolution.todayDailyScoreRounded}",
+                        valueColor = if (evolution.todayDailyScoreRounded < 0) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                    VerticalDivider(
+                        modifier = Modifier.fillMaxHeight(0.75f),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                    )
+                    HeroMiniMetric(
+                        label = "Bugün Başarı",
+                        value = "%${evolution.todaySuccessPercent}",
+                        valueColor = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.weight(1f)
                     )
                     VerticalDivider(
@@ -344,21 +443,7 @@ private fun LevelHeroSummaryCard(
                     HeroMiniMetric(
                         label = "4 Sütun Denge",
                         value = "%${evolution.overallBalancePercent}",
-                        valueColor = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.weight(1f)
-                    )
-                    VerticalDivider(
-                        modifier = Modifier.fillMaxHeight(0.75f),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-                    )
-                    HeroMiniMetric(
-                        label = "28g Aşınma",
-                        value = if (evolution.totalDecayPenalty > 0) "-${evolution.totalDecayPenalty}" else "0",
-                        valueColor = if (evolution.totalDecayPenalty > 0) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.secondary
-                        },
+                        valueColor = MaterialTheme.colorScheme.secondary,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -412,12 +497,12 @@ private fun LevelsRoadmapTabContent(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Kimlik Seviye Basamakları",
+                    text = "Kimlik Evreleri (Birikim + Tutarlılık)",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "${currentStage.level}/${stages.size} açıldı",
+                    text = "${currentStage.level}/${stages.size} aktif",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold
@@ -426,7 +511,7 @@ private fun LevelsRoadmapTabContent(
 
             Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
                 stages.forEachIndexed { index, stage ->
-                    val unlocked = evolution.livePower >= stage.minPower
+                    val unlocked = stage.level <= currentStage.level
                     val isCurrent = stage.level == currentStage.level
                     val wasPeak = evolution.isDemotedFromPeak && stage.level == evolution.peakStage.level
                     val isLast = index == stages.lastIndex
@@ -436,14 +521,13 @@ private fun LevelsRoadmapTabContent(
                         unlocked = unlocked,
                         isCurrent = isCurrent,
                         wasPeak = wasPeak,
-                        remainingPower = (stage.minPower - evolution.livePower).coerceAtLeast(0),
                         showConnectorBelow = !isLast
                     )
                 }
             }
         }
 
-        // 2. Aliskanlik Kart Renk Seviyeleri (Sv.1 Tohum -> Sv.5 Kimlik)
+        // 2. Aliskanlik Ustalik Kademeleri (Sv.1 Tohum -> Sv.5 Kimlik)
         HabitMasteryLegendCard()
     }
 }
@@ -454,7 +538,6 @@ private fun StageTimelineRow(
     unlocked: Boolean,
     isCurrent: Boolean,
     wasPeak: Boolean,
-    remainingPower: Int,
     showConnectorBelow: Boolean
 ) {
     val nodeBg = when {
@@ -555,7 +638,7 @@ private fun StageTimelineRow(
                         modifier = Modifier.weight(1f)
                     ) {
                         Text(
-                            text = "Sv.${stage.level} · ${stage.title}",
+                            text = "${stage.romanNumeral} · ${stage.title}",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold,
                             color = if (unlocked) {
@@ -598,10 +681,7 @@ private fun StageTimelineRow(
                     Spacer(Modifier.width(8.dp))
 
                     Text(
-                        text = when {
-                            unlocked -> "${stage.minPower}+ güç"
-                            else -> "${stage.minPower} (+$remainingPower)"
-                        },
+                        text = "${stage.minAccumulationDays}g / %${stage.minConsistencyPercent}",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = if (isCurrent) {
@@ -644,12 +724,12 @@ private fun HabitMasteryLegendCard() {
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = "Alışkanlık Kart Seviyeleri",
+                    text = "Alışkanlık Ustalık Kademeleri",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "Aksatmadan sürdürdüğün alışkanlıkların kart rengi açıktan koyuya derinleşir.",
+                    text = "Her alışkanlığın kendi birikimi ve son dönem oranına göre kart rengi açıktan koyuya derinleşir.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -668,10 +748,10 @@ private fun HabitMasteryLegendCard() {
                     )
                     val dayRange = when (tier) {
                         HabitMasteryTier.SEED -> "0-2g"
-                        HabitMasteryTier.SPROUT -> "3-6g"
-                        HabitMasteryTier.ROOT -> "7-20g"
-                        HabitMasteryTier.TRUNK -> "21-65g"
-                        HabitMasteryTier.IDENTITY -> "66+g"
+                        HabitMasteryTier.SPROUT -> "3+g"
+                        HabitMasteryTier.ROOT -> "7g·%60"
+                        HabitMasteryTier.TRUNK -> "21g·%70"
+                        HabitMasteryTier.IDENTITY -> "66g·%85"
                     }
                     Surface(
                         shape = RoundedCornerShape(12.dp),
@@ -682,7 +762,7 @@ private fun HabitMasteryLegendCard() {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 8.dp, horizontal = 4.dp),
+                                .padding(vertical = 8.dp, horizontal = 3.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
@@ -771,7 +851,7 @@ private fun FourPillarsTabContent(
             }
         }
 
-        val coachNote = evolution.overloadWarning ?: evolution.imbalanceHint
+        val coachNote = evolution.imbalanceHint
         if (coachNote != null) {
             Surface(
                 shape = RoundedCornerShape(14.dp),
@@ -901,7 +981,7 @@ private fun RewardAndRulesTabContent(
     val nextStage = evolution.nextStage
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // 1. Bilincli Sarj Gunu Kalkani
+        // 1. Bilincli Sarj Gunu
         Card(
             shape = RoundedCornerShape(18.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
@@ -936,9 +1016,9 @@ private fun RewardAndRulesTabContent(
                     )
                     Text(
                         text = when {
-                            evolution.isTodayRestDay -> "Bugün kalkan aktif — sıfır aşınma."
-                            evolution.restDayUsedThisWeek -> "Bu haftaki 1 dinlenme hakkını kullandın."
-                            else -> "Haftada 1 gün suçluluksuz dinlenme kalkanı."
+                            evolution.isTodayRestDay -> "Bugün bilinçli dinlenme günü olarak işaretli."
+                            evolution.restDayUsedThisWeek -> "Bu haftaki 1 dinlenme gününü kullandın."
+                            else -> "Haftada 1 gün bilinçli toparlanma günü işaretle."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -965,7 +1045,7 @@ private fun RewardAndRulesTabContent(
             }
         }
 
-        // 2. 7 Gun Kalicilik & Kisisel Odul
+        // 2. Kisisel Evre Odulu
         Card(
             shape = RoundedCornerShape(18.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
@@ -978,75 +1058,28 @@ private fun RewardAndRulesTabContent(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.CardGiftcard,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Text(
-                            text = "Seviye Ödülü & Kalıcılık",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = if (evolution.rewardUnlocked) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.primaryContainer
-                        }
-                    ) {
-                        Text(
-                            text = if (evolution.rewardUnlocked) {
-                                "Açıldı ✓"
-                            } else {
-                                "${evolution.retentionDaysInStage}/${evolution.retentionTargetDays} Gün"
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = if (evolution.rewardUnlocked) {
-                                MaterialTheme.colorScheme.onPrimary
-                            } else {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            },
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
-                    }
-                }
-
-                // 7 Gunluk Kalicilik Nokta Gostergesi
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    repeat(evolution.retentionTargetDays) { idx ->
-                        val filled = idx < evolution.retentionDaysInStage
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(6.dp)
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(
-                                    if (filled) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.surfaceContainerHighest
-                                )
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Rounded.CardGiftcard,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Text(
+                        text = "Sonraki Evre Ödülün",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
 
                 Text(
-                    text = "Mevcut seviyeni ${evolution.retentionTargetDays} gün koruduğunda kendi ödülün açılır.",
+                    text = if (nextStage != null) {
+                        "${nextStage.title} evresi (${nextStage.minAccumulationDays} gün Birikim ve %${nextStage.minConsistencyPercent} Tutarlılık) açıldığında kendini neyle ödüllendireceksin?"
+                    } else {
+                        "Zirve evreye ulaştın; bu standardı kutlayacak özel ödülünü belirleyebilirsin."
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1086,7 +1119,7 @@ private fun RewardAndRulesTabContent(
             }
         }
 
-        // 3. Puan & Asinma Kurallari (Sade, taranabilir 3 satir)
+        // 3. Yeni Puanlama, Erime ve Onarim Kurallari
         Surface(
             shape = RoundedCornerShape(18.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1100,26 +1133,26 @@ private fun RewardAndRulesTabContent(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = "Puan Sistemi Nasıl Çalışır?",
+                    text = "Kimlik Gücü Nasıl Çalışır?",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
                 RuleBulletRow(
                     icon = Icons.Rounded.Bolt,
-                    title = "Günlük Tavan: ${evolution.todayDailyCap} Güç",
-                    subtitle = "İlk 3 adım +10, 4-5. adım +6 puan verir; sağlıklı ritmi korur."
+                    title = "Eşit Ağırlık · Normalize Günlük Puan (-50..107)",
+                    subtitle = "Her alışkanlık eşit değerdedir (+10 tam, +6 iki dakikalık/tam limit). Günlük puan aktif alışkanlık oranına çevrilir; Farkındalık +4 ve Dürtü kaydı +3 ekler."
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                 RuleBulletRow(
                     icon = Icons.Rounded.Shield,
-                    title = "1. Boş Gün Toleransı",
-                    subtitle = "Tek gün aksatmada seri korunur; 2 dk adım bile aşınmayı durdurur."
+                    title = "Birikim + Tutarlılık Çift Şartı",
+                    subtitle = "Evreler hem toplam pozitif Birikim hem de son 28 günlük Tutarlılık şartı birlikte sağlanınca açılır. Toparlanma (+5 Geri Dönüş, +3 İlerleme) ödüllendirilir."
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                 RuleBulletRow(
                     icon = Icons.Rounded.TrendingDown,
-                    title = "2+ Ardışık Boş Gün Aşınması",
-                    subtitle = "Üst üste 2+ boş günde canlı güç -%5 → -%8 → -%11 kademeli düşer."
+                    title = "Kademeli Erime ve 7 Günlük Onarım",
+                    subtitle = "14 gün üst üste şartın altında kalınırsa 15. günden itibaren birikim günde %1 erir (zirvenin %50'sinin altına inmez). 7 başarılı günle kaybın yarısı geri kazanılır."
                 )
             }
         }

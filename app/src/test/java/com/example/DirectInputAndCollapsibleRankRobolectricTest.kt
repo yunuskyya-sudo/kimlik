@@ -1,15 +1,20 @@
 package com.example
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import com.example.data.local.HabitLogStatus
 import com.example.data.local.HabitType
@@ -67,8 +72,7 @@ class DirectInputAndCollapsibleRankRobolectricTest {
     fun `IdentityRankHeroCard starts collapsed and toggles expanded details smoothly`() {
         val evolution = IdentityEvolutionEngine.evaluate(
             habits = emptyList(),
-            totalVotes = 12,
-            awarenessEntryEpochDays = emptySet(),
+            awarenessByDay = emptyMap(),
             restDayEpochDays = emptySet()
         )
         var roadmapOpened = false
@@ -76,18 +80,20 @@ class DirectInputAndCollapsibleRankRobolectricTest {
         composeTestRule.setContent {
             var expanded by remember { mutableStateOf(false) }
             MaterialTheme {
-                IdentityRankHeroCard(
-                    evolution = evolution,
-                    completedToday = 3,
-                    totalHabits = 6,
-                    bestActiveStreak = 5,
-                    monkModeStartEpochDay = 0L,
-                    customNextReward = "",
-                    cardStyle = CardDesignStyle.SOFT_ELEVATED,
-                    isExpanded = expanded,
-                    onToggleExpanded = { expanded = !expanded },
-                    onOpenRoadmap = { roadmapOpened = true }
-                )
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    IdentityRankHeroCard(
+                        evolution = evolution,
+                        completedToday = 3,
+                        totalHabits = 6,
+                        bestActiveStreak = 5,
+                        monkModeStartEpochDay = 0L,
+                        customNextReward = "",
+                        cardStyle = CardDesignStyle.SOFT_ELEVATED,
+                        isExpanded = expanded,
+                        onToggleExpanded = { expanded = !expanded },
+                        onOpenRoadmap = { roadmapOpened = true }
+                    )
+                }
             }
         }
         composeTestRule.waitForIdle()
@@ -100,14 +106,14 @@ class DirectInputAndCollapsibleRankRobolectricTest {
         composeTestRule.onNodeWithTag("rank_card_expand_toggle").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("rank_card_expanded_content").assertIsDisplayed()
-        composeTestRule.onNodeWithText("4 Sütunlu Karakter Dengesi").assertIsDisplayed()
+        composeTestRule.onNodeWithText("4 Sütunlu Karakter Dengesi").performScrollTo().assertIsDisplayed()
 
         // Tap roadmap inside expanded body
-        composeTestRule.onNodeWithTag("rank_card_open_roadmap").performClick()
+        composeTestRule.onNodeWithTag("rank_card_open_roadmap").performScrollTo().performClick()
         assertTrue(roadmapOpened)
 
         // Tap header again to collapse
-        composeTestRule.onNodeWithTag("rank_card_expand_toggle").performClick()
+        composeTestRule.onNodeWithTag("rank_card_expand_toggle").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("rank_card_expanded_content").assertDoesNotExist()
     }
