@@ -3,10 +3,15 @@ package com.example.ui.plan
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.data.local.GoalMetricMode
+import com.example.data.local.GoalTimeframe
 import com.example.data.local.entity.CookieJarEntryEntity
 import com.example.data.local.entity.DailyPlanTaskEntity
+import com.example.data.local.entity.GoalEntity
+import com.example.data.local.entity.HabitEntity
 import com.example.data.local.entity.PersonalNoteEntity
 import com.example.data.repository.PlanAndInsightsRepository
+import com.example.domain.model.GoalProgressItem
 import com.example.domain.model.LocalDayHelper
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,11 +21,21 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 enum class PlanNotesTab {
     DAILY_PLAN,
+    GOALS,
     NOTES,
     PROTOCOLS
+}
+
+enum class GoalTimeframeFilter(val label: String, val timeframe: GoalTimeframe?) {
+    ALL("Tümü", null),
+    WEEKLY("Haftalık", GoalTimeframe.WEEKLY),
+    MONTHLY("Aylık", GoalTimeframe.MONTHLY),
+    QUARTER_90("90 Günlük", GoalTimeframe.QUARTER_90),
+    YEARLY("Yıllık", GoalTimeframe.YEARLY)
 }
 
 data class PlanNotesUiState(
@@ -29,6 +44,11 @@ data class PlanNotesUiState(
     val selectedEpochDay: Long = LocalDayHelper.todayEpochDay(),
     val topPriorities: List<DailyPlanTaskEntity> = emptyList(),
     val otherTasks: List<DailyPlanTaskEntity> = emptyList(),
+    val allGoals: List<GoalProgressItem> = emptyList(),
+    val filteredGoals: List<GoalProgressItem> = emptyList(),
+    val activeHabitsForGoals: List<HabitEntity> = emptyList(),
+    val goalTimeframeFilter: GoalTimeframeFilter = GoalTimeframeFilter.ALL,
+    val showCompletedGoals: Boolean = false,
     val allNotes: List<PersonalNoteEntity> = emptyList(),
     val filteredNotes: List<PersonalNoteEntity> = emptyList(),
     val noteSearchQuery: String = "",
@@ -41,6 +61,13 @@ data class PlanNotesUiState(
     val totalTasksCount: Int get() = topPriorities.size + otherTasks.size
     val completedTasksCount: Int get() = topPriorities.count { it.isCompleted } + otherTasks.count { it.isCompleted }
     val completedBlocksCount: Int get() = Integer.bitCount(todayDailyBlocksMask and 0b11111)
+    val activeGoalsCount: Int get() = allGoals.count { !it.goal.isCompleted }
+    val completedGoalsCount: Int get() = allGoals.count { it.goal.isCompleted }
+    val averageActiveGoalPercent: Int
+        get() {
+            val active = allGoals.filter { !it.goal.isCompleted }
+            return if (active.isEmpty()) 0 else active.map { it.progressPercent }.average().roundToInt()
+        }
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -52,6 +79,8 @@ class PlanNotesViewModel(
     private val _dayOffset = MutableStateFlow(0)
     private val _searchQuery = MutableStateFlow("")
     private val _selectedCategory = MutableStateFlow("Tümü")
+    private val _goalTimeframeFilter = MutableStateFlow(GoalTimeframeFilter.ALL)
+    private val _showCompletedGoals = MutableStateFlow(false)
     private val _feedback = MutableStateFlow<String?>(null)
 
     private val tasksForSelectedDay = _dayOffset.flatMapLatest { offset ->
@@ -66,6 +95,15 @@ class PlanNotesViewModel(
         _feedback
     ) { tab, offset, query, cat, fb ->
         FilterBundle(tab, offset, query, cat, fb)
+    }
+
+    private val goalsBundleFlow = combine(
+        repository.observeGoalProgressItems(),
+        repository.observeActiveHabitsForGoals(),
+        _goalTimeframeFilter,
+        _showCompletedGoals
+    ) { goals, habits, tfFilter, showDone ->
+        GoalsBundle(goals, habits, tfFilter, showDone)
     }
 
     private val protocolDataFlow = combine(
@@ -85,8 +123,9 @@ class PlanNotesViewModel(
         filtersFlow,
         tasksForSelectedDay,
         repository.observeAllNotes(),
+        goalsBundleFlow,
         protocolDataFlow
-    ) { filters, tasks, notes, protocol ->
+    ) { filters, tasks, notes, goalsBundle, protocol ->
         val epochDay = LocalDayHelper.todayEpochDay() + filters.dayOffset.toLong()
         val top3 = tasks.filter { it.isTopPriority }
         val others = tasks.filter { !it.isTopPriority }
@@ -101,12 +140,24 @@ class PlanNotesViewModel(
             catMatch && queryMatch
         }
 
+        val filteredGoals = goalsBundle.goals.filter { item ->
+            val statusMatches = if (goalsBundle.showCompleted) item.goal.isCompleted else !item.goal.isCompleted
+            val timeframeMatches = goalsBundle.timeframeFilter.timeframe == null ||
+                item.goal.timeframe == goalsBundle.timeframeFilter.timeframe
+            statusMatches && timeframeMatches
+        }
+
         PlanNotesUiState(
             activeTab = filters.tab,
             selectedDayOffset = filters.dayOffset,
             selectedEpochDay = epochDay,
             topPriorities = top3,
             otherTasks = others,
+            allGoals = goalsBundle.goals,
+            filteredGoals = filteredGoals,
+            activeHabitsForGoals = goalsBundle.habits,
+            goalTimeframeFilter = goalsBundle.timeframeFilter,
+            showCompletedGoals = goalsBundle.showCompleted,
             allNotes = notes,
             filteredNotes = filtered,
             noteSearchQuery = filters.searchQuery,
@@ -128,6 +179,13 @@ class PlanNotesViewModel(
         val searchQuery: String,
         val category: String,
         val feedback: String?
+    )
+
+    private data class GoalsBundle(
+        val goals: List<GoalProgressItem>,
+        val habits: List<HabitEntity>,
+        val timeframeFilter: GoalTimeframeFilter,
+        val showCompleted: Boolean
     )
 
     private data class ProtocolBundle(
@@ -186,6 +244,64 @@ class PlanNotesViewModel(
             } else {
                 "Günlük planın hazır!"
             }
+        }
+    }
+
+    // --- Hedefler (Goals) ---
+    fun selectGoalTimeframeFilter(filter: GoalTimeframeFilter) {
+        _goalTimeframeFilter.value = filter
+    }
+
+    fun setShowCompletedGoals(showCompleted: Boolean) {
+        _showCompletedGoals.value = showCompleted
+    }
+
+    fun saveGoal(
+        existing: GoalEntity?,
+        title: String,
+        motivationNote: String,
+        timeframe: GoalTimeframe,
+        metricMode: GoalMetricMode,
+        linkedHabitId: Long?,
+        targetValue: Double,
+        unit: String,
+        startEpochDay: Long,
+        endEpochDay: Long
+    ) {
+        if (title.isBlank()) return
+        viewModelScope.launch {
+            repository.saveGoal(
+                existing = existing,
+                title = title,
+                motivationNote = motivationNote,
+                timeframe = timeframe,
+                metricMode = metricMode,
+                linkedHabitId = linkedHabitId,
+                targetValue = targetValue,
+                unit = unit,
+                startEpochDay = startEpochDay,
+                endEpochDay = endEpochDay
+            )
+            _feedback.value = if (existing == null) "Hedef eklendi." else "Hedef güncellendi."
+        }
+    }
+
+    fun adjustManualGoalProgress(goal: GoalEntity, delta: Double) {
+        viewModelScope.launch {
+            repository.updateManualGoalProgress(goal, (goal.currentManualValue + delta).coerceAtLeast(0.0))
+        }
+    }
+
+    fun toggleGoalCompleted(goal: GoalEntity) {
+        viewModelScope.launch {
+            repository.toggleGoalCompleted(goal)
+        }
+    }
+
+    fun deleteGoal(goalId: Long) {
+        viewModelScope.launch {
+            repository.deleteGoal(goalId)
+            _feedback.value = "Hedef kaldırıldı."
         }
     }
 

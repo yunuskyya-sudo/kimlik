@@ -84,7 +84,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.entity.DailyPlanTaskEntity
+import com.example.data.local.entity.GoalEntity
 import com.example.data.local.entity.PersonalNoteEntity
+import com.example.domain.model.GoalProgressEngine
 import com.example.domain.model.LocalDayHelper
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -117,6 +119,8 @@ fun PlanNotesScreen(
     var readingNote by remember { mutableStateOf<PersonalNoteEntity?>(null) }
     var editingNote by remember { mutableStateOf<PersonalNoteEntity?>(null) }
     var showNoteSheet by remember { mutableStateOf(false) }
+    var editingGoal by remember { mutableStateOf<GoalEntity?>(null) }
+    var showGoalSheet by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.feedbackMessage) {
         val msg = state.feedbackMessage ?: return@LaunchedEffect
@@ -128,18 +132,36 @@ fun PlanNotesScreen(
         modifier = modifier.fillMaxSize(),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
-            if (state.activeTab == PlanNotesTab.NOTES) {
-                FloatingActionButton(
-                    onClick = {
-                        editingNote = null
-                        showNoteSheet = true
-                    },
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.testTag("plan_new_note_fab")
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = "Yeni not oluştur")
+            when (state.activeTab) {
+                PlanNotesTab.NOTES -> {
+                    FloatingActionButton(
+                        onClick = {
+                            editingNote = null
+                            showNoteSheet = true
+                        },
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.testTag("plan_new_note_fab")
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = "Yeni not oluştur")
+                    }
                 }
+
+                PlanNotesTab.GOALS -> {
+                    FloatingActionButton(
+                        onClick = {
+                            editingGoal = null
+                            showGoalSheet = true
+                        },
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.testTag("plan_new_goal_fab")
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = "Yeni hedef oluştur")
+                    }
+                }
+
+                else -> Unit
             }
         }
     ) { innerPadding ->
@@ -180,6 +202,7 @@ fun PlanNotesScreen(
                         Text(
                             text = when (state.activeTab) {
                                 PlanNotesTab.DAILY_PLAN -> "${state.completedTasksCount}/${state.totalTasksCount} Görev"
+                                PlanNotesTab.GOALS -> "${state.activeGoalsCount} Aktif Hedef"
                                 PlanNotesTab.NOTES -> "${state.allNotes.size} Not"
                                 PlanNotesTab.PROTOCOLS -> "${state.completedBlocksCount}/5 Blok"
                             },
@@ -196,47 +219,62 @@ fun PlanNotesScreen(
                     SegmentedButton(
                         selected = state.activeTab == PlanNotesTab.DAILY_PLAN,
                         onClick = { viewModel.selectTab(PlanNotesTab.DAILY_PLAN) },
-                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
-                        icon = {
-                            Icon(
-                                imageVector = Icons.Rounded.EventNote,
-                                contentDescription = null,
-                                modifier = Modifier.size(17.dp)
-                            )
-                        },
+                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 4),
+                        icon = {},
                         modifier = Modifier.testTag("tab_daily_plan")
                     ) {
-                        Text("Plan", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            text = "Plan",
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    SegmentedButton(
+                        selected = state.activeTab == PlanNotesTab.GOALS,
+                        onClick = { viewModel.selectTab(PlanNotesTab.GOALS) },
+                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 4),
+                        icon = {},
+                        modifier = Modifier.testTag("tab_goals")
+                    ) {
+                        Text(
+                            text = "Hedefler",
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                     SegmentedButton(
                         selected = state.activeTab == PlanNotesTab.NOTES,
                         onClick = { viewModel.selectTab(PlanNotesTab.NOTES) },
-                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
-                        icon = {
-                            Icon(
-                                imageVector = Icons.Rounded.Description,
-                                contentDescription = null,
-                                modifier = Modifier.size(17.dp)
-                            )
-                        },
+                        shape = SegmentedButtonDefaults.itemShape(index = 2, count = 4),
+                        icon = {},
                         modifier = Modifier.testTag("tab_personal_notes")
                     ) {
-                        Text("Notlar", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            text = "Notlar",
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                     SegmentedButton(
                         selected = state.activeTab == PlanNotesTab.PROTOCOLS,
                         onClick = { viewModel.selectTab(PlanNotesTab.PROTOCOLS) },
-                        shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
-                        icon = {
-                            Icon(
-                                imageVector = Icons.Rounded.Shield,
-                                contentDescription = null,
-                                modifier = Modifier.size(17.dp)
-                            )
-                        },
+                        shape = SegmentedButtonDefaults.itemShape(index = 3, count = 4),
+                        icon = {},
                         modifier = Modifier.testTag("tab_protocols")
                     ) {
-                        Text("Protokol", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            text = "Protokol",
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
@@ -259,6 +297,39 @@ fun PlanNotesScreen(
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             viewModel.markDayPlannedHabit()
                         }
+                    )
+                }
+
+                PlanNotesTab.GOALS -> {
+                    GoalsTabContent(
+                        state = state,
+                        onSelectTimeframeFilter = viewModel::selectGoalTimeframeFilter,
+                        onSetShowCompleted = viewModel::setShowCompletedGoals,
+                        onOpenNewGoal = {
+                            editingGoal = null
+                            showGoalSheet = true
+                        },
+                        onEditGoal = { goal ->
+                            editingGoal = goal
+                            showGoalSheet = true
+                        },
+                        onApplyQuickTemplate = { tpl ->
+                            val (startDay, endDay) = GoalProgressEngine.defaultPeriodBounds(tpl.timeframe)
+                            viewModel.saveGoal(
+                                existing = null,
+                                title = tpl.title,
+                                motivationNote = tpl.motivation,
+                                timeframe = tpl.timeframe,
+                                metricMode = tpl.metricMode,
+                                linkedHabitId = tpl.linkedHabitId,
+                                targetValue = tpl.targetValue,
+                                unit = tpl.unit,
+                                startEpochDay = startDay,
+                                endEpochDay = endDay
+                            )
+                        },
+                        onAdjustManualProgress = viewModel::adjustManualGoalProgress,
+                        onToggleGoalCompleted = viewModel::toggleGoalCompleted
                     )
                 }
 
@@ -324,6 +395,35 @@ fun PlanNotesScreen(
                 {
                     viewModel.deleteNote(note.id)
                     showNoteSheet = false
+                }
+            }
+        )
+    }
+
+    if (showGoalSheet) {
+        GoalEditorBottomSheet(
+            existing = editingGoal,
+            activeHabits = state.activeHabitsForGoals,
+            onDismiss = { showGoalSheet = false },
+            onSave = { title, motivationNote, timeframe, metricMode, linkedHabitId, targetValue, unit, startEpochDay, endEpochDay ->
+                viewModel.saveGoal(
+                    existing = editingGoal,
+                    title = title,
+                    motivationNote = motivationNote,
+                    timeframe = timeframe,
+                    metricMode = metricMode,
+                    linkedHabitId = linkedHabitId,
+                    targetValue = targetValue,
+                    unit = unit,
+                    startEpochDay = startEpochDay,
+                    endEpochDay = endEpochDay
+                )
+                showGoalSheet = false
+            },
+            onDelete = editingGoal?.let { goal ->
+                {
+                    viewModel.deleteGoal(goal.id)
+                    showGoalSheet = false
                 }
             }
         )

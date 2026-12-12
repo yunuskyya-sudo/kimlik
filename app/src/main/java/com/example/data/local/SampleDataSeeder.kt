@@ -28,6 +28,7 @@ object SampleDataSeeder {
         val awarenessDao = database.awarenessDao()
 
         if (onlyIfEmpty && habitDao.countActiveHabits() > 0 && awarenessDao.countEntries() > 0) {
+            SampleGoalsSeeder.seedIfNeeded(database)
             return false
         }
 
@@ -70,13 +71,16 @@ object SampleDataSeeder {
         )
 
         // 2. Ornek Aliskanliklar (Her biri farkli bir Atomik Aliskanliklar ozelligini sergiler)
-        // A) Goldilocks +%4 Artış Önerisi aktif (son 5 gün üst üste FULL)
+        // A) Goldilocks +%4 Artış Önerisi + Sayısal Hedef (20 sayfa/gün)
         val readingHabitId = habitDao.findActiveHabitByTitle("Her gün kitap oku")?.id ?: run {
             val id = habitDao.insertHabit(
                 HabitEntity(
                     identityId = readerId,
                     type = HabitType.GOOD,
                     title = "Her gün kitap oku",
+                    iconKey = "menu_book",
+                    targetValue = 20.0,
+                    targetUnit = "sayfa",
                     cueTimeMinute = 21 * 60 + 30,
                     cueLocation = "Başucu lambasının yanında",
                     temptationBundle = "Sıcak papatya çayı eşliğinde okumak",
@@ -92,20 +96,118 @@ object SampleDataSeeder {
             habitDao.insertStages(
                 listOf(
                     HabitStageEntity(habitId = id, stageOrder = 1, label = "1. Safha (Çok Kolay)", actionDescription = "Günde 1 sayfa kitap oku"),
-                    HabitStageEntity(habitId = id, stageOrder = 2, label = "2. Safha (Kolay)", actionDescription = "Günde 5 sayfa veya 10 dakika oku"),
-                    HabitStageEntity(habitId = id, stageOrder = 3, label = "3. Safha (Orta)", actionDescription = "Günde 15 sayfa odaklanarak oku")
+                    HabitStageEntity(habitId = id, stageOrder = 2, label = "2. Safha (Kolay)", actionDescription = "Günde 10 sayfa oku"),
+                    HabitStageEntity(habitId = id, stageOrder = 3, label = "3. Safha (Orta)", actionDescription = "Günde 20 sayfa odaklanarak oku")
                 )
             )
-            // Son 21 gunde zengin zincir + son 5 gun ust uste FULL -> Goldilocks +%4 tetiklenir
+            // Son 21 gunde zengin zincir + bugun 25 sayfa
             listOf(20, 19, 18, 16, 15, 14, 13, 11, 10, 9, 8, 6, 4, 3, 2, 1, 0).forEach { offset ->
                 val status = if (offset in 0..4 || offset % 3 != 0) HabitLogStatus.FULL else HabitLogStatus.TWO_MINUTE
+                val pages = when {
+                    offset == 0 -> 25.0
+                    status == HabitLogStatus.FULL -> (20 + (offset % 4) * 5).toDouble()
+                    else -> 8.0
+                }
                 habitDao.upsertLog(
                     HabitLogEntity(
                         habitId = id,
                         dateEpochDay = today - offset,
                         status = status,
+                        measuredValue = pages,
                         votesEarned = 1,
                         perceivedDifficulty = 1
+                    )
+                )
+            }
+            id
+        }
+
+        // A2) Sayısal Kötü Alışkanlık — Sigara (günlük limit ≤ 10 adet)
+        habitDao.findActiveHabitByTitle("Sigara")?.id ?: run {
+            val id = habitDao.insertHabit(
+                HabitEntity(
+                    identityId = athleteId,
+                    type = HabitType.BAD,
+                    title = "Sigara",
+                    iconKey = "smoke_free",
+                    targetValue = 10.0,
+                    targetUnit = "adet",
+                    triggerEnvironmentNote = "Paketi çalışma masamdan uzak bir dolaba koy",
+                    avoidanceBenefitLabel = "Daha rahat nefes ve aylık ciddi tasarruf",
+                    commitmentNote = "Şu anki istek 3 dakika içinde sönecek. Bir bardak soğuk su iç ve nefes al."
+                )
+            )
+            val dailyCounts = listOf(
+                13 to 15.0, 12 to 14.0, 11 to 13.0, 10 to 12.0, 9 to 11.0,
+                8 to 10.0, 7 to 9.0, 6 to 10.0, 5 to 8.0, 4 to 9.0,
+                3 to 8.0, 2 to 7.0, 1 to 7.0, 0 to 6.0
+            )
+            dailyCounts.forEach { (offset, count) ->
+                habitDao.upsertLog(
+                    HabitLogEntity(
+                        habitId = id,
+                        dateEpochDay = today - offset,
+                        status = if (count <= 10.0) HabitLogStatus.AVOIDED else HabitLogStatus.SKIPPED,
+                        measuredValue = count,
+                        votesEarned = if (count <= 10.0) 1 else 0
+                    )
+                )
+            }
+            id
+        }
+
+        // A3) Sayısal İyi Alışkanlık — Günlük su tüketimi (hedef 8 bardak)
+        habitDao.findActiveHabitByTitle("Günlük su tüketimi")?.id ?: run {
+            val id = habitDao.insertHabit(
+                HabitEntity(
+                    identityId = athleteId,
+                    type = HabitType.GOOD,
+                    title = "Günlük su tüketimi",
+                    iconKey = "water_drop",
+                    targetValue = 8.0,
+                    targetUnit = "bardak",
+                    cueTimeMinute = 9 * 60,
+                    cueLocation = "Çalışma masamda cam sürahi",
+                    twoMinuteVersion = "Sadece 1 büyük bardak su iç"
+                )
+            )
+            listOf(
+                10 to 7.0, 9 to 8.0, 8 to 8.0, 7 to 6.0, 6 to 9.0,
+                5 to 8.0, 4 to 8.0, 3 to 7.0, 2 to 8.0, 1 to 9.0, 0 to 5.0
+            ).forEach { (offset, glasses) ->
+                habitDao.upsertLog(
+                    HabitLogEntity(
+                        habitId = id,
+                        dateEpochDay = today - offset,
+                        status = if (glasses >= 8.0) HabitLogStatus.FULL else HabitLogStatus.TWO_MINUTE,
+                        measuredValue = glasses,
+                        votesEarned = 1
+                    )
+                )
+            }
+            id
+        }
+
+        // A4) Kötü Alışkanlık — Oyun oynamamak (Bırakma / Temiz Gün + Dürtü desteği)
+        habitDao.findActiveHabitByTitle("Oyun oynamamak")?.id ?: run {
+            val id = habitDao.insertHabit(
+                HabitEntity(
+                    identityId = mindfulId,
+                    type = HabitType.BAD,
+                    title = "Oyun oynamamak",
+                    iconKey = "sports_esports",
+                    triggerEnvironmentNote = "Akşam 19:00 sonrası bilgisayar yerine kitap veya yürüyüş seç",
+                    avoidanceBenefitLabel = "Haftada +12 saat gerçek odak ve huzurlu zihin",
+                    commitmentNote = "Kısa dopamin yerine uzun vadeli özgürlüğümü seçiyorum."
+                )
+            )
+            listOf(10, 9, 8, 6, 5, 4, 3, 2, 1).forEach { offset ->
+                habitDao.upsertLog(
+                    HabitLogEntity(
+                        habitId = id,
+                        dateEpochDay = today - offset,
+                        status = HabitLogStatus.AVOIDED,
+                        votesEarned = 1
                     )
                 )
             }
@@ -349,6 +451,9 @@ object SampleDataSeeder {
             )
         )
 
+        // 6. Ornek Hedefler (4 zaman dilimi + aliskanliga bagli & serbest)
+        SampleGoalsSeeder.seedIfNeeded(database)
+
         return true
     }
 
@@ -364,6 +469,9 @@ object SampleDataSeeder {
 
     private val SAMPLE_HABIT_TITLES = listOf(
         "Her gün kitap oku",
+        "Sigara",
+        "Günlük su tüketimi",
+        "Oyun oynamamak",
         "Sabah yürüyüşü ve esneme",
         "3 derin nefes molası",
         "Yatakta telefon kaydırmamak"

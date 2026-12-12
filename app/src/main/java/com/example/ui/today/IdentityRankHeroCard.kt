@@ -1,7 +1,16 @@
 package com.example.ui.today
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +29,7 @@ import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CardGiftcard
 import androidx.compose.material.icons.rounded.FitnessCenter
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.MilitaryTech
 import androidx.compose.material.icons.rounded.Psychology
@@ -31,16 +41,20 @@ import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -72,6 +86,11 @@ internal fun pillarIcon(type: CharacterPillarType): ImageVector = when (type) {
     CharacterPillarType.STABILITY -> Icons.Rounded.LocalFireDepartment
 }
 
+/**
+ * Acilip kapanabilen (collapsible) profesyonel Seviye / Kimlik Evrimi karti:
+ * - Kapaliyken: tek bakista Evre, canli guc, gunluk ozet, ince ilerleme cubugu ve acma oku
+ * - Acildiginda: sonraki evre detayi, 4 sutunlu karakter dengesi ve yol haritasi / odul erisimi
+ */
 @Composable
 fun IdentityRankHeroCard(
     evolution: IdentityEvolutionSnapshot,
@@ -81,6 +100,8 @@ fun IdentityRankHeroCard(
     monkModeStartEpochDay: Long,
     customNextReward: String,
     cardStyle: CardDesignStyle,
+    isExpanded: Boolean,
+    onToggleExpanded: () -> Unit,
     onOpenRoadmap: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -96,7 +117,7 @@ fun IdentityRankHeroCard(
 
     val gradient = Brush.linearGradient(
         colors = listOf(
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isExpanded) 0.68f else 0.50f),
             MaterialTheme.colorScheme.surfaceContainerLow
         )
     )
@@ -105,7 +126,7 @@ fun IdentityRankHeroCard(
     val statusBadgeBg = when (evolution.decayState) {
         DecayState.DECAYING -> MaterialTheme.colorScheme.errorContainer
         DecayState.REST_DAY_SHIELD -> MaterialTheme.colorScheme.secondaryContainer
-        else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+        else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)
     }
     val statusBadgeFg = when (evolution.decayState) {
         DecayState.DECAYING -> MaterialTheme.colorScheme.onErrorContainer
@@ -120,19 +141,24 @@ fun IdentityRankHeroCard(
         DecayState.ACTIVE_MOMENTUM -> Icons.Rounded.Bolt
     }
     val statusBadgeLabel = when (evolution.decayState) {
-        DecayState.REST_DAY_SHIELD -> "Şarj Kalkanı"
-        DecayState.TWO_MIN_SHIELD -> "2 Dk Kalkanı"
-        DecayState.GRACE_DAY_1 -> "1. Gün Kalkanı"
-        DecayState.DECAYING -> "Aşınma (${evolution.consecutiveMissedDays}g)"
+        DecayState.REST_DAY_SHIELD -> "Şarj"
+        DecayState.TWO_MIN_SHIELD -> "2 Dk"
+        DecayState.GRACE_DAY_1 -> "Kalkan"
+        DecayState.DECAYING -> "-${evolution.consecutiveMissedDays}g"
         DecayState.ACTIVE_MOMENTUM -> if (evolution.todayCapReached) {
-            "Tavan Tamam ✓"
+            "Tavan ✓"
         } else {
             "+${evolution.todayEarnedPower}/${evolution.todayDailyCap}"
         }
     }
 
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (isExpanded) 180f else 0f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "rank_chevron_rotation"
+    )
+
     Card(
-        onClick = onOpenRoadmap,
         modifier = modifier
             .fillMaxWidth()
             .testTag("identity_rank_hero_card"),
@@ -143,260 +169,331 @@ fun IdentityRankHeroCard(
             color = if (isDecaying) {
                 MaterialTheme.colorScheme.error.copy(alpha = 0.4f)
             } else {
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
             }
         ),
         elevation = CardDefaults.cardElevation(
-            defaultElevation = if (cardStyle == CardDesignStyle.SOFT_ELEVATED) 2.dp else 0.dp
+            defaultElevation = if (cardStyle == CardDesignStyle.SOFT_ELEVATED) 1.5.dp else 0.dp
         )
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(gradient)
-                .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // 1. Ust Satir: Kimlik Evresi Rozeti + Canli Guc + Asinma/Kalkan Durumu
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            // Her zaman gorunen kompakt & zarif Seviye Baslik Satiri (dokununca acilir/kapanir)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onToggleExpanded)
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                    .testTag("rank_card_expand_toggle"),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Surface(
-                    shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = stageIcon(currentStage),
-                            contentDescription = "Evre ${currentStage.romanNumeral}",
-                            modifier = Modifier.size(25.dp)
-                        )
-                    }
-                }
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = "EVRE ${currentStage.romanNumeral}",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Text(
-                            text = "•",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = "${evolution.livePower} Güç",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Text(
-                        text = currentStage.title,
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    color = statusBadgeBg,
-                    border = BorderStroke(1.dp, statusBadgeFg.copy(alpha = 0.28f))
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = statusBadgeIcon,
-                            contentDescription = null,
-                            tint = statusBadgeFg,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            text = statusBadgeLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = statusBadgeFg
-                        )
-                    }
-                }
-            }
-
-            // 2. Evre Ilerleme Cubugu (+ Eger zirveden dusulduyse Toparlanma Ivmesi notu)
-            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = when {
-                            evolution.isDemotedFromPeak ->
-                                "Zirven: ${evolution.peakStage.title} (Dönüşte +%20 ivme)"
-                            nextStage != null ->
-                                "Sonraki: ${nextStage.title}"
-                            else ->
-                                "Zirve Kimlik Evresi"
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = if (nextStage != null) {
-                            "${evolution.remainingToNext} güç (%${(evolution.stageProgress * 100f).roundToInt()})"
-                        } else {
-                            "%100"
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-                LinearProgressIndicator(
-                    progress = { evolution.stageProgress },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(7.dp)
-                        .clip(MaterialTheme.shapes.small),
-                    trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.75f)
-                )
-            }
-
-            // 3. 4 Sutunlu Karakter Dengesi (Beden • Zihin • Cerceve • Istikrar)
-            Surface(
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.64f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "4 Sütunlu Karakter Dengesi",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = if (monkDay > 0) {
-                                "Denge %${evolution.overallBalancePercent} • Rahip $monkDay/21"
-                            } else {
-                                "Bugün $completedToday/$totalHabits • Seri ${bestActiveStreak}g"
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        evolution.pillars.forEach { pillar ->
-                            PillarMiniColumn(
-                                pillar = pillar,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                }
-            }
-
-            // 4. Yuksek Getirili Odul + 7 Gun Kalicilik Kilidi Seridi
-            Surface(
-                shape = MaterialTheme.shapes.medium,
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.76f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        modifier = Modifier.size(30.dp)
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(40.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = if (evolution.rewardUnlocked) Icons.Rounded.AutoAwesome else Icons.Rounded.CardGiftcard,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp)
+                                imageVector = stageIcon(currentStage),
+                                contentDescription = "Evre ${currentStage.romanNumeral}",
+                                modifier = Modifier.size(21.dp)
                             )
                         }
                     }
-                    Column(modifier = Modifier.weight(1f)) {
+
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(1.dp)
+                    ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             Text(
-                                text = if (evolution.rewardUnlocked) {
-                                    "Ödül Kilidi Açıldı ✓"
-                                } else {
-                                    "Kalıcılık ${evolution.retentionDaysInStage}/${evolution.retentionTargetDays}g"
-                                },
+                                text = "EVRE ${currentStage.romanNumeral}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
                             )
                             Text(
-                                text = "• Yüksek Getirili Ödül",
+                                text = "•",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            Text(
+                                text = "${evolution.livePower} Güç",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (totalHabits > 0) {
+                                Text(
+                                    text = "• $completedToday/$totalHabits",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
                         }
                         Text(
-                            text = activeRewardText,
-                            style = MaterialTheme.typography.bodySmall,
+                            text = currentStage.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                        contentDescription = "Kimlik evrimi ve denge panelini aç",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
+
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = statusBadgeBg,
+                        border = BorderStroke(1.dp, statusBadgeFg.copy(alpha = 0.26f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Icon(
+                                imageVector = statusBadgeIcon,
+                                contentDescription = null,
+                                tint = statusBadgeFg,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = statusBadgeLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = statusBadgeFg
+                            )
+                        }
+                    }
+
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = if (isExpanded) "Seviye detayını kapat" else "Seviye detayını aç",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .rotate(chevronRotation)
+                            )
+                        }
+                    }
+                }
+
+                // Kapali durumda incecik, sik bir seviye cubugu
+                if (!isExpanded) {
+                    LinearProgressIndicator(
+                        progress = { evolution.stageProgress },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .clip(MaterialTheme.shapes.small),
+                        trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
+                        strokeCap = StrokeCap.Round
                     )
+                }
+            }
+
+            // Acilir Detay Paneli: Ilerleme, 4 Sutunlu Karakter Dengesi ve Odul / Yol Haritasi
+            AnimatedVisibility(
+                visible = isExpanded,
+                enter = expandVertically(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(),
+                exit = shrinkVertically(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) + fadeOut()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 14.dp, end = 14.dp, bottom = 14.dp)
+                        .testTag("rank_card_expanded_content"),
+                    verticalArrangement = Arrangement.spacedBy(11.dp)
+                ) {
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                    )
+
+                    // 1. Evre Ilerleme Cubugu
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = when {
+                                    evolution.isDemotedFromPeak ->
+                                        "Zirven: ${evolution.peakStage.title} (Dönüşte +%20 ivme)"
+                                    nextStage != null ->
+                                        "Sonraki: ${nextStage.title}"
+                                    else ->
+                                        "Zirve Kimlik Evresi"
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = if (nextStage != null) {
+                                    "${evolution.remainingToNext} güç (%${(evolution.stageProgress * 100f).roundToInt()})"
+                                } else {
+                                    "%100"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        LinearProgressIndicator(
+                            progress = { evolution.stageProgress },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(7.dp)
+                                .clip(MaterialTheme.shapes.small),
+                            trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.75f),
+                            strokeCap = StrokeCap.Round
+                        )
+                    }
+
+                    // 2. 4 Sutunlu Karakter Dengesi
+                    Surface(
+                        shape = MaterialTheme.shapes.large,
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.64f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "4 Sütunlu Karakter Dengesi",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = if (monkDay > 0) {
+                                        "Denge %${evolution.overallBalancePercent} • Rahip $monkDay/21"
+                                    } else {
+                                        "Bugün $completedToday/$totalHabits • Seri ${bestActiveStreak}g"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                evolution.pillars.forEach { pillar ->
+                                    PillarMiniColumn(
+                                        pillar = pillar,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // 3. Odul & Yol Haritasi Kisa Yolu (dokununca tam yol haritasi acilir)
+                    Surface(
+                        onClick = onOpenRoadmap,
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("rank_card_open_roadmap")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                modifier = Modifier.size(30.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = if (evolution.rewardUnlocked) Icons.Rounded.AutoAwesome else Icons.Rounded.CardGiftcard,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = if (evolution.rewardUnlocked) {
+                                            "Ödül Kilidi Açıldı ✓"
+                                        } else {
+                                            "Kalıcılık ${evolution.retentionDaysInStage}/${evolution.retentionTargetDays}g"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "• Yol Haritası",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Text(
+                                    text = activeRewardText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                contentDescription = "Kimlik evrimi yol haritasını aç",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -436,7 +533,8 @@ private fun PillarMiniColumn(
                 .fillMaxWidth()
                 .height(5.dp)
                 .clip(MaterialTheme.shapes.small),
-            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            strokeCap = StrokeCap.Round
         )
         Text(
             text = "%${pillar.percent}",

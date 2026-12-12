@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.SelfImprovement
@@ -38,10 +39,13 @@ import androidx.compose.material.icons.rounded.Spa
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.TrendingDown
 import androidx.compose.material.icons.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
@@ -125,15 +129,20 @@ fun TodayScreen(
                 contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // Sade Editorial Ust Baslik (Tarih + baslik + tek dokunus Durtu + siralama dugmesi)
+                // Sade Editorial Ust Baslik (Tarih + baslik + tek dokunus Durtu + gorunum duzeni + siralama)
                 item(key = "editorial_header") {
                     TodayEditorialHeader(
                         dateLabel = todayFormatted,
+                        currentLayoutStyle = state.preferences.habitLayoutStyle,
                         canReorder = state.habits.size > 1,
                         isReorderMode = isReorderMode,
                         onOpenUrge = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             viewModel.openGeneralUrgeDelay()
+                        },
+                        onSelectLayoutStyle = { style ->
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.setHabitLayoutStyle(style)
                         },
                         onToggleReorder = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -151,6 +160,11 @@ fun TodayScreen(
                         monkModeStartEpochDay = state.preferences.monkModeStartEpochDay,
                         customNextReward = state.preferences.nextRankRewardText,
                         cardStyle = state.preferences.cardDesignStyle,
+                        isExpanded = state.preferences.rankCardExpanded,
+                        onToggleExpanded = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.setRankCardExpanded(!state.preferences.rankCardExpanded)
+                        },
                         onOpenRoadmap = { showRankRoadmap = true }
                     )
                 }
@@ -179,7 +193,8 @@ fun TodayScreen(
                 if (state.habits.isEmpty()) {
                     item(key = "empty_habits") {
                         EmptyHabitsCard(
-                            onCreateHabit = onOpenHabitWizard
+                            onCreateHabit = onOpenHabitWizard,
+                            onLoadSampleData = viewModel::loadSampleData
                         )
                     }
                 } else if (isReorderMode) {
@@ -242,6 +257,36 @@ fun TodayScreen(
                     }
                 } else {
                     when (state.preferences.habitLayoutStyle) {
+                        HabitLayoutStyle.DIRECT_INPUT -> {
+                            item(key = "direct_input_header") {
+                                DirectInputListHeader(
+                                    completedCount = state.completedTodayCount,
+                                    totalCount = state.totalHabitsCount
+                                )
+                            }
+                            items(state.habits, key = { it.habit.id }) { item ->
+                                DirectInputHabitRow(
+                                    item = item,
+                                    cardStyle = state.preferences.cardDesignStyle,
+                                    isHighlighted = state.highlightedHabitId == item.habit.id,
+                                    onOpenQuickModal = { quickCheckInHabitId = item.habit.id },
+                                    onCompletePrimary = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        val status = if (item.habit.type == HabitType.BAD) HabitLogStatus.AVOIDED else HabitLogStatus.FULL
+                                        viewModel.toggleHabit(item, status)
+                                    },
+                                    onMarkNo = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        viewModel.toggleHabitNo(item)
+                                    },
+                                    onAutoSaveNumericValue = { newVal ->
+                                        viewModel.saveTodayNumericValue(item, newVal)
+                                    },
+                                    modifier = Modifier.animateItem()
+                                )
+                            }
+                        }
+
                         HabitLayoutStyle.QUICK_ENTRY -> {
                             items(state.habits, key = { it.habit.id }) { item ->
                                 QuickEntryHabitRow(
@@ -532,11 +577,15 @@ fun TodayScreen(
 @Composable
 private fun TodayEditorialHeader(
     dateLabel: String,
+    currentLayoutStyle: HabitLayoutStyle,
     canReorder: Boolean,
     isReorderMode: Boolean,
     onOpenUrge: () -> Unit,
+    onSelectLayoutStyle: (HabitLayoutStyle) -> Unit,
     onToggleReorder: () -> Unit
 ) {
+    var showLayoutMenu by remember { mutableStateOf(false) }
+
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -560,11 +609,11 @@ private fun TodayEditorialHeader(
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             FilledTonalButton(
                 onClick = onOpenUrge,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                 colors = ButtonDefaults.filledTonalButtonColors(
                     containerColor = MaterialTheme.colorScheme.secondaryContainer,
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer
@@ -574,13 +623,76 @@ private fun TodayEditorialHeader(
                 Icon(
                     imageVector = Icons.Rounded.SelfImprovement,
                     contentDescription = null,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(17.dp)
                 )
-                Spacer(Modifier.width(5.dp))
+                Spacer(Modifier.width(4.dp))
                 Text(
                     text = "Dürtü",
-                    style = MaterialTheme.typography.labelLarge
+                    style = MaterialTheme.typography.labelMedium
                 )
+            }
+
+            // Tek dokunusla Aliskanlik Ekran Duzeni secici
+            Box {
+                FilledTonalIconButton(
+                    onClick = { showLayoutMenu = true },
+                    modifier = Modifier
+                        .size(44.dp)
+                        .testTag("today_layout_menu_btn")
+                ) {
+                    Icon(
+                        imageVector = if (currentLayoutStyle == HabitLayoutStyle.DIRECT_INPUT) {
+                            Icons.Rounded.EditNote
+                        } else {
+                            Icons.Rounded.ViewAgenda
+                        },
+                        contentDescription = "Alışkanlık ekran düzenini değiştir",
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                DropdownMenu(
+                    expanded = showLayoutMenu,
+                    onDismissRequest = { showLayoutMenu = false }
+                ) {
+                    HabitLayoutStyle.entries.forEach { style ->
+                        val selected = style == currentLayoutStyle
+                        DropdownMenuItem(
+                            text = {
+                                Column {
+                                    Text(
+                                        text = style.displayName,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = style.description,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            },
+                            trailingIcon = if (selected) {
+                                {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = "Seçili",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            } else null,
+                            onClick = {
+                                showLayoutMenu = false
+                                onSelectLayoutStyle(style)
+                            },
+                            modifier = Modifier.testTag("today_layout_item_${style.name.lowercase()}")
+                        )
+                    }
+                }
             }
 
             if (canReorder) {
@@ -1325,7 +1437,8 @@ private fun BentoHabitTile(
 
 @Composable
 private fun EmptyHabitsCard(
-    onCreateHabit: () -> Unit
+    onCreateHabit: () -> Unit,
+    onLoadSampleData: () -> Unit
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -1351,18 +1464,29 @@ private fun EmptyHabitsCard(
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "İlk alışkanlığını oluştur veya Ayarlar > Veri sekmesinden Excel (CSV) dosyanı yükle.",
+                text = "İlk alışkanlığını oluştur, örnek verileri yükle veya Ayarlar > Veri sekmesinden Excel dosyanı aktar.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.height(16.dp))
-            Button(
-                onClick = onCreateHabit,
-                modifier = Modifier.testTag("empty_create_habit_btn")
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.today_add_habit))
+                FilledTonalButton(
+                    onClick = onLoadSampleData,
+                    modifier = Modifier.testTag("empty_load_sample_habits_btn")
+                ) {
+                    Text("Örnek Veri Yükle")
+                }
+                Button(
+                    onClick = onCreateHabit,
+                    modifier = Modifier.testTag("empty_create_habit_btn")
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.today_add_habit))
+                }
             }
         }
     }

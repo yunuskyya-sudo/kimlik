@@ -23,6 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material.icons.rounded.ViewStream
@@ -97,9 +98,16 @@ fun AppearanceStudioSheet(
                 )
             }
 
-            // 1. Aliskanlik Gorunum Modu (2x2 izgarada 4 duzen)
+            // 1. Aliskanlik Gorunum Modu
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Alışkanlık Görünüm Düzeni", style = MaterialTheme.typography.titleSmall)
+                LayoutOptionTile(
+                    style = HabitLayoutStyle.DIRECT_INPUT,
+                    icon = Icons.Rounded.EditNote,
+                    selected = preferences.habitLayoutStyle == HabitLayoutStyle.DIRECT_INPUT,
+                    onClick = { onSelectLayout(HabitLayoutStyle.DIRECT_INPUT) },
+                    modifier = Modifier.fillMaxWidth().testTag("layout_opt_direct")
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)

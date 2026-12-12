@@ -1,5 +1,7 @@
 package com.example.data.repository
 
+import com.example.data.local.GoalMetricMode
+import com.example.data.local.GoalTimeframe
 import com.example.data.local.HabitLogStatus
 import com.example.data.local.HabitType
 import com.example.data.local.dao.AwarenessDao
@@ -7,12 +9,15 @@ import com.example.data.local.dao.HabitDao
 import com.example.data.local.dao.PlanAndReviewDao
 import com.example.data.local.entity.CookieJarEntryEntity
 import com.example.data.local.entity.DailyPlanTaskEntity
+import com.example.data.local.entity.GoalEntity
 import com.example.data.local.entity.HabitEntity
 import com.example.data.local.entity.HabitLogEntity
 import com.example.data.local.entity.PersonalNoteEntity
 import com.example.data.local.entity.WeeklyReviewEntity
 import com.example.data.preferences.UserPreferences
 import com.example.data.preferences.UserPreferencesStore
+import com.example.domain.model.GoalProgressEngine
+import com.example.domain.model.GoalProgressItem
 import com.example.domain.model.LocalDayHelper
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -248,6 +253,94 @@ class PlanAndInsightsRepository(
             todayEpochDay = LocalDayHelper.todayEpochDay(),
             blockBitIndex = blockBitIndex
         )
+    }
+
+    // --- Goals (Hedefler) ---
+    fun observeActiveHabitsForGoals(): Flow<List<HabitEntity>> = habitDao.observeActiveHabits()
+
+    fun observeGoalProgressItems(): Flow<List<GoalProgressItem>> = combine(
+        planAndReviewDao.observeAllGoals(),
+        habitDao.observeActiveHabits(),
+        habitDao.observeAllLogs()
+    ) { goals, habits, logs ->
+        val habitById = habits.associateBy { it.id }
+        val today = LocalDayHelper.todayEpochDay()
+        goals.map { goal ->
+            GoalProgressEngine.evaluate(
+                goal = goal,
+                linkedHabit = goal.linkedHabitId?.let { habitById[it] },
+                habitLogs = logs,
+                todayEpochDay = today
+            )
+        }
+    }
+
+    suspend fun saveGoal(
+        existing: GoalEntity?,
+        title: String,
+        motivationNote: String,
+        timeframe: GoalTimeframe,
+        metricMode: GoalMetricMode,
+        linkedHabitId: Long?,
+        targetValue: Double,
+        unit: String,
+        startEpochDay: Long,
+        endEpochDay: Long
+    ): Long {
+        val now = System.currentTimeMillis()
+        val cleanTarget = if (metricMode == GoalMetricMode.REDUCE_AVG_UNDER) {
+            targetValue.coerceAtLeast(0.0)
+        } else {
+            targetValue.coerceAtLeast(1.0)
+        }
+        val cleanEnd = endEpochDay.coerceAtLeast(startEpochDay)
+        return planAndReviewDao.upsertGoal(
+            GoalEntity(
+                id = existing?.id ?: 0L,
+                title = title.trim(),
+                motivationNote = motivationNote.trim(),
+                timeframe = timeframe,
+                metricMode = metricMode,
+                linkedHabitId = if (metricMode == GoalMetricMode.MANUAL_PROGRESS) null else linkedHabitId,
+                targetValue = cleanTarget,
+                currentManualValue = existing?.currentManualValue ?: 0.0,
+                unit = unit.trim(),
+                startEpochDay = startEpochDay,
+                endEpochDay = cleanEnd,
+                isCompleted = existing?.isCompleted ?: false,
+                completedAt = existing?.completedAt,
+                createdAt = existing?.createdAt ?: now,
+                updatedAt = now
+            )
+        )
+    }
+
+    suspend fun updateManualGoalProgress(goal: GoalEntity, newValue: Double) {
+        val now = System.currentTimeMillis()
+        val clamped = newValue.coerceAtLeast(0.0)
+        val reached = goal.targetValue > 0.0 && clamped >= goal.targetValue
+        planAndReviewDao.updateGoalManualProgress(
+            goalId = goal.id,
+            value = clamped,
+            isCompleted = reached,
+            completedAt = if (reached) (goal.completedAt ?: now) else null,
+            updatedAt = now
+        )
+    }
+
+    suspend fun toggleGoalCompleted(goal: GoalEntity) {
+        val now = System.currentTimeMillis()
+        val nextCompleted = !goal.isCompleted
+        planAndReviewDao.setGoalCompleted(
+            goalId = goal.id,
+            completed = nextCompleted,
+            completedAt = if (nextCompleted) now else null,
+            updatedAt = now
+        )
+    }
+
+    suspend fun deleteGoal(goalId: Long) {
+        planAndReviewDao.deleteGoal(goalId)
     }
 
     fun observeCookieJarEntries(): Flow<List<CookieJarEntryEntity>> =

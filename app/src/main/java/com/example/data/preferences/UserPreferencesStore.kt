@@ -57,9 +57,10 @@ enum class HabitLayoutStyle(
     val displayName: String,
     val description: String
 ) {
-    QUICK_ENTRY("Hızlı Giriş", "Evet/Hayır veya sayısal değeri listeden direkt gir"),
+    DIRECT_INPUT("Ad & Girdi", "Alışkanlık adı ve doğrudan anında girdi alanı"),
+    QUICK_ENTRY("Hızlı Giriş", "Özet satır ve tek dokunuşla kontrol ekranı"),
     EDITORIAL_CARD("Detaylı Kart", "28 günlük zincir, kalkan ve tam bağlam"),
-    COMPACT_LIST("Kompakt Liste", "Tek satırda sade odak ve hızlı işaretleme"),
+    COMPACT_LIST("Kompakt Liste", "Tek satırda 7 günlük iz ve hızlı işaretleme"),
     BENTO_GRID("Vitrin Izgara", "2 sütunlu modern kartlar ve seri göstergesi")
 }
 
@@ -75,8 +76,9 @@ data class UserPreferences(
     val onboardingCompleted: Boolean = false,
     val themePreference: ThemePreference = ThemePreference.SYSTEM,
     val colorPalette: AppColorPalette = AppColorPalette.GLOBAL_SLATE,
-    val habitLayoutStyle: HabitLayoutStyle = HabitLayoutStyle.QUICK_ENTRY,
+    val habitLayoutStyle: HabitLayoutStyle = HabitLayoutStyle.DIRECT_INPUT,
     val cardDesignStyle: CardDesignStyle = CardDesignStyle.SOFT_ELEVATED,
+    val rankCardExpanded: Boolean = false,
     val dynamicColorEnabled: Boolean = false,
     val screenPrivacyEnabled: Boolean = false,
     val hapticFeedbackEnabled: Boolean = true,
@@ -85,6 +87,8 @@ data class UserPreferences(
     val initialSampleHandled: Boolean = false,
     val personalHabitsImported: Boolean = false,
     val handbookNotesSeeded: Boolean = false,
+    val sampleGoalsSeeded: Boolean = false,
+    val sampleHabitsAutoSeededV2: Boolean = false,
     val cigarettePackPriceTl: Double = 85.0,
     val cigarettesPerPack: Int = 20,
     val smokingBaselinePerDay: Int = 20,
@@ -111,6 +115,7 @@ class UserPreferencesStore(private val context: Context) {
         val COLOR_PALETTE = stringPreferencesKey("color_palette")
         val HABIT_LAYOUT_STYLE = stringPreferencesKey("habit_layout_style")
         val CARD_DESIGN_STYLE = stringPreferencesKey("card_design_style")
+        val RANK_CARD_EXPANDED = booleanPreferencesKey("rank_card_expanded")
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         val SCREEN_PRIVACY = booleanPreferencesKey("screen_privacy")
         val HAPTIC_FEEDBACK = booleanPreferencesKey("haptic_feedback")
@@ -119,6 +124,8 @@ class UserPreferencesStore(private val context: Context) {
         val INITIAL_SAMPLE_HANDLED = booleanPreferencesKey("initial_sample_handled")
         val PERSONAL_HABITS_IMPORTED = booleanPreferencesKey("personal_habits_imported")
         val HANDBOOK_NOTES_SEEDED = booleanPreferencesKey("handbook_notes_seeded")
+        val SAMPLE_GOALS_SEEDED = booleanPreferencesKey("sample_goals_seeded")
+        val SAMPLE_HABITS_AUTO_SEEDED_V2 = booleanPreferencesKey("sample_habits_auto_seeded_v2")
         val CIGARETTE_PACK_PRICE_TL = doublePreferencesKey("cigarette_pack_price_tl")
         val CIGARETTES_PER_PACK = intPreferencesKey("cigarettes_per_pack")
         val SMOKING_BASELINE_PER_DAY = intPreferencesKey("smoking_baseline_per_day")
@@ -149,11 +156,12 @@ class UserPreferencesStore(private val context: Context) {
             }.getOrDefault(ThemePreference.SYSTEM),
             colorPalette = AppColorPalette.fromStoredName(prefs[Keys.COLOR_PALETTE]),
             habitLayoutStyle = runCatching {
-                HabitLayoutStyle.valueOf(prefs[Keys.HABIT_LAYOUT_STYLE] ?: HabitLayoutStyle.QUICK_ENTRY.name)
-            }.getOrDefault(HabitLayoutStyle.QUICK_ENTRY),
+                HabitLayoutStyle.valueOf(prefs[Keys.HABIT_LAYOUT_STYLE] ?: HabitLayoutStyle.DIRECT_INPUT.name)
+            }.getOrDefault(HabitLayoutStyle.DIRECT_INPUT),
             cardDesignStyle = runCatching {
                 CardDesignStyle.valueOf(prefs[Keys.CARD_DESIGN_STYLE] ?: CardDesignStyle.SOFT_ELEVATED.name)
             }.getOrDefault(CardDesignStyle.SOFT_ELEVATED),
+            rankCardExpanded = prefs[Keys.RANK_CARD_EXPANDED] ?: false,
             dynamicColorEnabled = prefs[Keys.DYNAMIC_COLOR] ?: false,
             screenPrivacyEnabled = prefs[Keys.SCREEN_PRIVACY] ?: false,
             hapticFeedbackEnabled = prefs[Keys.HAPTIC_FEEDBACK] ?: true,
@@ -162,6 +170,8 @@ class UserPreferencesStore(private val context: Context) {
             initialSampleHandled = prefs[Keys.INITIAL_SAMPLE_HANDLED] ?: false,
             personalHabitsImported = prefs[Keys.PERSONAL_HABITS_IMPORTED] ?: false,
             handbookNotesSeeded = prefs[Keys.HANDBOOK_NOTES_SEEDED] ?: false,
+            sampleGoalsSeeded = prefs[Keys.SAMPLE_GOALS_SEEDED] ?: false,
+            sampleHabitsAutoSeededV2 = prefs[Keys.SAMPLE_HABITS_AUTO_SEEDED_V2] ?: false,
             cigarettePackPriceTl = prefs[Keys.CIGARETTE_PACK_PRICE_TL] ?: 85.0,
             cigarettesPerPack = prefs[Keys.CIGARETTES_PER_PACK] ?: 20,
             smokingBaselinePerDay = prefs[Keys.SMOKING_BASELINE_PER_DAY] ?: 20,
@@ -222,6 +232,10 @@ class UserPreferencesStore(private val context: Context) {
         context.userPreferencesDataStore.edit { it[Keys.CARD_DESIGN_STYLE] = style.name }
     }
 
+    suspend fun setRankCardExpanded(expanded: Boolean) {
+        context.userPreferencesDataStore.edit { it[Keys.RANK_CARD_EXPANDED] = expanded }
+    }
+
     suspend fun setDynamicColorEnabled(enabled: Boolean) {
         context.userPreferencesDataStore.edit { it[Keys.DYNAMIC_COLOR] = enabled }
     }
@@ -252,6 +266,14 @@ class UserPreferencesStore(private val context: Context) {
 
     suspend fun setHandbookNotesSeeded(seeded: Boolean) {
         context.userPreferencesDataStore.edit { it[Keys.HANDBOOK_NOTES_SEEDED] = seeded }
+    }
+
+    suspend fun setSampleGoalsSeeded(seeded: Boolean) {
+        context.userPreferencesDataStore.edit { it[Keys.SAMPLE_GOALS_SEEDED] = seeded }
+    }
+
+    suspend fun setSampleHabitsAutoSeededV2(seeded: Boolean) {
+        context.userPreferencesDataStore.edit { it[Keys.SAMPLE_HABITS_AUTO_SEEDED_V2] = seeded }
     }
 
     suspend fun setSmokingSavingsConfig(

@@ -158,6 +158,10 @@ class TodayViewModel(
         viewModelScope.launch { preferencesStore.setCardDesignStyle(style) }
     }
 
+    fun setRankCardExpanded(expanded: Boolean) {
+        viewModelScope.launch { preferencesStore.setRankCardExpanded(expanded) }
+    }
+
     fun setThemePreference(pref: ThemePreference) {
         viewModelScope.launch { preferencesStore.setThemePreference(pref) }
     }

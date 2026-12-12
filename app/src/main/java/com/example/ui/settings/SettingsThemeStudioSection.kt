@@ -22,6 +22,7 @@ import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.LightMode
@@ -190,6 +191,7 @@ fun SettingsThemeStudioSection(
                 )
 
                 val layoutItems = listOf(
+                    Triple(HabitLayoutStyle.DIRECT_INPUT, Icons.Rounded.EditNote, "Alışkanlık adı + girdi"),
                     Triple(HabitLayoutStyle.QUICK_ENTRY, Icons.Rounded.Checklist, "Tek dokunuş hızlı giriş"),
                     Triple(HabitLayoutStyle.EDITORIAL_CARD, Icons.Rounded.ViewAgenda, "28 gün zincir + bağlam"),
                     Triple(HabitLayoutStyle.COMPACT_LIST, Icons.Rounded.ViewStream, "Sade tek satır odak"),
@@ -213,6 +215,9 @@ fun SettingsThemeStudioSection(
                                         .weight(1f)
                                         .testTag("settings_layout_${style.name.lowercase()}")
                                 )
+                            }
+                            if (rowItems.size == 1) {
+                                Spacer(Modifier.weight(1f))
                             }
                         }
                     }

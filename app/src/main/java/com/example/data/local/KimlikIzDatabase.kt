@@ -18,6 +18,7 @@ import com.example.data.local.entity.CookieJarEntryEntity
 import com.example.data.local.entity.DailyPlanTaskEntity
 import com.example.data.local.entity.EmotionEntity
 import com.example.data.local.entity.EntryEmotionCrossRef
+import com.example.data.local.entity.GoalEntity
 import com.example.data.local.entity.HabitEntity
 import com.example.data.local.entity.HabitLogEntity
 import com.example.data.local.entity.HabitStackEntity
@@ -51,9 +52,10 @@ import com.example.data.local.entity.WeeklyReviewEntity
         DailyPlanTaskEntity::class,
         PersonalNoteEntity::class,
         WeeklyReviewEntity::class,
-        CookieJarEntryEntity::class
+        CookieJarEntryEntity::class,
+        GoalEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -153,6 +155,38 @@ abstract class KimlikIzDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_5_6 = object : androidx.room.migration.Migration(5, 6) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `goals` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `motivationNote` TEXT NOT NULL,
+                        `timeframe` TEXT NOT NULL,
+                        `metricMode` TEXT NOT NULL,
+                        `linkedHabitId` INTEGER,
+                        `targetValue` REAL NOT NULL,
+                        `currentManualValue` REAL NOT NULL,
+                        `unit` TEXT NOT NULL,
+                        `startEpochDay` INTEGER NOT NULL,
+                        `endEpochDay` INTEGER NOT NULL,
+                        `isCompleted` INTEGER NOT NULL,
+                        `completedAt` INTEGER,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE INDEX IF NOT EXISTS `index_goals_isCompleted_endEpochDay`
+                    ON `goals` (`isCompleted`, `endEpochDay`)
+                    """.trimIndent()
+                )
+            }
+        }
+
         @Volatile
         private var INSTANCE: KimlikIzDatabase? = null
 
@@ -163,7 +197,7 @@ abstract class KimlikIzDatabase : RoomDatabase() {
                     KimlikIzDatabase::class.java,
                     "kimlik_iz_offline.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                     .build()
                     .also { INSTANCE = it }
             }

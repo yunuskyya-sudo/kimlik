@@ -3,6 +3,8 @@ package com.example.data.local.entity
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import com.example.data.local.GoalMetricMode
+import com.example.data.local.GoalTimeframe
 
 /**
  * Gunluk Plan gorevleri (Gunun 3 Ana Onceligi + ek kontrol listesi).
@@ -60,4 +62,29 @@ data class CookieJarEntryEntity(
     val title: String,
     val detail: String = "",
     val createdAt: Long = System.currentTimeMillis()
+)
+
+/**
+ * Zamanli Kisisel ve Aliskanliga Bagli Hedefler (Haftalik, Aylik, 90 Gunluk, Yillik).
+ */
+@Entity(
+    tableName = "goals",
+    indices = [Index(value = ["isCompleted", "endEpochDay"])]
+)
+data class GoalEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val motivationNote: String = "",
+    val timeframe: GoalTimeframe = GoalTimeframe.MONTHLY,
+    val metricMode: GoalMetricMode = GoalMetricMode.MANUAL_PROGRESS,
+    val linkedHabitId: Long? = null,
+    val targetValue: Double = 1.0,
+    val currentManualValue: Double = 0.0,
+    val unit: String = "",
+    val startEpochDay: Long,
+    val endEpochDay: Long,
+    val isCompleted: Boolean = false,
+    val completedAt: Long? = null,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
 )

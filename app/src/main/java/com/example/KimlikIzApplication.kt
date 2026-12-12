@@ -215,6 +215,20 @@ class KimlikIzApplication : Application() {
         appScope.launch {
             DefaultCatalogSeeder.seedIfNeeded(container.database)
             val prefs = container.preferencesStore.preferencesFlow.first()
+            if (!prefs.sampleHabitsAutoSeededV2) {
+                if (container.database.habitDao().countActiveHabits() == 0) {
+                    com.example.data.local.SampleDataSeeder.seedSampleData(
+                        database = container.database,
+                        onlyIfEmpty = false
+                    )
+                    container.preferencesStore.setInitialSampleHandled(true)
+                }
+                container.preferencesStore.setSampleHabitsAutoSeededV2(true)
+            }
+            if (!prefs.sampleGoalsSeeded) {
+                com.example.data.local.SampleGoalsSeeder.seedIfNeeded(container.database)
+                container.preferencesStore.setSampleGoalsSeeded(true)
+            }
             if (prefs.autoBackupEnabled) {
                 com.example.domain.backup.AutoLocalBackupWorker.ensureDailyPeriodic(this@KimlikIzApplication)
             }

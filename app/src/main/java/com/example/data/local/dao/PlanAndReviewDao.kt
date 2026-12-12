@@ -7,6 +7,7 @@ import androidx.room.Query
 import androidx.room.Update
 import com.example.data.local.entity.CookieJarEntryEntity
 import com.example.data.local.entity.DailyPlanTaskEntity
+import com.example.data.local.entity.GoalEntity
 import com.example.data.local.entity.PersonalNoteEntity
 import com.example.data.local.entity.WeeklyReviewEntity
 import kotlinx.coroutines.flow.Flow
@@ -76,4 +77,51 @@ interface PlanAndReviewDao {
 
     @Query("DELETE FROM cookie_jar_entries WHERE id = :id")
     suspend fun deleteCookieJarEntry(id: Long)
+
+    // --- Goals (Hedefler) ---
+    @Query("SELECT * FROM goals ORDER BY isCompleted ASC, endEpochDay ASC, updatedAt DESC")
+    fun observeAllGoals(): Flow<List<GoalEntity>>
+
+    @Query("SELECT * FROM goals ORDER BY isCompleted ASC, endEpochDay ASC, updatedAt DESC")
+    suspend fun getAllGoalsOnce(): List<GoalEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertGoal(goal: GoalEntity): Long
+
+    @Query(
+        """
+        UPDATE goals
+        SET currentManualValue = :value,
+            isCompleted = :isCompleted,
+            completedAt = :completedAt,
+            updatedAt = :updatedAt
+        WHERE id = :goalId
+        """
+    )
+    suspend fun updateGoalManualProgress(
+        goalId: Long,
+        value: Double,
+        isCompleted: Boolean,
+        completedAt: Long?,
+        updatedAt: Long
+    )
+
+    @Query(
+        """
+        UPDATE goals
+        SET isCompleted = :completed,
+            completedAt = :completedAt,
+            updatedAt = :updatedAt
+        WHERE id = :goalId
+        """
+    )
+    suspend fun setGoalCompleted(
+        goalId: Long,
+        completed: Boolean,
+        completedAt: Long?,
+        updatedAt: Long
+    )
+
+    @Query("DELETE FROM goals WHERE id = :goalId")
+    suspend fun deleteGoal(goalId: Long)
 }
