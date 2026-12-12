@@ -89,6 +89,7 @@ data class UserPreferences(
     val handbookNotesSeeded: Boolean = false,
     val sampleGoalsSeeded: Boolean = false,
     val sampleHabitsAutoSeededV2: Boolean = false,
+    val protocolContentSeededV1: Boolean = false,
     val cigarettePackPriceTl: Double = 85.0,
     val cigarettesPerPack: Int = 20,
     val smokingBaselinePerDay: Int = 20,
@@ -126,6 +127,7 @@ class UserPreferencesStore(private val context: Context) {
         val HANDBOOK_NOTES_SEEDED = booleanPreferencesKey("handbook_notes_seeded")
         val SAMPLE_GOALS_SEEDED = booleanPreferencesKey("sample_goals_seeded")
         val SAMPLE_HABITS_AUTO_SEEDED_V2 = booleanPreferencesKey("sample_habits_auto_seeded_v2")
+        val PROTOCOL_CONTENT_SEEDED_V1 = booleanPreferencesKey("protocol_content_seeded_v1")
         val CIGARETTE_PACK_PRICE_TL = doublePreferencesKey("cigarette_pack_price_tl")
         val CIGARETTES_PER_PACK = intPreferencesKey("cigarettes_per_pack")
         val SMOKING_BASELINE_PER_DAY = intPreferencesKey("smoking_baseline_per_day")
@@ -172,6 +174,7 @@ class UserPreferencesStore(private val context: Context) {
             handbookNotesSeeded = prefs[Keys.HANDBOOK_NOTES_SEEDED] ?: false,
             sampleGoalsSeeded = prefs[Keys.SAMPLE_GOALS_SEEDED] ?: false,
             sampleHabitsAutoSeededV2 = prefs[Keys.SAMPLE_HABITS_AUTO_SEEDED_V2] ?: false,
+            protocolContentSeededV1 = prefs[Keys.PROTOCOL_CONTENT_SEEDED_V1] ?: false,
             cigarettePackPriceTl = prefs[Keys.CIGARETTE_PACK_PRICE_TL] ?: 85.0,
             cigarettesPerPack = prefs[Keys.CIGARETTES_PER_PACK] ?: 20,
             smokingBaselinePerDay = prefs[Keys.SMOKING_BASELINE_PER_DAY] ?: 20,
@@ -274,6 +277,10 @@ class UserPreferencesStore(private val context: Context) {
 
     suspend fun setSampleHabitsAutoSeededV2(seeded: Boolean) {
         context.userPreferencesDataStore.edit { it[Keys.SAMPLE_HABITS_AUTO_SEEDED_V2] = seeded }
+    }
+
+    suspend fun setProtocolContentSeededV1(seeded: Boolean) {
+        context.userPreferencesDataStore.edit { it[Keys.PROTOCOL_CONTENT_SEEDED_V1] = seeded }
     }
 
     suspend fun setSmokingSavingsConfig(

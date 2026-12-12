@@ -267,16 +267,18 @@ fun QuickEntryHabitRow(
                         }
                     }
 
-                    val subtleMeta = when {
-                        item.habit.targetValue != null -> {
-                            val t = LocalDayHelper.formatDecimalCompact(item.habit.targetValue)
-                            val u = item.habit.targetUnit
-                            "${if (isBad) "≤" else ""}$t $u".trim()
+                    val subtleMeta = buildList {
+                        if (item.habit.isWeekdaysOnly) add("Hafta içi")
+                        when {
+                            item.habit.targetValue != null -> {
+                                val t = LocalDayHelper.formatDecimalCompact(item.habit.targetValue)
+                                val u = item.habit.targetUnit
+                                add("${if (isBad) "≤" else ""}$t $u".trim())
+                            }
+                            isBad && item.totalAvoidanceDays > 0 -> add("${item.totalAvoidanceDays}g")
+                            !isBad && item.activeStreakDays > 0 -> add("${item.activeStreakDays}g")
                         }
-                        isBad && item.totalAvoidanceDays > 0 -> "${item.totalAvoidanceDays}g"
-                        !isBad && item.activeStreakDays > 0 -> "${item.activeStreakDays}g"
-                        else -> ""
-                    }
+                    }.joinToString(" · ")
                     if (subtleMeta.isNotBlank()) {
                         Text(
                             text = subtleMeta,

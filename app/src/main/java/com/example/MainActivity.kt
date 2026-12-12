@@ -240,7 +240,7 @@ private fun KimlikIzRootApp(
                 }
             }
             NotificationHelper.DEST_PROTOCOL -> {
-                planNotesViewModel.selectTab(PlanNotesTab.PROTOCOLS)
+                planNotesViewModel.selectTab(PlanNotesTab.DAILY_PLAN)
                 navController.navigate(NavRoutes.PLAN_NOTES) {
                     launchSingleTop = true
                 }

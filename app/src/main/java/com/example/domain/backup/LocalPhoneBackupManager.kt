@@ -272,6 +272,7 @@ object LocalPhoneBackupManager {
                     put("targetValue", item.targetValue ?: JSONObject.NULL)
                     put("targetUnit", item.targetUnit)
                     put("frequencyPerWeek", item.frequencyPerWeek)
+                    put("activeDaysMask", item.activeDaysMask)
                     put("drivingReasons", item.drivingReasons)
                     put("obstaclePlan", item.obstaclePlan)
                     put("isArchived", item.isArchived)
@@ -498,6 +499,7 @@ object LocalPhoneBackupManager {
                 targetValue = o.optNullableDouble("targetValue"),
                 targetUnit = o.optString("targetUnit", ""),
                 frequencyPerWeek = o.optInt("frequencyPerWeek", 7),
+                activeDaysMask = o.optInt("activeDaysMask", HabitEntity.ALL_DAYS_MASK),
                 drivingReasons = o.optString("drivingReasons", ""),
                 obstaclePlan = o.optString("obstaclePlan", ""),
                 isArchived = o.optBoolean("isArchived", false),

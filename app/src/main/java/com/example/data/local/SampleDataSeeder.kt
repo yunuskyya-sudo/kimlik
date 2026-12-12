@@ -29,6 +29,7 @@ object SampleDataSeeder {
 
         if (onlyIfEmpty && habitDao.countActiveHabits() > 0 && awarenessDao.countEntries() > 0) {
             SampleGoalsSeeder.seedIfNeeded(database)
+            ProtocolMigrationSeeder.seedIfNeeded(database)
             return false
         }
 
@@ -453,6 +454,9 @@ object SampleDataSeeder {
 
         // 6. Ornek Hedefler (4 zaman dilimi + aliskanliga bagli & serbest)
         SampleGoalsSeeder.seedIfNeeded(database)
+
+        // 7. Hafta ici Sirkadiyen Toparlanma aliskanligi + Rahip Modu notu + 5 Kriz Karti
+        ProtocolMigrationSeeder.seedIfNeeded(database)
 
         return true
     }

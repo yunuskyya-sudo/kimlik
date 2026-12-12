@@ -67,12 +67,29 @@ data class HabitEntity(
     val targetValue: Double? = null,  // Sayisal hedef (orn. 30.0 dk, 15.0 adet)
     val targetUnit: String = "",      // Birim (orn. "dakika", "adet")
     val frequencyPerWeek: Int = 7,    // Haftalik hedef gun sayisi (orn. 3/7 veya 7/7)
+    val activeDaysMask: Int = ALL_DAYS_MASK, // Bit 0=Pzt .. Bit 4=Cum, Bit 5=Cmt, Bit 6=Paz (31=Hafta ici, 127=Her gun)
     val drivingReasons: String = "",  // Beni bu aliskanliga iten nedenler & ic motivasyon
     val obstaclePlan: String = "",    // Zorlandigimda / tetikleyici geldiginde uygulayacagim plan
     val iconKey: String = "",         // Secilen profesyonel simge anahtari (bossa basliktan otomatik secilir)
     val isArchived: Boolean = false,
     val createdAt: Long = System.currentTimeMillis()
-)
+) {
+    val isWeekdaysOnly: Boolean
+        get() = (activeDaysMask and ALL_DAYS_MASK) == WEEKDAYS_MASK
+
+    fun isScheduledOnEpochDay(epochDay: Long): Boolean {
+        val effectiveMask = activeDaysMask and ALL_DAYS_MASK
+        if (effectiveMask == 0 || effectiveMask == ALL_DAYS_MASK) return true
+        // 1970-01-01 (epochDay 0) Persembe (index 3) -> 0=Pzt .. 4=Cum, 5=Cmt, 6=Paz
+        val dayOfWeekIndex = (epochDay + 3L).mod(7)
+        return (effectiveMask and (1 shl dayOfWeekIndex)) != 0
+    }
+
+    companion object {
+        const val ALL_DAYS_MASK: Int = 0b111_1111 // 127 (Pzt–Paz)
+        const val WEEKDAYS_MASK: Int = 0b001_1111 // 31 (Pzt–Cum)
+    }
+}
 
 /**
  * 3. Aliskanlik Istifleme: "[MEVCUT ALISKANLIK] sonra [YENI ALISKANLIK]"

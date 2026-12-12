@@ -150,18 +150,27 @@ fun DirectInputHabitRow(
         else -> BorderStroke(0.9.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f))
     }
 
-    val subtitleText = remember(item.habit, item.activeStreakDays, item.totalAvoidanceDays) {
+    val todayEpochDay = remember { LocalDayHelper.todayEpochDay() }
+    val subtitleText = remember(item.habit, item.activeStreakDays, item.totalAvoidanceDays, todayEpochDay) {
+        val parts = mutableListOf<String>()
+        if (item.habit.isWeekdaysOnly) {
+            if (item.habit.isScheduledOnEpochDay(todayEpochDay)) {
+                parts += "Hafta içi (Pzt–Cum)"
+            } else {
+                parts += "Hafta içi • Dinlenme günü"
+            }
+        }
         when {
             item.habit.targetValue != null -> {
                 val targetStr = LocalDayHelper.formatDecimalCompact(item.habit.targetValue)
                 val unit = item.habit.targetUnit
                 val prefix = if (isBad) "Limit ≤" else "Hedef"
-                "$prefix $targetStr $unit".trim()
+                parts += "$prefix $targetStr $unit".trim()
             }
-            isBad && item.totalAvoidanceDays > 0 -> "${item.totalAvoidanceDays} gün temiz"
-            !isBad && item.activeStreakDays > 0 -> "${item.activeStreakDays} gün seri"
-            else -> ""
+            isBad && item.totalAvoidanceDays > 0 -> parts += "${item.totalAvoidanceDays} gün temiz"
+            !isBad && item.activeStreakDays > 0 -> parts += "${item.activeStreakDays} gün seri"
         }
+        parts.joinToString(" · ")
     }
 
     Card(

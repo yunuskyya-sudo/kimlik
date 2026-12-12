@@ -55,7 +55,7 @@ import com.example.data.local.entity.WeeklyReviewEntity
         CookieJarEntryEntity::class,
         GoalEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -187,6 +187,12 @@ abstract class KimlikIzDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_6_7 = object : androidx.room.migration.Migration(6, 7) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE habits ADD COLUMN activeDaysMask INTEGER NOT NULL DEFAULT 127")
+            }
+        }
+
         @Volatile
         private var INSTANCE: KimlikIzDatabase? = null
 
@@ -197,7 +203,14 @@ abstract class KimlikIzDatabase : RoomDatabase() {
                     KimlikIzDatabase::class.java,
                     "kimlik_iz_offline.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                    .addMigrations(
+                        MIGRATION_1_2,
+                        MIGRATION_2_3,
+                        MIGRATION_3_4,
+                        MIGRATION_4_5,
+                        MIGRATION_5_6,
+                        MIGRATION_6_7
+                    )
                     .build()
                     .also { INSTANCE = it }
             }

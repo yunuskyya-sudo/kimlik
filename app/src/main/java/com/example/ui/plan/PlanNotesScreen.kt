@@ -94,6 +94,7 @@ import java.util.Locale
 
 private val NOTE_CATEGORIES = listOf(
     "Kriz & Kontrol",
+    "Rahip Modu",
     "Zihin & Dopamin",
     "Alışkanlık & Sistem",
     "Karakter & Çerçeve",
@@ -201,10 +202,9 @@ fun PlanNotesScreen(
                     ) {
                         Text(
                             text = when (state.activeTab) {
-                                PlanNotesTab.DAILY_PLAN -> "${state.completedTasksCount}/${state.totalTasksCount} Görev"
+                                PlanNotesTab.DAILY_PLAN -> "${state.completedTasksCount}/${state.totalTasksCount} Görev · ${state.completedBlocksCount}/5 Blok"
                                 PlanNotesTab.GOALS -> "${state.activeGoalsCount} Aktif Hedef"
                                 PlanNotesTab.NOTES -> "${state.allNotes.size} Not"
-                                PlanNotesTab.PROTOCOLS -> "${state.completedBlocksCount}/5 Blok"
                             },
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
@@ -219,7 +219,7 @@ fun PlanNotesScreen(
                     SegmentedButton(
                         selected = state.activeTab == PlanNotesTab.DAILY_PLAN,
                         onClick = { viewModel.selectTab(PlanNotesTab.DAILY_PLAN) },
-                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 4),
+                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
                         icon = {},
                         modifier = Modifier.testTag("tab_daily_plan")
                     ) {
@@ -234,7 +234,7 @@ fun PlanNotesScreen(
                     SegmentedButton(
                         selected = state.activeTab == PlanNotesTab.GOALS,
                         onClick = { viewModel.selectTab(PlanNotesTab.GOALS) },
-                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 4),
+                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
                         icon = {},
                         modifier = Modifier.testTag("tab_goals")
                     ) {
@@ -249,27 +249,12 @@ fun PlanNotesScreen(
                     SegmentedButton(
                         selected = state.activeTab == PlanNotesTab.NOTES,
                         onClick = { viewModel.selectTab(PlanNotesTab.NOTES) },
-                        shape = SegmentedButtonDefaults.itemShape(index = 2, count = 4),
+                        shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
                         icon = {},
                         modifier = Modifier.testTag("tab_personal_notes")
                     ) {
                         Text(
                             text = "Notlar",
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    SegmentedButton(
-                        selected = state.activeTab == PlanNotesTab.PROTOCOLS,
-                        onClick = { viewModel.selectTab(PlanNotesTab.PROTOCOLS) },
-                        shape = SegmentedButtonDefaults.itemShape(index = 3, count = 4),
-                        icon = {},
-                        modifier = Modifier.testTag("tab_protocols")
-                    ) {
-                        Text(
-                            text = "Protokol",
                             style = MaterialTheme.typography.labelMedium,
                             maxLines = 1,
                             softWrap = false,
@@ -296,6 +281,10 @@ fun PlanNotesScreen(
                         onMarkDayPlanned = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             viewModel.markDayPlannedHabit()
+                        },
+                        onToggleDailyBlock = { bitIndex ->
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.toggleDailyBlock(bitIndex)
                         }
                     )
                 }
@@ -347,17 +336,6 @@ fun PlanNotesScreen(
                         },
                         onTogglePin = viewModel::toggleNotePinned,
                         onDeleteNote = viewModel::deleteNote
-                    )
-                }
-
-                PlanNotesTab.PROTOCOLS -> {
-                    ProtocolToolsContent(
-                        state = state,
-                        onStartMonkMode = viewModel::startMonkMode,
-                        onResetMonkMode = viewModel::resetMonkMode,
-                        onToggleDailyBlock = viewModel::toggleDailyBlock,
-                        onAddCookieJarEntry = viewModel::addCookieJarEntry,
-                        onDeleteCookieJarEntry = viewModel::deleteCookieJarEntry
                     )
                 }
             }
@@ -437,7 +415,8 @@ private fun DailyPlanContent(
     onAddTask: (String, Boolean) -> Unit,
     onToggleTask: (DailyPlanTaskEntity) -> Unit,
     onDeleteTask: (Long) -> Unit,
-    onMarkDayPlanned: () -> Unit
+    onMarkDayPlanned: () -> Unit,
+    onToggleDailyBlock: (Int) -> Unit
 ) {
     var priorityInput by remember { mutableStateOf("") }
     var extraTaskInput by remember { mutableStateOf("") }
@@ -640,7 +619,16 @@ private fun DailyPlanContent(
             }
         }
 
-        // BOLUM 2: DIGER GOREVLER & KONTROL LISTESI
+        // BOLUM 2: GUNLUK SAATLIK BLOK SABLONU (Plan icinde canli takip)
+        item(key = "daily_time_blocks_card") {
+            DailyTimeBlocksCard(
+                blocksMask = state.todayDailyBlocksMask,
+                completedCount = state.completedBlocksCount,
+                onToggleBlock = onToggleDailyBlock
+            )
+        }
+
+        // BOLUM 3: DIGER GOREVLER & KONTROL LISTESI
         item(key = "other_tasks_card") {
             Card(
                 shape = MaterialTheme.shapes.large,
@@ -901,106 +889,6 @@ private fun PersonalNotesContent(
     }
 }
 
-@Composable
-private fun PersonalNoteCard(
-    note: PersonalNoteEntity,
-    updatedLabel: String,
-    onClick: () -> Unit,
-    onTogglePin: () -> Unit,
-    onDelete: () -> Unit
-) {
-    Card(
-        onClick = onClick,
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(
-            containerColor = if (note.isPinned) {
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
-            } else {
-                MaterialTheme.colorScheme.surfaceContainerLow
-            }
-        ),
-        border = BorderStroke(
-            1.dp,
-            if (note.isPinned) {
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
-            } else {
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-            }
-        ),
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("note_card_${note.id}")
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.secondaryContainer
-                ) {
-                    Text(
-                        text = note.category,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
-                }
-                Text(
-                    text = updatedLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f)
-                )
-                IconButton(
-                    onClick = onTogglePin,
-                    modifier = Modifier.size(36.dp)
-                ) {
-                    Icon(
-                        imageVector = if (note.isPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
-                        contentDescription = if (note.isPinned) "Sabitlemeyi kaldır" else "Üste sabitle",
-                        tint = if (note.isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                IconButton(
-                    onClick = onDelete,
-                    modifier = Modifier.size(36.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.DeleteOutline,
-                        contentDescription = "Notu sil",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-
-            Text(
-                text = note.title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            if (note.content.isNotBlank()) {
-                Text(
-                    text = note.content,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 4,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-    }
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

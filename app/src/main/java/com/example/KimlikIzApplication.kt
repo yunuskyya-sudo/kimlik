@@ -229,6 +229,10 @@ class KimlikIzApplication : Application() {
                 com.example.data.local.SampleGoalsSeeder.seedIfNeeded(container.database)
                 container.preferencesStore.setSampleGoalsSeeded(true)
             }
+            if (!prefs.protocolContentSeededV1) {
+                com.example.data.local.ProtocolMigrationSeeder.seedIfNeeded(container.database)
+                container.preferencesStore.setProtocolContentSeededV1(true)
+            }
             if (prefs.autoBackupEnabled) {
                 com.example.domain.backup.AutoLocalBackupWorker.ensureDailyPeriodic(this@KimlikIzApplication)
             }

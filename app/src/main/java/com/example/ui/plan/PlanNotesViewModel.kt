@@ -26,8 +26,7 @@ import kotlin.math.roundToInt
 enum class PlanNotesTab {
     DAILY_PLAN,
     GOALS,
-    NOTES,
-    PROTOCOLS
+    NOTES
 }
 
 enum class GoalTimeframeFilter(val label: String, val timeframe: GoalTimeframe?) {
