@@ -160,7 +160,7 @@ fun AppLoginScreen(
                     modifier = Modifier.size(84.dp)
                 ) {
                     androidx.compose.foundation.Image(
-                        painter = androidx.compose.ui.res.painterResource(id = com.example.R.drawable.kimlik_iz_brand_logo_1797114635091),
+                        painter = androidx.compose.ui.res.painterResource(id = com.example.R.drawable.kimlik_seven_stage_logo_1797149788422),
                         contentDescription = "Kimlik & İz logosu",
                         contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()

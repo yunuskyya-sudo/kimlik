@@ -383,6 +383,7 @@ class HabitRepositoryImpl(
                 numericBest = numericBest,
                 heatmap91Days = heatmap91,
                 recentLogs = logs.take(45),
+                allLogsByDay = logByDay,
                 mastery = mastery
             )
         }
@@ -555,6 +556,11 @@ class HabitRepositoryImpl(
     ): Boolean {
         val habit = habitDao.getHabitById(habitId) ?: return false
         val votes = if (status == HabitLogStatus.SKIPPED) 0 else 1
+        val completedAtMillis = if (dateEpochDay == LocalDayHelper.todayEpochDay()) {
+            System.currentTimeMillis()
+        } else {
+            LocalDayHelper.epochDayToNoonMillis(dateEpochDay)
+        }
         val result = habitDao.recordCompletionAndVote(
             log = HabitLogEntity(
                 habitId = habitId,
@@ -562,7 +568,8 @@ class HabitRepositoryImpl(
                 status = status,
                 votesEarned = votes,
                 measuredValue = measuredValue,
-                note = note.trim()
+                note = note.trim(),
+                completedAt = completedAtMillis
             ),
             identityId = habit.identityId
         )
@@ -592,6 +599,15 @@ class HabitRepositoryImpl(
                 )
             )
         }
+    }
+
+    override suspend fun clearHabitLogForDay(
+        habitId: Long,
+        dateEpochDay: Long
+    ) {
+        val habit = habitDao.getHabitById(habitId) ?: return
+        habitDao.removeCompletionAndVote(habitId, dateEpochDay, habit.identityId)
+        onHabitsChanged()
     }
 
     override suspend fun completeHabitFromNotification(

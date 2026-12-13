@@ -121,8 +121,71 @@ object LocalDayHelper {
         return if (value == value.toLong().toDouble()) {
             value.toLong().toString()
         } else {
-            String.format(java.util.Locale("tr", "TR"), "%.1f", value)
+            String.format(java.util.Locale.forLanguageTag("tr-TR"), "%.1f", value)
         }
+    }
+
+    fun yearMonthFromEpochDay(epochDay: Long): Pair<Int, Int> {
+        val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            timeInMillis = epochDay * 86_400_000L
+        }
+        return cal.get(Calendar.YEAR) to cal.get(Calendar.MONTH)
+    }
+
+    fun daysInMonth(year: Int, monthZeroBased: Int): Int {
+        val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            clear()
+            set(Calendar.YEAR, year)
+            set(Calendar.MONTH, monthZeroBased)
+            set(Calendar.DAY_OF_MONTH, 1)
+        }
+        return cal.getActualMaximum(Calendar.DAY_OF_MONTH)
+    }
+
+    fun epochDayOf(year: Int, monthZeroBased: Int, dayOfMonth: Int): Long {
+        val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            clear()
+            set(Calendar.YEAR, year)
+            set(Calendar.MONTH, monthZeroBased)
+            set(Calendar.DAY_OF_MONTH, dayOfMonth)
+        }
+        return cal.timeInMillis / 86_400_000L
+    }
+
+    fun formatMonthYearTurkish(year: Int, monthZeroBased: Int): String {
+        val monthFull = when (monthZeroBased) {
+            0 -> "Ocak"
+            1 -> "Şubat"
+            2 -> "Mart"
+            3 -> "Nisan"
+            4 -> "Mayıs"
+            5 -> "Haziran"
+            6 -> "Temmuz"
+            7 -> "Ağustos"
+            8 -> "Eylül"
+            9 -> "Ekim"
+            10 -> "Kasım"
+            else -> "Aralık"
+        }
+        return "$monthFull $year"
+    }
+
+    fun formatEpochDayFull(epochDay: Long): String {
+        val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            timeInMillis = epochDay * 86_400_000L
+        }
+        val day = cal.get(Calendar.DAY_OF_MONTH)
+        val month = formatMonthYearTurkish(cal.get(Calendar.YEAR), cal.get(Calendar.MONTH))
+        val weekday = when (dayOfWeekIndexFromEpochDay(epochDay)) {
+            0 -> "Pazartesi"
+            1 -> "Salı"
+            2 -> "Çarşamba"
+            3 -> "Perşembe"
+            4 -> "Cuma"
+            5 -> "Cumartesi"
+            else -> "Pazar"
+        }
+        return "$day $month • $weekday"
     }
 }
 
@@ -221,6 +284,7 @@ data class HabitDetailData(
     val numericBest: Double?,
     val heatmap91Days: List<ChainDayCell>,
     val recentLogs: List<com.example.data.local.entity.HabitLogEntity>,
+    val allLogsByDay: Map<Long, com.example.data.local.entity.HabitLogEntity> = recentLogs.associateBy { it.dateEpochDay },
     val mastery: HabitMasteryInfo = HabitMasteryEngine.evaluateSnapshot(
         accumulatedDays = totalCompletions.toDouble(),
         recent14RatePercent = last30DaysSuccessPercent,

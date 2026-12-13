@@ -165,6 +165,75 @@ class HabitDetailViewModel(
         }
     }
 
+    fun saveDayStatus(
+        dateEpochDay: Long,
+        status: HabitLogStatus,
+        note: String
+    ) {
+        val today = LocalDayHelper.todayEpochDay()
+        if (dateEpochDay > today) return
+        val existingLog = uiState.value.detail?.allLogsByDay?.get(dateEpochDay)
+        viewModelScope.launch {
+            habitRepository.logHabitWithValue(
+                habitId = habitId,
+                status = status,
+                dateEpochDay = dateEpochDay,
+                measuredValue = existingLog?.measuredValue,
+                note = note.trim()
+            )
+            val dateLabel = if (dateEpochDay == today) "Bugün" else LocalDayHelper.formatEpochDayShort(dateEpochDay)
+            val statusLabel = when (status) {
+                HabitLogStatus.FULL -> "Yaptım"
+                HabitLogStatus.TWO_MINUTE -> "2 dk Adım"
+                HabitLogStatus.AVOIDED -> "Korundu"
+                HabitLogStatus.SKIPPED -> if (uiState.value.detail?.habit?.type == HabitType.BAD) "Bozuldu" else "Yapılmadı"
+            }
+            _feedback.value = "$dateLabel güncellendi: $statusLabel (puanlar ve kademe yeniden hesaplandı)."
+        }
+    }
+
+    fun saveDayNumericLog(
+        dateEpochDay: Long,
+        measuredValue: Double,
+        note: String
+    ) {
+        val today = LocalDayHelper.todayEpochDay()
+        if (dateEpochDay > today) return
+        val detail = uiState.value.detail ?: return
+        val habit = detail.habit
+        val isBad = habit.type == HabitType.BAD
+        val target = habit.targetValue
+        val clamped = measuredValue.coerceAtLeast(0.0)
+        val status = when {
+            isBad -> if (target != null && clamped <= target) HabitLogStatus.AVOIDED else HabitLogStatus.SKIPPED
+            target != null && clamped >= target -> HabitLogStatus.FULL
+            clamped > 0.0 -> HabitLogStatus.TWO_MINUTE
+            else -> HabitLogStatus.SKIPPED
+        }
+        viewModelScope.launch {
+            habitRepository.logHabitWithValue(
+                habitId = habitId,
+                status = status,
+                dateEpochDay = dateEpochDay,
+                measuredValue = clamped,
+                note = note.trim()
+            )
+            val dateLabel = if (dateEpochDay == today) "Bugün" else LocalDayHelper.formatEpochDayShort(dateEpochDay)
+            val unitStr = habit.targetUnit.ifBlank { "" }
+            _feedback.value = "$dateLabel kaydedildi: ${LocalDayHelper.formatDecimalCompact(clamped)} $unitStr (puanlar yeniden hesaplandı).".trim()
+        }
+    }
+
+    fun clearDayLog(dateEpochDay: Long) {
+        val today = LocalDayHelper.todayEpochDay()
+        if (dateEpochDay > today) return
+        viewModelScope.launch {
+            habitRepository.clearHabitLogForDay(habitId = habitId, dateEpochDay = dateEpochDay)
+            val dateLabel = if (dateEpochDay == today) "Bugün" else LocalDayHelper.formatEpochDayShort(dateEpochDay)
+            _feedback.value = "$dateLabel kaydı temizlendi."
+        }
+    }
+
     fun saveHabitEdits(draft: HabitEditDraft) {
         viewModelScope.launch {
             habitRepository.updateHabitDetails(habitId, draft)

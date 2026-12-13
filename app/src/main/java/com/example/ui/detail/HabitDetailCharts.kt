@@ -557,7 +557,8 @@ fun WeekdayPerformanceChart(
 @Composable
 fun NinetyDayHeatmapCard(
     cells: List<ChainDayCell>,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onClickDay: ((Long) -> Unit)? = null
 ) {
     val columns = remember(cells) { cells.chunked(7) }
     val scrollState = rememberScrollState()
@@ -583,7 +584,11 @@ fun NinetyDayHeatmapCard(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "13 haftalık zincir geçmişi",
+                        text = if (onClickDay != null) {
+                            "13 haftalık zincir • Düzenlemek için herhangi bir güne dokun"
+                        } else {
+                            "13 haftalık zincir geçmişi"
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -616,7 +621,7 @@ fun NinetyDayHeatmapCard(
                             }
                             Box(
                                 modifier = Modifier
-                                    .size(16.dp)
+                                    .size(18.dp)
                                     .clip(RoundedCornerShape(4.dp))
                                     .background(fillColor)
                                     .then(
@@ -626,6 +631,11 @@ fun NinetyDayHeatmapCard(
                                                 color = MaterialTheme.colorScheme.onSurface,
                                                 shape = RoundedCornerShape(4.dp)
                                             )
+                                        } else Modifier
+                                    )
+                                    .then(
+                                        if (onClickDay != null) {
+                                            Modifier.clickable { onClickDay(cell.epochDay) }
                                         } else Modifier
                                     )
                             )

@@ -52,6 +52,10 @@ interface HabitRepository {
         dateEpochDay: Long,
         note: String
     )
+    suspend fun clearHabitLogForDay(
+        habitId: Long,
+        dateEpochDay: Long
+    )
     suspend fun completeHabitFromNotification(habitId: Long, status: HabitLogStatus): Boolean
     suspend fun adjustHabitStage(habitId: Long, newStageIndex: Int)
     suspend fun archiveHabit(habitId: Long)

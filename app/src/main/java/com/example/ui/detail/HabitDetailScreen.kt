@@ -128,6 +128,7 @@ fun HabitDetailScreen(
     var showArchiveDialog by remember { mutableStateOf(false) }
     var showUrgeDelaySheet by remember { mutableStateOf(false) }
     var noteEditorTarget by remember { mutableStateOf<Pair<Long, String>?>(null) }
+    var pastDayEditorEpochDay by remember { mutableStateOf<Long?>(null) }
     var selectedDetailTab by remember { mutableIntStateOf(0) } // 0: Ozet, 1: Grafikler, 2: Sistem
 
     LaunchedEffect(state.feedbackMessage) {
@@ -310,6 +311,18 @@ fun HabitDetailScreen(
                                 )
                             }
 
+                            item(key = "past_days_calendar") {
+                                InteractiveMonthlyHistoryCard(
+                                    habit = detail.habit,
+                                    logsByDay = detail.allLogsByDay,
+                                    isNumeric = isNumeric,
+                                    onSelectDay = { epochDay ->
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        pastDayEditorEpochDay = epochDay
+                                    }
+                                )
+                            }
+
                             state.smokingSavings?.let { savings ->
                                 item(key = "smoking_savings_mini") {
                                     HabitSmokingSavingsMiniCard(
@@ -339,7 +352,8 @@ fun HabitDetailScreen(
                                     unit = detail.habit.targetUnit,
                                     isBadHabit = isBad,
                                     onClickLogForNote = { log ->
-                                        noteEditorTarget = log.dateEpochDay to log.note
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        pastDayEditorEpochDay = log.dateEpochDay
                                     }
                                 )
                             }
@@ -348,7 +362,13 @@ fun HabitDetailScreen(
                         1 -> {
                             // GRAFIKLER: Isi haritasi + Guc egrisi + Sayisal grafik + Haftalik ivme + Gun performansi
                             item(key = "heatmap_91") {
-                                NinetyDayHeatmapCard(cells = detail.heatmap91Days)
+                                NinetyDayHeatmapCard(
+                                    cells = detail.heatmap91Days,
+                                    onClickDay = { epochDay ->
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        pastDayEditorEpochDay = epochDay
+                                    }
+                                )
                             }
 
                             item(key = "score_chart") {
@@ -439,6 +459,34 @@ fun HabitDetailScreen(
                 noteEditorTarget = null
             }
         )
+    }
+
+    pastDayEditorEpochDay?.let { targetEpochDay ->
+        if (detail != null) {
+            val isNumericHabit = detail.habit.targetValue != null || detail.numericHistory.isNotEmpty()
+            PastDayEditBottomSheet(
+                habit = detail.habit,
+                epochDay = targetEpochDay,
+                existingLog = detail.allLogsByDay[targetEpochDay],
+                isNumeric = isNumericHabit,
+                onDismiss = { pastDayEditorEpochDay = null },
+                onSaveStatus = { status, note ->
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    viewModel.saveDayStatus(targetEpochDay, status, note)
+                    pastDayEditorEpochDay = null
+                },
+                onSaveNumeric = { value, note ->
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    viewModel.saveDayNumericLog(targetEpochDay, value, note)
+                    pastDayEditorEpochDay = null
+                },
+                onClearDay = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    viewModel.clearDayLog(targetEpochDay)
+                    pastDayEditorEpochDay = null
+                }
+            )
+        }
     }
 
     if (showEditSheet && detail != null) {
@@ -1676,7 +1724,7 @@ private fun RecentLogsCard(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "Herhangi bir güne dokunarak günlük not ekleyebilir veya düzenleyebilirsin.",
+                    text = "Herhangi bir güne dokunarak durumu, değeri veya günlük notu düzenleyebilirsin.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

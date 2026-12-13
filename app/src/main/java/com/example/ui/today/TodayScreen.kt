@@ -607,7 +607,7 @@ private fun TodayEditorialHeader(
             ) {
                 androidx.compose.foundation.Image(
                     painter = androidx.compose.ui.res.painterResource(
-                        id = com.example.R.drawable.kimlik_iz_brand_logo_1797114635091
+                        id = com.example.R.drawable.kimlik_seven_stage_logo_1797149788422
                     ),
                     contentDescription = "Kimlik & İz logosu",
                     contentScale = androidx.compose.ui.layout.ContentScale.Crop,
