@@ -98,6 +98,7 @@ fun SettingsScreen(
     viewModel: SettingsViewModel,
     onOpenAllDataHub: () -> Unit = {},
     onOpenInsights: () -> Unit = {},
+    onOpenWeeklySummary: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
@@ -268,6 +269,20 @@ fun SettingsScreen(
                 }
 
                 SettingsSectionTab.NOTIFICATIONS -> {
+                    item(key = "motivation_and_ethical_notifications") {
+                        MotivationAndEthicalNotificationsCard(
+                            celebrationsEnabled = prefs.celebrationsEnabled,
+                            weeklySummaryEnabled = prefs.weeklySummaryEnabled,
+                            smartEveningEnabled = prefs.smartEveningReminderEnabled,
+                            smartEveningMinute = prefs.smartEveningReminderMinute,
+                            onToggleCelebrations = viewModel::setCelebrationsEnabled,
+                            onToggleWeeklySummary = viewModel::setWeeklySummaryEnabled,
+                            onToggleSmartEvening = viewModel::setSmartEveningReminderEnabled,
+                            onSelectSmartEveningMinute = viewModel::setSmartEveningReminderMinute,
+                            onOpenWeeklySummary = onOpenWeeklySummary
+                        )
+                    }
+
                     item(key = "persistent_sound_notifications") {
                         PersistentSoundNotificationsCard(
                             enabled = prefs.persistentRepeatNotificationsEnabled,
@@ -517,6 +532,151 @@ private fun PersistentSoundNotificationsCard(
                 Icon(Icons.Rounded.NotificationsActive, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text("Test Sesli & Kalıcı Bildirim Gönder")
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MotivationAndEthicalNotificationsCard(
+    celebrationsEnabled: Boolean,
+    weeklySummaryEnabled: Boolean,
+    smartEveningEnabled: Boolean,
+    smartEveningMinute: Int,
+    onToggleCelebrations: (Boolean) -> Unit,
+    onToggleWeeklySummary: (Boolean) -> Unit,
+    onToggleSmartEvening: (Boolean) -> Unit,
+    onSelectSmartEveningMinute: (Int) -> Unit,
+    onOpenWeeklySummary: () -> Unit
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        shape = RoundedCornerShape(22.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("settings_motivation_card")
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "Motivasyon & Akıllı Bildirimler",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "Günde en fazla 3 bildirim • 23:00–07:00 sessiz • Baskısız ve olumlu dil",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            // 1. Kutlamalar
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Kutlamalar",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "Yeni bir evreye yükseldiğinde kutlama ekranı göster",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = celebrationsEnabled,
+                    onCheckedChange = onToggleCelebrations,
+                    modifier = Modifier.testTag("settings_toggle_celebrations")
+                )
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+            // 2. Haftalik ozet
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Haftalık özet",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "Pazar 20:00'de haftanın puan grafiği ve gelecek hafta önerisi",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = weeklySummaryEnabled,
+                    onCheckedChange = onToggleWeeklySummary,
+                    modifier = Modifier.testTag("settings_toggle_weekly_summary")
+                )
+            }
+
+            OutlinedButton(
+                onClick = onOpenWeeklySummary,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_open_weekly_summary_btn")
+            ) {
+                Text("Haftalık Özeti Şimdi Gör")
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+            // 3. Akilli hatirlatma
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Akıllı hatırlatma",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "Yalnızca bugün işaretlenmemiş alışkanlık varsa akşam hatırlatır",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = smartEveningEnabled,
+                    onCheckedChange = onToggleSmartEvening,
+                    modifier = Modifier.testTag("settings_toggle_smart_evening")
+                )
+            }
+
+            if (smartEveningEnabled) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(20 * 60, 20 * 60 + 30, 21 * 60, 21 * 60 + 30, 22 * 60).forEach { minute ->
+                        FilterChip(
+                            selected = smartEveningMinute == minute,
+                            onClick = { onSelectSmartEveningMinute(minute) },
+                            label = { Text(com.example.domain.model.LocalDayHelper.formatMinuteOfDay(minute)) },
+                            modifier = Modifier.testTag("settings_smart_time_$minute")
+                        )
+                    }
+                }
             }
         }
     }

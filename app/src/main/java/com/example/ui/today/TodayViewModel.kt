@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.HabitLogStatus
+import com.example.data.local.HabitType
 import com.example.data.local.entity.IdentityEntity
 import com.example.data.preferences.AppColorPalette
 import com.example.data.preferences.CardDesignStyle
@@ -11,11 +12,21 @@ import com.example.data.preferences.HabitLayoutStyle
 import com.example.data.preferences.ThemePreference
 import com.example.data.preferences.UserPreferences
 import com.example.data.preferences.UserPreferencesStore
+import com.example.data.repository.PlanAndInsightsRepository
+import com.example.data.repository.SmokingSavingsSummary
 import com.example.domain.model.AwarenessDayBonusInfo
 import com.example.domain.model.HabitDashboardItem
 import com.example.domain.model.IdentityEvolutionEngine
 import com.example.domain.model.IdentityEvolutionSnapshot
+import com.example.domain.model.IdentityStageSpec
 import com.example.domain.model.LocalDayHelper
+import com.example.domain.model.MilestoneBadgeEngine
+import com.example.domain.model.MilestoneEvaluationResult
+import com.example.domain.model.MotivationProjectionEngine
+import com.example.domain.model.NextStageForecast
+import com.example.domain.model.StageTransitionOutcome
+import com.example.domain.model.WeeklySummaryBuilder
+import com.example.domain.model.WeeklySummaryData
 import com.example.domain.repository.AwarenessRepository
 import com.example.domain.repository.HabitRepository
 import java.util.Locale
@@ -34,6 +45,7 @@ data class VotePulseEvent(
     val identityName: String?,
     val rewardHint: String?,
     val customMessage: String? = null,
+    val isPositive: Boolean = true,
     val token: Long = System.currentTimeMillis()
 )
 
@@ -51,6 +63,24 @@ data class TodayUiState(
         awarenessByDay = emptyMap(),
         restDayEpochDays = emptySet()
     ),
+    val nextStageForecast: NextStageForecast = NextStageForecast(
+        nextStage = null,
+        recent7DayAvgScore = 0.0,
+        estimatedDaysRemaining = null
+    ),
+    val milestones: MilestoneEvaluationResult = MilestoneEvaluationResult(
+        allBadges = emptyList(),
+        newlyUnlockedIds = emptySet(),
+        newlyUnlockedBadges = emptyList(),
+        unlockedCount = 0
+    ),
+    val weeklySummary: WeeklySummaryData = WeeklySummaryBuilder.build(
+        IdentityEvolutionEngine.evaluate(emptyList(), emptyMap(), emptySet())
+    ),
+    val smokingSavings: SmokingSavingsSummary? = null,
+    val pendingStageCelebration: IdentityStageSpec? = null,
+    val comebackBannerStageTitle: String? = null,
+    val showFullDayBadgeToday: Boolean = false,
     val activeUrgeHabit: HabitDashboardItem? = null,
     val isUrgeSheetOpen: Boolean = false,
     val votePulseEvent: VotePulseEvent? = null,
@@ -62,6 +92,7 @@ class TodayViewModel(
     private val habitRepository: HabitRepository,
     private val preferencesStore: UserPreferencesStore,
     private val awarenessRepository: AwarenessRepository? = null,
+    private val planAndInsightsRepository: PlanAndInsightsRepository? = null,
     private val onSeedSampleData: suspend () -> Boolean = { false }
 ) : ViewModel() {
 
@@ -70,6 +101,8 @@ class TodayViewModel(
     private val generalUrgeSheetOpen = MutableStateFlow(false)
     private val votePulse = MutableStateFlow<VotePulseEvent?>(null)
     private val highlightedHabit = MutableStateFlow<Long?>(null)
+    private val pendingStageCelebration = MutableStateFlow<IdentityStageSpec?>(null)
+    private val comebackBannerStageTitle = MutableStateFlow<String?>(null)
 
     private val trLocale = Locale.forLanguageTag("tr-TR")
 
@@ -90,14 +123,38 @@ class TodayViewModel(
         }
         ?: flowOf(emptyMap())
 
+    private val smokingSavingsFlow = planAndInsightsRepository
+        ?.observeInsightsSummary()
+        ?.map { it.smokingSavings }
+        ?: flowOf(null)
+
+    private val motivationOverlayFlow = combine(
+        pendingStageCelebration,
+        comebackBannerStageTitle,
+        smokingSavingsFlow
+    ) { celebration, comeback, savings ->
+        Triple(celebration, comeback, savings)
+    }
+
     private val extraFlow = combine(
         selectedIdentityFilter,
         combine(activeUrgeHabitId, generalUrgeSheetOpen) { urgeId, isGeneral -> urgeId to isGeneral },
         votePulse,
         highlightedHabit,
-        preferencesStore.preferencesFlow
-    ) { filterId, urgePair, pulse, highlightId, prefs ->
-        ExtraTodayState(filterId, urgePair.first, urgePair.second, pulse, highlightId, prefs)
+        combine(preferencesStore.preferencesFlow, motivationOverlayFlow) { prefs, overlay -> prefs to overlay }
+    ) { filterId, urgePair, pulse, highlightId, prefsAndOverlay ->
+        val (prefs, overlay) = prefsAndOverlay
+        ExtraTodayState(
+            filterId = filterId,
+            urgeId = urgePair.first,
+            isGeneralUrgeOpen = urgePair.second,
+            pulse = pulse,
+            highlightId = highlightId,
+            prefs = prefs,
+            pendingCelebration = overlay.first,
+            comebackStageTitle = overlay.second,
+            smokingSavings = overlay.third
+        )
     }
 
     val uiState: StateFlow<TodayUiState> = combine(
@@ -123,12 +180,27 @@ class TodayViewModel(
                 it.todayStatus == HabitLogStatus.TWO_MINUTE ||
                 it.todayStatus == HabitLogStatus.AVOIDED
         }
+        val unloggedCount = orderedAllHabits.count { it.todayStatus == null }
         val bestStreak = orderedAllHabits.maxOfOrNull { it.activeStreakDays } ?: 0
         val evolution = IdentityEvolutionEngine.evaluate(
             habits = orderedAllHabits,
             awarenessByDay = awarenessByDay,
             restDayEpochDays = extra.prefs.restDayEpochDays
         )
+        val forecast = MotivationProjectionEngine.estimateDaysToNextStage(
+            evolution = evolution,
+            remainingUnloggedHabitsToday = unloggedCount
+        )
+        val milestones = MilestoneBadgeEngine.evaluate(
+            habits = orderedAllHabits,
+            smokingSavings = extra.smokingSavings,
+            alreadyEarnedIds = extra.prefs.earnedMilestoneIds
+        )
+        val weeklySummary = WeeklySummaryBuilder.build(evolution)
+        val today = LocalDayHelper.todayEpochDay()
+        val showFullDayBadge = evolution.todaySuccessPercent >= 100 && orderedAllHabits.isNotEmpty() ||
+            (extra.prefs.lastFullDayBadgeEpochDay == today && evolution.todaySuccessPercent >= 100)
+
         TodayUiState(
             identities = identities,
             totalVotes = totalVotes,
@@ -139,6 +211,13 @@ class TodayViewModel(
             completedTodayCount = completedCount,
             bestActiveStreak = bestStreak,
             evolution = evolution,
+            nextStageForecast = forecast,
+            milestones = milestones,
+            weeklySummary = weeklySummary,
+            smokingSavings = extra.smokingSavings,
+            pendingStageCelebration = extra.pendingCelebration,
+            comebackBannerStageTitle = extra.comebackStageTitle,
+            showFullDayBadgeToday = showFullDayBadge,
             activeUrgeHabit = extra.urgeId?.let { id -> orderedAllHabits.firstOrNull { it.habit.id == id } },
             isUrgeSheetOpen = extra.urgeId != null || extra.isGeneralUrgeOpen,
             votePulseEvent = extra.pulse,
@@ -150,6 +229,69 @@ class TodayViewModel(
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = TodayUiState()
     )
+
+    init {
+        viewModelScope.launch {
+            uiState.collect { state ->
+                if (state.allActiveHabits.isEmpty()) return@collect
+                val prefs = state.preferences
+                val currentStage = state.evolution.currentStage
+                val today = LocalDayHelper.todayEpochDay()
+
+                // 1. Evre yukseltme kutlamasi veya geri donus banner'i (her evre yalnizca 1 kez)
+                if (prefs.lastKnownStageLevel <= 0) {
+                    preferencesStore.setLastKnownStageLevel(currentStage.level)
+                } else if (currentStage.level < prefs.lastKnownStageLevel) {
+                    preferencesStore.setLastKnownStageLevel(currentStage.level)
+                } else if (currentStage.level > prefs.lastKnownStageLevel) {
+                    when (
+                        MotivationProjectionEngine.evaluateStageTransition(
+                            currentStageLevel = currentStage.level,
+                            lastKnownStageLevel = prefs.lastKnownStageLevel,
+                            celebratedStageLevels = prefs.celebratedStageLevels,
+                            celebrationsEnabled = prefs.celebrationsEnabled
+                        )
+                    ) {
+                        StageTransitionOutcome.CELEBRATE_FIRST_TIME -> {
+                            if (pendingStageCelebration.value?.level != currentStage.level) {
+                                pendingStageCelebration.value = currentStage
+                            }
+                        }
+                        StageTransitionOutcome.COMEBACK_BANNER -> {
+                            comebackBannerStageTitle.value = currentStage.title
+                            preferencesStore.setLastKnownStageLevel(currentStage.level)
+                        }
+                        StageTransitionOutcome.NONE -> {
+                            preferencesStore.setLastKnownStageLevel(currentStage.level)
+                        }
+                    }
+                }
+
+                // 2. Yeni acilan kilometre taslarini bir kez kalici olarak kaydet
+                if (state.milestones.newlyUnlockedIds.isNotEmpty()) {
+                    preferencesStore.recordEarnedMilestones(state.milestones.newlyUnlockedIds)
+                }
+
+                // 3. Gunluk %100 "Tam gun" rozetini gunde bir kez kaydet
+                if (state.evolution.todaySuccessPercent >= 100 &&
+                    prefs.lastFullDayBadgeEpochDay != today
+                ) {
+                    preferencesStore.setLastFullDayBadgeEpochDay(today)
+                }
+            }
+        }
+    }
+
+    fun claimStageCelebration(level: Int) {
+        pendingStageCelebration.value = null
+        viewModelScope.launch {
+            preferencesStore.markStageCelebrated(level)
+        }
+    }
+
+    fun dismissComebackBanner() {
+        comebackBannerStageTitle.value = null
+    }
 
     fun selectIdentityFilter(identityId: Long?) {
         selectedIdentityFilter.value = if (selectedIdentityFilter.value == identityId) null else identityId
@@ -204,10 +346,7 @@ class TodayViewModel(
                 dateEpochDay = LocalDayHelper.todayEpochDay()
             )
             if (earnedVote) {
-                showVotePulse(
-                    identityName = item.identity?.title,
-                    rewardHint = item.habit.microRewardText.takeIf { it.isNotBlank() }
-                )
+                showInstantVoteToast(item)
             }
         }
     }
@@ -221,7 +360,7 @@ class TodayViewModel(
                 dateEpochDay = LocalDayHelper.todayEpochDay()
             )
             if (!wasAlreadySkipped) {
-                val msg = if (item.habit.type == com.example.data.local.HabitType.BAD) {
+                val msg = if (item.habit.type == HabitType.BAD) {
                     IdentityEvolutionEngine.MSG_QUIT_SLIP
                 } else {
                     IdentityEvolutionEngine.MSG_BUILD_MISS
@@ -236,7 +375,7 @@ class TodayViewModel(
         value: Double,
         note: String = item.todayNote
     ) {
-        val isBad = item.habit.type == com.example.data.local.HabitType.BAD
+        val isBad = item.habit.type == HabitType.BAD
         val target = item.habit.targetValue
         val status = when {
             isBad -> if (target != null && value <= target) HabitLogStatus.AVOIDED else HabitLogStatus.SKIPPED
@@ -253,10 +392,7 @@ class TodayViewModel(
                 note = note
             )
             if (earnedVote) {
-                showVotePulse(
-                    identityName = item.identity?.title,
-                    rewardHint = item.habit.microRewardText.takeIf { it.isNotBlank() }
-                )
+                showInstantVoteToast(item)
             } else if (status == HabitLogStatus.SKIPPED) {
                 val msg = if (isBad) {
                     IdentityEvolutionEngine.MSG_QUIT_SLIP
@@ -278,7 +414,7 @@ class TodayViewModel(
         note: String
     ) {
         val today = LocalDayHelper.todayEpochDay()
-        val isBad = item.habit.type == com.example.data.local.HabitType.BAD
+        val isBad = item.habit.type == HabitType.BAD
         val target = item.habit.targetValue
         val trimmedNote = note.trim()
 
@@ -297,7 +433,6 @@ class TodayViewModel(
             }
 
             if (resolvedStatus == null) {
-                // Kullanici secimi temizlediyse ve mevcut not varsa sadece notu guncelle, yoksa gunluk kaydi kaldir
                 if (item.todayStatus != null && trimmedNote.isEmpty() && effectiveValue == null) {
                     habitRepository.toggleHabitCompletion(
                         habitId = item.habit.id,
@@ -318,10 +453,7 @@ class TodayViewModel(
                 note = trimmedNote
             )
             if (earnedVote && resolvedStatus != HabitLogStatus.SKIPPED) {
-                showVotePulse(
-                    identityName = item.identity?.title,
-                    rewardHint = item.habit.microRewardText.takeIf { it.isNotBlank() }
-                )
+                showInstantVoteToast(item)
             }
         }
     }
@@ -358,7 +490,7 @@ class TodayViewModel(
 
     fun openGeneralUrgeDelay() {
         val firstBad = uiState.value.allActiveHabits.firstOrNull {
-            it.habit.type == com.example.data.local.HabitType.BAD
+            it.habit.type == HabitType.BAD
         }
         activeUrgeHabitId.value = firstBad?.habit?.id
         generalUrgeSheetOpen.value = true
@@ -375,10 +507,7 @@ class TodayViewModel(
         if (item != null && item.habit.targetValue == null) {
             toggleHabit(item, HabitLogStatus.AVOIDED)
         } else {
-            showVotePulse(
-                identityName = item?.habit?.title ?: "Dürtü Atlatıldı",
-                rewardHint = "10 saniye durup kontrolü korudun."
-            )
+            showPositiveToast("Korundu: +1 oy")
         }
     }
 
@@ -392,7 +521,7 @@ class TodayViewModel(
         twoMinuteOrBenefit: String
     ) {
         val h = item.habit
-        val isBad = h.type == com.example.data.local.HabitType.BAD
+        val isBad = h.type == HabitType.BAD
         viewModelScope.launch {
             habitRepository.updateHabitDetails(
                 habitId = h.id,
@@ -415,20 +544,14 @@ class TodayViewModel(
                     iconKey = iconKey.trim()
                 )
             )
-            showVotePulse(
-                identityName = title.trim().ifBlank { h.title },
-                rewardHint = "Alışkanlık güncellendi."
-            )
+            showPositiveToast("Alışkanlık güncellendi")
         }
     }
 
     fun archiveHabit(habitId: Long) {
         viewModelScope.launch {
             habitRepository.archiveHabit(habitId)
-            showVotePulse(
-                identityName = "Liste Sadeleştirildi",
-                rewardHint = "Alışkanlık arşivlendi; geçmiş kayıtların güvende."
-            )
+            showPositiveToast("Alışkanlık arşivlendi")
         }
     }
 
@@ -436,17 +559,10 @@ class TodayViewModel(
         viewModelScope.launch {
             val identities = uiState.value.identities
             val matchedIdentity = identities.firstOrNull {
-                it.title.lowercase(java.util.Locale("tr", "TR")).contains(spec.preferredIdentityKeyword)
+                it.title.lowercase(Locale("tr", "TR")).contains(spec.preferredIdentityKeyword)
             } ?: identities.firstOrNull()
             habitRepository.createHabit(spec.toCreateDraft(matchedIdentity?.id))
-            showVotePulse(
-                identityName = spec.title,
-                rewardHint = if (spec.type == com.example.data.local.HabitType.BAD) {
-                    "Bırakma takibine eklendi."
-                } else {
-                    "Alışkanlık listene eklendi."
-                }
-            )
+            showPositiveToast("${spec.title} eklendi")
         }
     }
 
@@ -454,17 +570,37 @@ class TodayViewModel(
         viewModelScope.launch { onSeedSampleData() }
     }
 
-    private fun showVotePulse(identityName: String?, rewardHint: String?) {
-        val event = VotePulseEvent(identityName, rewardHint)
+    private fun showInstantVoteToast(item: HabitDashboardItem) {
+        val text = if (item.habit.type == HabitType.BAD) {
+            "Korundu: +1 oy"
+        } else {
+            val label = item.identity?.title?.takeIf { it.isNotBlank() } ?: item.habit.title
+            "+1 oy: $label"
+        }
+        showPositiveToast(text)
+    }
+
+    private fun showPositiveToast(message: String) {
+        val event = VotePulseEvent(
+            identityName = null,
+            rewardHint = null,
+            customMessage = message,
+            isPositive = true
+        )
         votePulse.value = event
         viewModelScope.launch {
-            delay(2600)
+            delay(2200)
             votePulse.update { current -> if (current?.token == event.token) null else current }
         }
     }
 
     private fun showCoachingMessage(message: String) {
-        val event = VotePulseEvent(identityName = null, rewardHint = null, customMessage = message)
+        val event = VotePulseEvent(
+            identityName = null,
+            rewardHint = null,
+            customMessage = message,
+            isPositive = false
+        )
         votePulse.value = event
         viewModelScope.launch {
             delay(3600)
@@ -478,17 +614,27 @@ class TodayViewModel(
         val isGeneralUrgeOpen: Boolean,
         val pulse: VotePulseEvent?,
         val highlightId: Long?,
-        val prefs: UserPreferences
+        val prefs: UserPreferences,
+        val pendingCelebration: IdentityStageSpec?,
+        val comebackStageTitle: String?,
+        val smokingSavings: SmokingSavingsSummary?
     )
 
     class Factory(
         private val habitRepository: HabitRepository,
         private val preferencesStore: UserPreferencesStore,
         private val awarenessRepository: AwarenessRepository? = null,
+        private val planAndInsightsRepository: PlanAndInsightsRepository? = null,
         private val onSeedSampleData: suspend () -> Boolean = { false }
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
-            TodayViewModel(habitRepository, preferencesStore, awarenessRepository, onSeedSampleData) as T
+            TodayViewModel(
+                habitRepository = habitRepository,
+                preferencesStore = preferencesStore,
+                awarenessRepository = awarenessRepository,
+                planAndInsightsRepository = planAndInsightsRepository,
+                onSeedSampleData = onSeedSampleData
+            ) as T
     }
 }

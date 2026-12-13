@@ -106,7 +106,17 @@ data class UserPreferences(
     val isLoggedIn: Boolean = false,
     val habitSortOrderIds: List<Long> = emptyList(),
     val persistentRepeatNotificationsEnabled: Boolean = true,
-    val notificationRepeatIntervalMinutes: Int = 5
+    val notificationRepeatIntervalMinutes: Int = 5,
+    val celebratedStageLevels: Set<Int> = emptySet(),
+    val lastKnownStageLevel: Int = 0,
+    val earnedMilestoneIds: Set<String> = emptySet(),
+    val lastFullDayBadgeEpochDay: Long = 0L,
+    val celebrationsEnabled: Boolean = true,
+    val weeklySummaryEnabled: Boolean = true,
+    val smartEveningReminderEnabled: Boolean = true,
+    val smartEveningReminderMinute: Int = 21 * 60,
+    val dailyNotifCountEpochDay: Long = 0L,
+    val dailyNotifSentCount: Int = 0
 )
 
 class UserPreferencesStore(private val context: Context) {
@@ -146,6 +156,16 @@ class UserPreferencesStore(private val context: Context) {
         val HABIT_SORT_ORDER_IDS = stringPreferencesKey("habit_sort_order_ids")
         val PERSISTENT_REPEAT_NOTIFICATIONS = booleanPreferencesKey("persistent_repeat_notifications")
         val NOTIFICATION_REPEAT_INTERVAL_MIN = intPreferencesKey("notification_repeat_interval_min")
+        val CELEBRATED_STAGE_LEVELS = stringPreferencesKey("celebrated_stage_levels")
+        val LAST_KNOWN_STAGE_LEVEL = intPreferencesKey("last_known_stage_level")
+        val EARNED_MILESTONE_IDS = stringPreferencesKey("earned_milestone_ids")
+        val LAST_FULL_DAY_BADGE_EPOCH_DAY = longPreferencesKey("last_full_day_badge_epoch_day")
+        val CELEBRATIONS_ENABLED = booleanPreferencesKey("celebrations_enabled")
+        val WEEKLY_SUMMARY_ENABLED = booleanPreferencesKey("weekly_summary_enabled")
+        val SMART_EVENING_REMINDER_ENABLED = booleanPreferencesKey("smart_evening_reminder_enabled")
+        val SMART_EVENING_REMINDER_MINUTE = intPreferencesKey("smart_evening_reminder_minute")
+        val DAILY_NOTIF_COUNT_EPOCH_DAY = longPreferencesKey("daily_notif_count_epoch_day")
+        val DAILY_NOTIF_SENT_COUNT = intPreferencesKey("daily_notif_sent_count")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.userPreferencesDataStore.data
@@ -208,7 +228,24 @@ class UserPreferencesStore(private val context: Context) {
                 .split(",")
                 .mapNotNull { it.trim().toLongOrNull() },
             persistentRepeatNotificationsEnabled = prefs[Keys.PERSISTENT_REPEAT_NOTIFICATIONS] ?: true,
-            notificationRepeatIntervalMinutes = (prefs[Keys.NOTIFICATION_REPEAT_INTERVAL_MIN] ?: 5).coerceIn(1, 30)
+            notificationRepeatIntervalMinutes = (prefs[Keys.NOTIFICATION_REPEAT_INTERVAL_MIN] ?: 5).coerceIn(1, 30),
+            celebratedStageLevels = (prefs[Keys.CELEBRATED_STAGE_LEVELS] ?: "")
+                .split(",")
+                .mapNotNull { it.trim().toIntOrNull() }
+                .toSet(),
+            lastKnownStageLevel = prefs[Keys.LAST_KNOWN_STAGE_LEVEL] ?: 0,
+            earnedMilestoneIds = (prefs[Keys.EARNED_MILESTONE_IDS] ?: "")
+                .split("|")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .toSet(),
+            lastFullDayBadgeEpochDay = prefs[Keys.LAST_FULL_DAY_BADGE_EPOCH_DAY] ?: 0L,
+            celebrationsEnabled = prefs[Keys.CELEBRATIONS_ENABLED] ?: true,
+            weeklySummaryEnabled = prefs[Keys.WEEKLY_SUMMARY_ENABLED] ?: true,
+            smartEveningReminderEnabled = prefs[Keys.SMART_EVENING_REMINDER_ENABLED] ?: true,
+            smartEveningReminderMinute = (prefs[Keys.SMART_EVENING_REMINDER_MINUTE] ?: (21 * 60)).coerceIn(7 * 60, 22 * 60 + 59),
+            dailyNotifCountEpochDay = prefs[Keys.DAILY_NOTIF_COUNT_EPOCH_DAY] ?: 0L,
+            dailyNotifSentCount = prefs[Keys.DAILY_NOTIF_SENT_COUNT] ?: 0
         )
     }
 
@@ -412,6 +449,88 @@ class UserPreferencesStore(private val context: Context) {
         context.userPreferencesDataStore.edit {
             it[Keys.NOTIFICATION_REPEAT_INTERVAL_MIN] = minutes.coerceIn(1, 30)
         }
+    }
+
+    suspend fun markStageCelebrated(level: Int) {
+        context.userPreferencesDataStore.edit { prefs ->
+            val current = (prefs[Keys.CELEBRATED_STAGE_LEVELS] ?: "")
+                .split(",")
+                .mapNotNull { it.trim().toIntOrNull() }
+                .toMutableSet()
+            current.add(level)
+            prefs[Keys.CELEBRATED_STAGE_LEVELS] = current.sorted().joinToString(",")
+            val prevLast = prefs[Keys.LAST_KNOWN_STAGE_LEVEL] ?: 0
+            if (level > prevLast) {
+                prefs[Keys.LAST_KNOWN_STAGE_LEVEL] = level
+            }
+        }
+    }
+
+    suspend fun setLastKnownStageLevel(level: Int) {
+        context.userPreferencesDataStore.edit {
+            it[Keys.LAST_KNOWN_STAGE_LEVEL] = level.coerceAtLeast(1)
+        }
+    }
+
+    suspend fun recordEarnedMilestones(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        context.userPreferencesDataStore.edit { prefs ->
+            val current = (prefs[Keys.EARNED_MILESTONE_IDS] ?: "")
+                .split("|")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .toMutableSet()
+            current.addAll(ids)
+            prefs[Keys.EARNED_MILESTONE_IDS] = current.sorted().joinToString("|")
+        }
+    }
+
+    suspend fun setLastFullDayBadgeEpochDay(epochDay: Long) {
+        context.userPreferencesDataStore.edit {
+            it[Keys.LAST_FULL_DAY_BADGE_EPOCH_DAY] = epochDay
+        }
+    }
+
+    suspend fun setCelebrationsEnabled(enabled: Boolean) {
+        context.userPreferencesDataStore.edit { it[Keys.CELEBRATIONS_ENABLED] = enabled }
+    }
+
+    suspend fun setWeeklySummaryEnabled(enabled: Boolean) {
+        context.userPreferencesDataStore.edit { it[Keys.WEEKLY_SUMMARY_ENABLED] = enabled }
+    }
+
+    suspend fun setSmartEveningReminderEnabled(enabled: Boolean) {
+        context.userPreferencesDataStore.edit { it[Keys.SMART_EVENING_REMINDER_ENABLED] = enabled }
+    }
+
+    suspend fun setSmartEveningReminderMinute(minuteOfDay: Int) {
+        context.userPreferencesDataStore.edit {
+            it[Keys.SMART_EVENING_REMINDER_MINUTE] = minuteOfDay.coerceIn(7 * 60, 22 * 60 + 59)
+        }
+    }
+
+    /**
+     * Etik bildirim limiti: gunde en fazla [maxPerDay] (varsayilan 3) bildirim izni verir.
+     */
+    suspend fun tryConsumeDailyNotificationSlot(
+        todayEpochDay: Long,
+        maxPerDay: Int = 3
+    ): Boolean {
+        var allowed = false
+        context.userPreferencesDataStore.edit { prefs ->
+            val storedDay = prefs[Keys.DAILY_NOTIF_COUNT_EPOCH_DAY] ?: 0L
+            val currentCount = if (storedDay == todayEpochDay) {
+                prefs[Keys.DAILY_NOTIF_SENT_COUNT] ?: 0
+            } else {
+                0
+            }
+            if (currentCount < maxPerDay) {
+                prefs[Keys.DAILY_NOTIF_COUNT_EPOCH_DAY] = todayEpochDay
+                prefs[Keys.DAILY_NOTIF_SENT_COUNT] = currentCount + 1
+                allowed = true
+            }
+        }
+        return allowed
     }
 
     companion object {

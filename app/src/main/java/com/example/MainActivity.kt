@@ -60,6 +60,7 @@ import com.example.ui.detail.HabitDetailScreen
 import com.example.ui.detail.HabitDetailViewModel
 import com.example.ui.insights.InsightsScreen
 import com.example.ui.insights.InsightsViewModel
+import com.example.ui.motivation.WeeklySummaryScreen
 import com.example.ui.navigation.DeepLinkPayload
 import com.example.ui.navigation.NavRoutes
 import com.example.ui.onboarding.OnboardingScreen
@@ -196,6 +197,7 @@ private fun KimlikIzRootApp(
             habitRepository = container.habitRepository,
             preferencesStore = container.preferencesStore,
             awarenessRepository = container.awarenessRepository,
+            planAndInsightsRepository = container.planAndInsightsRepository,
             onSeedSampleData = { container.loadSampleData(onlyIfEmpty = false) }
         )
     )
@@ -242,6 +244,11 @@ private fun KimlikIzRootApp(
             NotificationHelper.DEST_PROTOCOL -> {
                 planNotesViewModel.selectTab(PlanNotesTab.DAILY_PLAN)
                 navController.navigate(NavRoutes.PLAN_NOTES) {
+                    launchSingleTop = true
+                }
+            }
+            NotificationHelper.DEST_WEEKLY_SUMMARY -> {
+                navController.navigate(NavRoutes.WEEKLY_SUMMARY) {
                     launchSingleTop = true
                 }
             }
@@ -376,6 +383,11 @@ private fun KimlikIzRootApp(
                                 navController.navigate(NavRoutes.AWARENESS) {
                                     launchSingleTop = true
                                 }
+                            },
+                            onOpenWeeklySummary = {
+                                navController.navigate(NavRoutes.WEEKLY_SUMMARY) {
+                                    launchSingleTop = true
+                                }
                             }
                         )
                     }
@@ -457,7 +469,22 @@ private fun KimlikIzRootApp(
                                 navController.navigate(NavRoutes.INSIGHTS) {
                                     launchSingleTop = true
                                 }
+                            },
+                            onOpenWeeklySummary = {
+                                navController.navigate(NavRoutes.WEEKLY_SUMMARY) {
+                                    launchSingleTop = true
+                                }
                             }
+                        )
+                    }
+
+                    composable(NavRoutes.WEEKLY_SUMMARY) {
+                        val todayState by todayViewModel.uiState.collectAsStateWithLifecycle()
+                        WeeklySummaryScreen(
+                            summary = todayState.weeklySummary,
+                            evolution = todayState.evolution,
+                            smokingSavings = todayState.smokingSavings,
+                            onNavigateBack = { navController.popBackStack() }
                         )
                     }
                 }

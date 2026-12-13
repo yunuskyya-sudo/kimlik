@@ -156,6 +156,51 @@ class SettingsViewModel(
         }
     }
 
+    fun setCelebrationsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesStore.setCelebrationsEnabled(enabled)
+            _statusMessage.value = if (enabled) "Evre atlama kutlamaları açıldı." else "Evre atlama kutlamaları kapatıldı."
+        }
+    }
+
+    fun setWeeklySummaryEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesStore.setWeeklySummaryEnabled(enabled)
+            reminderScheduler.scheduleSundayWeeklySummary(enabled)
+            _statusMessage.value = if (enabled) {
+                "Pazar 20:00 haftalık özet bildirimi açıldı."
+            } else {
+                "Haftalık özet bildirimi kapatıldı."
+            }
+        }
+    }
+
+    fun setSmartEveningReminderEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesStore.setSmartEveningReminderEnabled(enabled)
+            reminderScheduler.scheduleEveningSmartReminder(
+                enabled = enabled,
+                minuteOfDay = preferences.value.smartEveningReminderMinute
+            )
+            _statusMessage.value = if (enabled) {
+                "Akşam akıllı hatırlatma açıldı (yalnızca işaretlenmemiş alışkanlık varsa)."
+            } else {
+                "Akşam akıllı hatırlatma kapatıldı."
+            }
+        }
+    }
+
+    fun setSmartEveningReminderMinute(minuteOfDay: Int) {
+        viewModelScope.launch {
+            preferencesStore.setSmartEveningReminderMinute(minuteOfDay)
+            reminderScheduler.scheduleEveningSmartReminder(
+                enabled = preferences.value.smartEveningReminderEnabled,
+                minuteOfDay = minuteOfDay
+            )
+            _statusMessage.value = "Akıllı hatırlatma saati ${com.example.domain.model.LocalDayHelper.formatMinuteOfDay(minuteOfDay)} olarak ayarlandı."
+        }
+    }
+
     fun triggerPersistentTestNotification(context: Context) {
         val currentPrefs = preferences.value
         val prompt = "Şimdiki ana dön: Değer veya kayıt girene kadar bildirim açık kalır."

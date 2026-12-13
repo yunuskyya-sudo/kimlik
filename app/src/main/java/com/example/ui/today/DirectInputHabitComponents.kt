@@ -1,10 +1,14 @@
 package com.example.ui.today
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -102,6 +107,7 @@ fun DirectInputListHeader(
  *   * Sayisal aliskanliklarda: [ - | dogrudan yazilabilen sayi alani | + ] (Evet/Hayir yok, otomatik kayit)
  *   * Evet/Hayir aliskanliklarinda: zarif [ ✓ Evet | ✕ Hayir ] veya [ ✓ Temiz | ✕ Hayir ] kapsulu
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun DirectInputHabitRow(
     item: HabitDashboardItem,
@@ -111,7 +117,8 @@ fun DirectInputHabitRow(
     onCompletePrimary: () -> Unit,
     onMarkNo: () -> Unit,
     onAutoSaveNumericValue: (Double) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenDetail: () -> Unit = {}
 ) {
     val isBad = item.habit.type == HabitType.BAD
     val isNumeric = item.habit.targetValue != null
@@ -153,9 +160,6 @@ fun DirectInputHabitRow(
     val todayEpochDay = remember { LocalDayHelper.todayEpochDay() }
     val mastery = item.mastery
     val subtitleText = remember(item.habit, item.activeStreakDays, item.totalAvoidanceDays, mastery, todayEpochDay) {
-        if (mastery.isEroding) {
-            return@remember "Birikim eriyor: -%1/gün · 7 günle onar"
-        }
         val parts = mutableListOf<String>()
         if (item.habit.isWeekdaysOnly) {
             if (item.habit.isScheduledOnEpochDay(todayEpochDay)) {
@@ -198,12 +202,26 @@ fun DirectInputHabitRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Sol bolge: durum cubugu + ikon + net aliskanlik adi (dokununca not/detay/durtu modali)
+            // Sol bolge: durum cubugu + ikon + net aliskanlik adi
+            // Tek dokunus: binary aliskanlikta aninda isaretle, sayisalda hizli modal; uzun basinca detay!
+            val haptic = LocalHapticFeedback.current
             Row(
                 modifier = Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(12.dp))
-                    .clickable(onClick = onOpenQuickModal)
+                    .combinedClickable(
+                        onClick = {
+                            if (isNumeric) {
+                                onOpenQuickModal()
+                            } else {
+                                onCompletePrimary()
+                            }
+                        },
+                        onLongClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onOpenDetail()
+                        }
+                    )
                     .padding(vertical = 2.dp)
                     .testTag("direct_habit_info_${item.habit.id}"),
                 verticalAlignment = Alignment.CenterVertically,
@@ -529,12 +547,18 @@ private fun DirectInlineBinaryToggle(
     onYes: () -> Unit,
     onNo: () -> Unit
 ) {
+    val yesScale by animateFloatAsState(
+        targetValue = if (isYes) 1.04f else 1f,
+        animationSpec = tween(durationMillis = 300),
+        label = "direct_yes_scale"
+    )
     val yesBg by animateColorAsState(
         targetValue = when {
             isYes && isBad -> MaterialTheme.colorScheme.secondary
             isYes -> MaterialTheme.colorScheme.primary
             else -> MaterialTheme.colorScheme.surfaceContainerHigh
         },
+        animationSpec = tween(durationMillis = 300),
         label = "direct_yes_bg"
     )
     val yesFg by animateColorAsState(
@@ -543,14 +567,17 @@ private fun DirectInlineBinaryToggle(
             isYes -> MaterialTheme.colorScheme.onPrimary
             else -> MaterialTheme.colorScheme.onSurfaceVariant
         },
+        animationSpec = tween(durationMillis = 300),
         label = "direct_yes_fg"
     )
     val noBg by animateColorAsState(
         targetValue = if (isNo) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.surfaceContainerHigh,
+        animationSpec = tween(durationMillis = 300),
         label = "direct_no_bg"
     )
     val noFg by animateColorAsState(
         targetValue = if (isNo) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = tween(durationMillis = 300),
         label = "direct_no_fg"
     )
 
@@ -573,6 +600,7 @@ private fun DirectInlineBinaryToggle(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
+                .scale(yesScale)
                 .clip(RoundedCornerShape(9.dp))
                 .background(yesBg)
                 .clickable(onClick = onYes)

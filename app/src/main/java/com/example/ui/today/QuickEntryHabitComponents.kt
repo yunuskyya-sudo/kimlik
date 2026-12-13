@@ -1,10 +1,13 @@
 package com.example.ui.today
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -86,13 +89,16 @@ import com.example.ui.components.resolveHabitMasteryPalette
  * - Solda ikon, baslik ve son 6 gunun mini izi; sagda belirgin ve daha buyuk BUGUN durum kutusu
  * - Uzerine dokunuldugunda Evet/Hayir, deger ve not girilebilen kucuk modali acar
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun QuickEntryHabitRow(
     item: HabitDashboardItem,
     cardStyle: CardDesignStyle,
     isHighlighted: Boolean,
     onOpenQuickModal: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onCompletePrimary: () -> Unit = onOpenQuickModal,
+    onOpenDetail: () -> Unit = onOpenQuickModal
 ) {
     val isBad = item.habit.type == HabitType.BAD
     val isYesToday = item.todayStatus == HabitLogStatus.FULL ||
@@ -160,11 +166,20 @@ fun QuickEntryHabitRow(
 
     val past6 = remember(item.chainCells) { item.chainCells.filter { !it.isToday }.takeLast(6) }
 
+    val haptic = LocalHapticFeedback.current
     Card(
         modifier = modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.large)
-            .clickable(onClick = onOpenQuickModal)
+            .combinedClickable(
+                onClick = {
+                    if (isNumericHabit) onOpenQuickModal() else onCompletePrimary()
+                },
+                onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onOpenDetail()
+                }
+            )
             .testTag("quick_entry_habit_${item.habit.id}"),
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = palette.containerColor),

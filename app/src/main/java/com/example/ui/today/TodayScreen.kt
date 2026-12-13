@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.SelfImprovement
@@ -69,6 +70,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -91,6 +93,10 @@ import com.example.ui.components.HabitIconCatalog
 import com.example.ui.components.HabitMasteryBadge
 import com.example.ui.components.VotePulseBanner
 import com.example.ui.components.resolveHabitMasteryPalette
+import com.example.ui.motivation.MilestonesBadgesSheet
+import com.example.ui.motivation.StageCelebrationOverlay
+import com.example.ui.motivation.StageComebackBanner
+import com.example.ui.motivation.StageShareCardGenerator
 import com.example.ui.urge.UrgeDelaySheet
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -102,12 +108,15 @@ fun TodayScreen(
     onOpenHabitWizard: () -> Unit,
     onOpenHabitDetail: (Long) -> Unit,
     onOpenQuickAwareness: (linkedHabitId: Long?, isUrge: Boolean) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenWeeklySummary: () -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val haptic = LocalHapticFeedback.current
+    val context = LocalContext.current
     var showRankRoadmap by remember { mutableStateOf(false) }
     var showHabitAudit by remember { mutableStateOf(false) }
+    var showMilestonesSheet by remember { mutableStateOf(false) }
     var numericDialogHabit by remember { mutableStateOf<HabitDashboardItem?>(null) }
     var quickCheckInHabitId by remember { mutableStateOf<Long?>(null) }
     var isReorderMode by remember { mutableStateOf(false) }
@@ -129,13 +138,14 @@ fun TodayScreen(
                 contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // Sade Editorial Ust Baslik (Tarih + baslik + tek dokunus Durtu + gorunum duzeni + siralama)
+                // Sade Editorial Ust Baslik
                 item(key = "editorial_header") {
                     TodayEditorialHeader(
                         dateLabel = todayFormatted,
                         currentLayoutStyle = state.preferences.habitLayoutStyle,
                         canReorder = state.habits.size > 1,
                         isReorderMode = isReorderMode,
+                        onOpenMilestones = { showMilestonesSheet = true },
                         onOpenUrge = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             viewModel.openGeneralUrgeDelay()
@@ -151,20 +161,22 @@ fun TodayScreen(
                     )
                 }
 
+                // Dusup yeniden yukselince gosterilen sade "Geri dondun" banner'i
+                state.comebackBannerStageTitle?.let { stageTitle ->
+                    item(key = "stage_comeback_banner") {
+                        StageComebackBanner(
+                            stageTitle = stageTitle,
+                            onDismiss = viewModel::dismissComebackBanner
+                        )
+                    }
+                }
+
+                // Tek odakli "Bir sonraki evre" karti (dokununca IdentityLevelPanelSheet acilir)
                 item(key = "identity_hero") {
-                    IdentityRankHeroCard(
+                    NextStageHeroCard(
                         evolution = state.evolution,
-                        completedToday = state.completedTodayCount,
-                        totalHabits = state.totalHabitsCount,
-                        bestActiveStreak = state.bestActiveStreak,
-                        monkModeStartEpochDay = state.preferences.monkModeStartEpochDay,
-                        customNextReward = state.preferences.nextRankRewardText,
-                        cardStyle = state.preferences.cardDesignStyle,
-                        isExpanded = state.preferences.rankCardExpanded,
-                        onToggleExpanded = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            viewModel.setRankCardExpanded(!state.preferences.rankCardExpanded)
-                        },
+                        forecast = state.nextStageForecast,
+                        showFullDayBadge = state.showFullDayBadgeToday,
                         onOpenRoadmap = { showRankRoadmap = true }
                     )
                 }
@@ -282,6 +294,7 @@ fun TodayScreen(
                                     onAutoSaveNumericValue = { newVal ->
                                         viewModel.saveTodayNumericValue(item, newVal)
                                     },
+                                    onOpenDetail = { onOpenHabitDetail(item.habit.id) },
                                     modifier = Modifier.animateItem()
                                 )
                             }
@@ -294,6 +307,12 @@ fun TodayScreen(
                                     cardStyle = state.preferences.cardDesignStyle,
                                     isHighlighted = state.highlightedHabitId == item.habit.id,
                                     onOpenQuickModal = { quickCheckInHabitId = item.habit.id },
+                                    onCompletePrimary = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        val status = if (item.habit.type == HabitType.BAD) HabitLogStatus.AVOIDED else HabitLogStatus.FULL
+                                        viewModel.toggleHabit(item, status)
+                                    },
+                                    onOpenDetail = { onOpenHabitDetail(item.habit.id) },
                                     modifier = Modifier.animateItem()
                                 )
                             }
@@ -421,6 +440,7 @@ fun TodayScreen(
             identityName = state.votePulseEvent?.identityName,
             rewardHint = state.votePulseEvent?.rewardHint,
             customMessage = state.votePulseEvent?.customMessage,
+            isPositive = state.votePulseEvent?.isPositive ?: true,
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .padding(top = 12.dp, start = 20.dp, end = 20.dp)
@@ -530,7 +550,42 @@ fun TodayScreen(
                 showRankRoadmap = false
                 showHabitAudit = true
             },
+            onOpenMilestones = {
+                showRankRoadmap = false
+                showMilestonesSheet = true
+            },
+            onOpenWeeklySummary = {
+                showRankRoadmap = false
+                onOpenWeeklySummary()
+            },
             onDismiss = { showRankRoadmap = false }
+        )
+    }
+
+    if (showMilestonesSheet) {
+        MilestonesBadgesSheet(
+            result = state.milestones,
+            onDismiss = { showMilestonesSheet = false }
+        )
+    }
+
+    state.pendingStageCelebration?.let { stageToCelebrate ->
+        StageCelebrationOverlay(
+            stage = stageToCelebrate,
+            accumulationDays = state.evolution.accumulationDaysRounded,
+            customRewardText = state.preferences.nextRankRewardText,
+            hapticEnabled = true,
+            onSaveCustomReward = viewModel::setNextRankRewardText,
+            onShareCard = {
+                StageShareCardGenerator.shareStageCard(
+                    context = context,
+                    stage = stageToCelebrate,
+                    accumulationDays = state.evolution.accumulationDaysRounded
+                )
+            },
+            onClaimRewardAndDismiss = {
+                viewModel.claimStageCelebration(stageToCelebrate.level)
+            }
         )
     }
 
@@ -581,6 +636,7 @@ private fun TodayEditorialHeader(
     currentLayoutStyle: HabitLayoutStyle,
     canReorder: Boolean,
     isReorderMode: Boolean,
+    onOpenMilestones: () -> Unit,
     onOpenUrge: () -> Unit,
     onSelectLayoutStyle: (HabitLayoutStyle) -> Unit,
     onToggleReorder: () -> Unit
@@ -635,6 +691,19 @@ private fun TodayEditorialHeader(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
+            FilledTonalIconButton(
+                onClick = onOpenMilestones,
+                modifier = Modifier
+                    .size(44.dp)
+                    .testTag("today_milestones_btn")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.EmojiEvents,
+                    contentDescription = "Kilometre Taşları ve Rozetler",
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+
             FilledTonalButton(
                 onClick = onOpenUrge,
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),

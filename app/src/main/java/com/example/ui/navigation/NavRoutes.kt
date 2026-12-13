@@ -9,6 +9,7 @@ object NavRoutes {
     const val HABIT_WIZARD = "habit_wizard"
     const val HABIT_DETAIL = "habit_detail/{habitId}"
     const val SETTINGS = "settings"
+    const val WEEKLY_SUMMARY = "weekly_summary"
 
     fun habitDetail(habitId: Long): String = "habit_detail/$habitId"
 }

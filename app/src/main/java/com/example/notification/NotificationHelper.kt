@@ -38,6 +38,7 @@ object NotificationHelper {
     const val DEST_TODAY = "today"
     const val DEST_AWARENESS = "awareness"
     const val DEST_PROTOCOL = "protocol"
+    const val DEST_WEEKLY_SUMMARY = "weekly_summary"
 
     const val ACTION_COMPLETE_FULL = "com.example.action.COMPLETE_FULL"
     const val ACTION_COMPLETE_TWO_MIN = "com.example.action.COMPLETE_TWO_MIN"
@@ -46,6 +47,8 @@ object NotificationHelper {
     const val ACTION_TRANSITION_NOTIF_DISMISSED = "com.example.action.TRANSITION_NOTIF_DISMISSED"
 
     const val AWARENESS_NOTIFICATION_ID = 10_001
+    const val EVENING_SMART_NOTIFICATION_ID = 10_210
+    const val WEEKLY_SUMMARY_NOTIFICATION_ID = 10_220
     private const val BRAND_ACCENT_COLOR = 0xFFD9381E.toInt()
     private val VIBRATION_PATTERN = longArrayOf(0L, 380L, 180L, 380L)
 
@@ -405,6 +408,91 @@ object NotificationHelper {
             val nm = NotificationManagerCompat.from(context)
             nm.cancel(notificationId)
             nm.notify(notificationId, notification)
+        }
+    }
+
+    fun showEveningSmartReminder(
+        context: Context,
+        title: String,
+        body: String
+    ) {
+        if (!hasNotificationPermission(context)) return
+        if (EthicalNotificationPolicy.containsForbiddenText(title) ||
+            EthicalNotificationPolicy.containsForbiddenText(body)
+        ) return
+        createChannels(context)
+
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(EXTRA_DEEP_LINK_DEST, DEST_TODAY)
+        }
+        val openPending = PendingIntent.getActivity(
+            context,
+            EVENING_SMART_NOTIFICATION_ID,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_HABITS)
+            .setSmallIcon(R.drawable.ic_notif_kimlik_iz)
+            .setLargeIcon(getLargeBrandIcon(context))
+            .setColor(BRAND_ACCENT_COLOR)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setAutoCancel(true)
+            .setOngoing(false)
+            .setContentIntent(openPending)
+            .build()
+
+        runCatching {
+            NotificationManagerCompat.from(context).notify(EVENING_SMART_NOTIFICATION_ID, notification)
+        }
+    }
+
+    fun showWeeklySummaryReminder(
+        context: Context,
+        title: String,
+        body: String
+    ) {
+        if (!hasNotificationPermission(context)) return
+        if (EthicalNotificationPolicy.containsForbiddenText(title) ||
+            EthicalNotificationPolicy.containsForbiddenText(body)
+        ) return
+        createChannels(context)
+
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(EXTRA_DEEP_LINK_DEST, DEST_WEEKLY_SUMMARY)
+        }
+        val openPending = PendingIntent.getActivity(
+            context,
+            WEEKLY_SUMMARY_NOTIFICATION_ID,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_AWARENESS)
+            .setSmallIcon(R.drawable.ic_notif_kimlik_iz)
+            .setLargeIcon(getLargeBrandIcon(context))
+            .setColor(BRAND_ACCENT_COLOR)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setAutoCancel(true)
+            .setOngoing(false)
+            .setContentIntent(openPending)
+            .addAction(0, "Özeti Aç", openPending)
+            .build()
+
+        runCatching {
+            NotificationManagerCompat.from(context).notify(WEEKLY_SUMMARY_NOTIFICATION_ID, notification)
         }
     }
 

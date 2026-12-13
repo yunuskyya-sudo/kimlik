@@ -21,10 +21,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 
 /**
- * Her tamamlanan aliskanlikta ekranda suzulen "+1 Kimlik Oyu" mikro-odul bildirimi.
+ * Her tamamlanan aliskanlikta ekranda suzulen kucuk onay tosti:
+ * "+1 oy: [Kimlik adi]" veya birakma aliskanliginda "Korundu: +1 oy".
  */
 @Composable
 fun VotePulseBanner(
@@ -32,12 +34,13 @@ fun VotePulseBanner(
     identityName: String?,
     rewardHint: String?,
     modifier: Modifier = Modifier,
-    customMessage: String? = null
+    customMessage: String? = null,
+    isPositive: Boolean = true
 ) {
-    val isCoaching = !customMessage.isNullOrBlank()
+    val useCoachingTone = !isPositive && !customMessage.isNullOrBlank()
     AnimatedVisibility(
         visible = visible,
-        modifier = modifier,
+        modifier = modifier.testTag("vote_pulse_banner"),
         enter = slideInVertically(
             initialOffsetY = { -it / 2 },
             animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy)
@@ -45,8 +48,16 @@ fun VotePulseBanner(
         exit = slideOutVertically(targetOffsetY = { -it / 2 }) + fadeOut()
     ) {
         Surface(
-            color = if (isCoaching) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.primary,
-            contentColor = if (isCoaching) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onPrimary,
+            color = if (useCoachingTone) {
+                MaterialTheme.colorScheme.secondaryContainer
+            } else {
+                MaterialTheme.colorScheme.primary
+            },
+            contentColor = if (useCoachingTone) {
+                MaterialTheme.colorScheme.onSecondaryContainer
+            } else {
+                MaterialTheme.colorScheme.onPrimary
+            },
             shape = MaterialTheme.shapes.large,
             shadowElevation = 6.dp
         ) {
@@ -61,9 +72,12 @@ fun VotePulseBanner(
                     modifier = Modifier.size(20.dp)
                 )
                 val message = customMessage ?: buildString {
-                    append("+1 Kimlik Oyu")
-                    if (!identityName.isNullOrBlank()) append(" • $identityName")
-                    if (!rewardHint.isNullOrBlank()) append("\nÖdülün: $rewardHint")
+                    if (!identityName.isNullOrBlank()) {
+                        append("+1 oy: $identityName")
+                    } else {
+                        append("+1 oy")
+                    }
+                    if (!rewardHint.isNullOrBlank()) append("\n$rewardHint")
                 }
                 Text(
                     text = message,

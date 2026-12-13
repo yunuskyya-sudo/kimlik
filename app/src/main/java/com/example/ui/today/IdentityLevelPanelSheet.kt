@@ -25,10 +25,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CardGiftcard
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.HowToVote
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
@@ -101,6 +103,8 @@ fun IdentityRankRoadmapSheet(
     onSaveCustomReward: (String) -> Unit,
     onToggleTodayRestDay: () -> Unit,
     onOpenHabitAudit: () -> Unit = {},
+    onOpenMilestones: (() -> Unit)? = null,
+    onOpenWeeklySummary: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -122,6 +126,46 @@ fun IdentityRankRoadmapSheet(
         ) {
             // 1. Ust Hero Seviye Ozeti (Mevcut Evre + Birikim/Tutarlilik + Iki Ilerleme Cubugu)
             LevelHeroSummaryCard(evolution = evolution)
+
+            if (onOpenMilestones != null || onOpenWeeklySummary != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (onOpenMilestones != null) {
+                        FilledTonalButton(
+                            onClick = onOpenMilestones,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("level_panel_open_milestones")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.EmojiEvents,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text("Rozetler")
+                        }
+                    }
+                    if (onOpenWeeklySummary != null) {
+                        FilledTonalButton(
+                            onClick = onOpenWeeklySummary,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("level_panel_open_weekly_summary")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.BarChart,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text("Haftalık Özet")
+                        }
+                    }
+                }
+            }
 
             // 2. Temiz 3 Sekmeli Gezinme (Seviyeler | 4 Sutun | Odul & Kurallar)
             SingleChoiceSegmentedButtonRow(

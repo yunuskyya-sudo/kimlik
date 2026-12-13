@@ -105,8 +105,8 @@ class ReminderScheduler(private val context: Context) {
         if (enabled2230) {
             val trigger = computeNextDailyTrigger(
                 minuteOfDay = 22 * 60 + 30,
-                quietStart = 0,
-                quietEnd = 0,
+                quietStart = EthicalNotificationPolicy.QUIET_START_MINUTE,
+                quietEnd = EthicalNotificationPolicy.QUIET_END_MINUTE,
                 quietDaysMask = 0,
                 nowMillis = now
             )
@@ -120,6 +120,63 @@ class ReminderScheduler(private val context: Context) {
                 )
             }
         }
+    }
+
+    /**
+     * Aksam akilli hatirlatma (varsayilan 21:00) planlar. 23:00-07:00 sessiz saatlerine takilmaz.
+     */
+    fun scheduleEveningSmartReminder(
+        enabled: Boolean,
+        minuteOfDay: Int = EthicalNotificationPolicy.DEFAULT_EVENING_SMART_MINUTE
+    ) {
+        cancelSlotRange(EVENING_SMART_REQ_CODE, 1)
+        if (!enabled) return
+        val safeMinute = if (EthicalNotificationPolicy.isInQuietHours(minuteOfDay)) {
+            EthicalNotificationPolicy.DEFAULT_EVENING_SMART_MINUTE
+        } else {
+            minuteOfDay
+        }
+        val trigger = computeNextDailyTrigger(
+            minuteOfDay = safeMinute,
+            quietStart = EthicalNotificationPolicy.QUIET_START_MINUTE,
+            quietEnd = EthicalNotificationPolicy.QUIET_END_MINUTE,
+            quietDaysMask = 0,
+            nowMillis = System.currentTimeMillis()
+        ) ?: return
+        scheduleExactOrInexact(
+            requestCode = EVENING_SMART_REQ_CODE,
+            triggerAtMillis = trigger,
+            intent = Intent(context, ReminderAlarmReceiver::class.java).apply {
+                putExtra(ReminderAlarmReceiver.EXTRA_MODE, ReminderAlarmReceiver.MODE_EVENING_SMART)
+            }
+        )
+    }
+
+    /**
+     * Pazar 20:00 haftalik ozet bildirimini planlar.
+     */
+    fun scheduleSundayWeeklySummary(enabled: Boolean) {
+        cancelSlotRange(WEEKLY_SUMMARY_REQ_CODE, 1)
+        if (!enabled) return
+        val now = System.currentTimeMillis()
+        val cal = Calendar.getInstance().apply {
+            timeInMillis = now
+            set(Calendar.DAY_OF_WEEK, Calendar.SUNDAY)
+            set(Calendar.HOUR_OF_DAY, 20)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+            if (timeInMillis <= now + 15_000L) {
+                add(Calendar.WEEK_OF_YEAR, 1)
+            }
+        }
+        scheduleExactOrInexact(
+            requestCode = WEEKLY_SUMMARY_REQ_CODE,
+            triggerAtMillis = cal.timeInMillis,
+            intent = Intent(context, ReminderAlarmReceiver::class.java).apply {
+                putExtra(ReminderAlarmReceiver.EXTRA_MODE, ReminderAlarmReceiver.MODE_WEEKLY_SUMMARY)
+            }
+        )
     }
 
     /**
@@ -267,6 +324,7 @@ class ReminderScheduler(private val context: Context) {
     }
 
     internal fun isMinuteInQuietHours(minuteOfDay: Int, quietStart: Int, quietEnd: Int): Boolean {
+        if (EthicalNotificationPolicy.isInQuietHours(minuteOfDay)) return true
         if (quietStart == quietEnd) return false
         return if (quietStart < quietEnd) {
             minuteOfDay in quietStart until quietEnd
@@ -429,6 +487,8 @@ class ReminderScheduler(private val context: Context) {
         private const val AWARENESS_REPEAT_REQ_CODE = 19500
         private const val TRANSITION_1730_REQ_CODE = 9101
         private const val TRANSITION_2230_REQ_CODE = 9102
+        private const val EVENING_SMART_REQ_CODE = 9210
+        private const val WEEKLY_SUMMARY_REQ_CODE = 9220
         private const val ROLLING_WINDOW_SLOTS = 12
         private const val MAX_REPEAT_ATTEMPTS = 24
     }

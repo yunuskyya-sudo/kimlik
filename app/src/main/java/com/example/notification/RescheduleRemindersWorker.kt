@@ -26,6 +26,13 @@ class RescheduleRemindersWorker(
             enabled1730 = prefs.transition1730Enabled,
             enabled2230 = prefs.transition2230Enabled
         )
+        app.container.reminderScheduler.scheduleEveningSmartReminder(
+            enabled = prefs.smartEveningReminderEnabled,
+            minuteOfDay = prefs.smartEveningReminderMinute
+        )
+        app.container.reminderScheduler.scheduleSundayWeeklySummary(
+            enabled = prefs.weeklySummaryEnabled
+        )
         return Result.success()
     }
 

@@ -21,25 +21,25 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.NotificationsNone
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -53,21 +53,25 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
-import com.example.data.local.ReminderMode
-import com.example.data.local.ScorecardRating
-import com.example.data.local.entity.ScorecardItemEntity
-import com.example.ui.components.BatteryChecklistCard
+import com.example.domain.model.LocalDayHelper
 
+/**
+ * Sade 3 adimli onboarding:
+ * 1) Kimlik sec (coklu)
+ * 2) Onerilen hazir aliskanliklar (en fazla 5 secili baslar)
+ * 3) Hatirlatma saatleri onayi (etik sinirlar ile)
+ * "Atla" dugmesi HER adimda gorunur.
+ */
 @Composable
 fun OnboardingScreen(
     viewModel: OnboardingViewModel,
     onCompleted: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val scorecardItems by viewModel.scorecardItems.collectAsStateWithLifecycle()
 
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
@@ -99,15 +103,10 @@ fun OnboardingScreen(
                             Text(stringResource(R.string.onboarding_back))
                         }
                     } else {
-                        TextButton(
-                            onClick = { viewModel.finishOnboarding(onCompleted) },
-                            modifier = Modifier.testTag("onboarding_skip_button")
-                        ) {
-                            Text(stringResource(R.string.onboarding_skip))
-                        }
+                        Spacer(Modifier.width(8.dp))
                     }
 
-                    if (state.stepIndex < 3) {
+                    if (state.stepIndex < OnboardingUiState.TOTAL_STEPS - 1) {
                         Button(
                             onClick = viewModel::nextStep,
                             modifier = Modifier.testTag("onboarding_next_button")
@@ -151,26 +150,28 @@ fun OnboardingScreen(
                     .fillMaxWidth()
                     .widthIn(max = 600.dp)
             ) {
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(10.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Kimlik & İz",
-                        style = MaterialTheme.typography.titleSmall,
+                        text = "Adım ${state.stepIndex + 1} / ${OnboardingUiState.TOTAL_STEPS}",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.primary
                     )
-                    Text(
-                        text = "Adım ${state.stepIndex + 1} / 4",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    // "Atla" HER adimda erisilebilir
+                    TextButton(
+                        onClick = { viewModel.skipOnboarding(onCompleted) },
+                        modifier = Modifier.testTag("onboarding_skip_button")
+                    ) {
+                        Text(stringResource(R.string.onboarding_skip))
+                    }
                 }
-                Spacer(Modifier.height(8.dp))
                 LinearProgressIndicator(
-                    progress = { (state.stepIndex + 1) / 4f },
+                    progress = { (state.stepIndex + 1) / OnboardingUiState.TOTAL_STEPS.toFloat() },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(6.dp)
@@ -191,9 +192,8 @@ fun OnboardingScreen(
                     ) {
                         when (step) {
                             0 -> IdentitySelectionStep(state, viewModel)
-                            1 -> ScorecardStep(state, scorecardItems, viewModel)
-                            2 -> AwarenessRhythmStep(state, viewModel)
-                            else -> BatteryGuideStep()
+                            1 -> StarterHabitsStep(state, viewModel)
+                            else -> ReminderConfirmationStep(state, viewModel)
                         }
                     }
                 }
@@ -213,26 +213,27 @@ private fun IdentitySelectionStep(
         contentScale = ContentScale.Crop,
         modifier = Modifier
             .fillMaxWidth()
-            .height(160.dp)
+            .height(144.dp)
             .clip(MaterialTheme.shapes.large)
     )
-    Spacer(Modifier.height(18.dp))
+    Spacer(Modifier.height(16.dp))
     Text(
         text = stringResource(R.string.onboarding_title_identity),
-        style = MaterialTheme.typography.headlineLarge,
+        style = MaterialTheme.typography.headlineMedium,
+        fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.onBackground
     )
     Spacer(Modifier.height(6.dp))
     Text(
-        text = stringResource(R.string.onboarding_subtitle_identity),
+        text = "Birden fazla kimlik seçebilir veya kendi kimliğini ekleyebilirsin.",
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
-    Spacer(Modifier.height(16.dp))
+    Spacer(Modifier.height(14.dp))
 
     viewModel.suggestedIdentities.forEach { item ->
         val selected = state.selectedIdentities.contains(item.title)
-        IdentityChoiceCard(
+        SelectableOptionCard(
             title = item.title,
             subtitle = item.subtitle,
             selected = selected,
@@ -243,7 +244,7 @@ private fun IdentitySelectionStep(
 
     state.customIdentities.forEach { title ->
         val selected = state.selectedIdentities.contains(title)
-        IdentityChoiceCard(
+        SelectableOptionCard(
             title = title,
             subtitle = "Senin tanımladığın kimlik",
             selected = selected,
@@ -278,14 +279,193 @@ private fun IdentitySelectionStep(
 }
 
 @Composable
-private fun IdentityChoiceCard(
+private fun StarterHabitsStep(
+    state: OnboardingUiState,
+    viewModel: OnboardingViewModel
+) {
+    Text(
+        text = "Önerilen Hazır Alışkanlıklar",
+        style = MaterialTheme.typography.headlineMedium,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onBackground
+    )
+    Spacer(Modifier.height(6.dp))
+    Text(
+        text = "Sade başlangıç için en fazla 5 alışkanlık seçili gelir (${state.selectedStarterHabitIds.size} seçili). İstediğini açıp kapatabilirsin.",
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    Spacer(Modifier.height(16.dp))
+
+    viewModel.starterHabits.forEach { habit ->
+        val selected = habit.id in state.selectedStarterHabitIds
+        SelectableOptionCard(
+            title = habit.title,
+            subtitle = habit.subtitle,
+            selected = selected,
+            onClick = { viewModel.toggleStarterHabit(habit.id) },
+            modifier = Modifier.testTag("onboarding_habit_${habit.id}")
+        )
+        Spacer(Modifier.height(10.dp))
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ReminderConfirmationStep(
+    state: OnboardingUiState,
+    viewModel: OnboardingViewModel
+) {
+    Text(
+        text = "Hatırlatma Saatleri",
+        style = MaterialTheme.typography.headlineMedium,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onBackground
+    )
+    Spacer(Modifier.height(6.dp))
+    Text(
+        text = "Sadece gerçekten gerektiğinde, baskısız ve olumlu hatırlatmalar alırsın.",
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    Spacer(Modifier.height(16.dp))
+
+    Card(
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Akşam Akıllı Hatırlatma",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "Yalnızca bugün işaretlenmemiş alışkanlığın varsa gönderilir.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = state.smartEveningReminderEnabled,
+                    onCheckedChange = viewModel::setSmartEveningReminderEnabled,
+                    modifier = Modifier.testTag("onboarding_smart_evening_switch")
+                )
+            }
+
+            if (state.smartEveningReminderEnabled) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(20 * 60, 20 * 60 + 30, 21 * 60, 21 * 60 + 30).forEach { minute ->
+                        FilterChip(
+                            selected = state.smartEveningReminderMinute == minute,
+                            onClick = { viewModel.setSmartEveningReminderMinute(minute) },
+                            label = { Text(LocalDayHelper.formatMinuteOfDay(minute)) }
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Haftalık Özet (Pazar 20:00)",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "Haftanın puan grafiği, en iyi gün ve gelecek hafta tek odak önerisi.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = state.weeklySummaryEnabled,
+                    onCheckedChange = viewModel::setWeeklySummaryEnabled,
+                    modifier = Modifier.testTag("onboarding_weekly_summary_switch")
+                )
+            }
+        }
+    }
+
+    Spacer(Modifier.height(14.dp))
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Shield,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.secondary
+            )
+            Column {
+                Text(
+                    text = "Etik Bildirim Sınırları",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                )
+                Text(
+                    text = "Günde en fazla 3 bildirim • 23:00–07:00 arası kesin sessiz • Suçlayıcı metin yok.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                )
+            }
+        }
+    }
+
+    Spacer(Modifier.height(10.dp))
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.NotificationsNone,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp)
+        )
+        Text(
+            text = "Tüm bildirimleri Ayarlar'dan dilediğin an ayrı ayrı kapatabilirsin.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun SelectableOptionCard(
     title: String,
     subtitle: String,
     selected: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Card(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
         shape = MaterialTheme.shapes.medium,
@@ -308,13 +488,18 @@ private fun IdentityChoiceCard(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
                     color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (selected) {
+                        MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
                 )
             }
             if (selected) {
@@ -326,299 +511,4 @@ private fun IdentityChoiceCard(
             }
         }
     }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ScorecardStep(
-    state: OnboardingUiState,
-    items: List<ScorecardItemEntity>,
-    viewModel: OnboardingViewModel
-) {
-    Text(
-        text = stringResource(R.string.onboarding_title_scorecard),
-        style = MaterialTheme.typography.headlineLarge
-    )
-    Spacer(Modifier.height(6.dp))
-    Text(
-        text = stringResource(R.string.onboarding_subtitle_scorecard),
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
-    Spacer(Modifier.height(16.dp))
-
-    Text(
-        text = "Hızlı ekle (dokunarak skor kartına aktar):",
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
-    Spacer(Modifier.height(8.dp))
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        viewModel.starterScorecardSuggestions.forEach { (behavior, defaultRating) ->
-            val symbol = ratingSymbol(defaultRating)
-            FilterChip(
-                selected = items.any { it.behavior == behavior },
-                onClick = { viewModel.addScorecardEntry(behavior, defaultRating) },
-                label = { Text("$symbol  $behavior") }
-            )
-        }
-    }
-
-    Spacer(Modifier.height(16.dp))
-    OutlinedTextField(
-        value = state.scorecardDraft,
-        onValueChange = viewModel::updateScorecardDraft,
-        placeholder = { Text(stringResource(R.string.onboarding_scorecard_hint)) },
-        singleLine = true,
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("scorecard_input")
-    )
-    Spacer(Modifier.height(8.dp))
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        listOf(
-            ScorecardRating.POSITIVE to "+ Destekleyici",
-            ScorecardRating.NEUTRAL to "= Nötr",
-            ScorecardRating.NEGATIVE to "- Zorlayıcı"
-        ).forEach { (rating, label) ->
-            FilterChip(
-                selected = state.scorecardRatingDraft == rating,
-                onClick = { viewModel.updateScorecardRating(rating) },
-                label = { Text(label) }
-            )
-        }
-        Spacer(Modifier.weight(1f))
-        Button(
-            onClick = { viewModel.addScorecardEntry() },
-            enabled = state.scorecardDraft.isNotBlank(),
-            modifier = Modifier.testTag("scorecard_add_btn")
-        ) {
-            Text("Ekle")
-        }
-    }
-
-    if (items.isNotEmpty()) {
-        Spacer(Modifier.height(16.dp))
-        Text(
-            text = "Skor Kartın (${items.size})",
-            style = MaterialTheme.typography.titleSmall
-        )
-        Spacer(Modifier.height(8.dp))
-        items.forEach { item ->
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 8.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Surface(
-                        color = when (item.rating) {
-                            ScorecardRating.POSITIVE -> MaterialTheme.colorScheme.primaryContainer
-                            ScorecardRating.NEGATIVE -> MaterialTheme.colorScheme.secondaryContainer
-                            ScorecardRating.NEUTRAL -> MaterialTheme.colorScheme.surfaceContainerHigh
-                        },
-                        shape = MaterialTheme.shapes.small
-                    ) {
-                        Text(
-                            text = ratingSymbol(item.rating),
-                            style = MaterialTheme.typography.titleSmall,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Text(
-                        text = item.behavior,
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.weight(1f)
-                    )
-                    IconButton(onClick = { viewModel.removeScorecardEntry(item.id) }) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Kaldır", modifier = Modifier.size(18.dp))
-                    }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun AwarenessRhythmStep(
-    state: OnboardingUiState,
-    viewModel: OnboardingViewModel
-) {
-    Text(
-        text = stringResource(R.string.onboarding_title_awareness),
-        style = MaterialTheme.typography.headlineLarge
-    )
-    Spacer(Modifier.height(6.dp))
-    Text(
-        text = stringResource(R.string.onboarding_subtitle_awareness),
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
-    Spacer(Modifier.height(16.dp))
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Farkındalık Hatırlatıcıları", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "22:30 – 08:00 arası sessiz saatler korunur.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Switch(
-                    checked = state.reminderEnabled,
-                    onCheckedChange = viewModel::setReminderEnabled,
-                    modifier = Modifier.testTag("onboarding_reminder_switch")
-                )
-            }
-
-            if (state.reminderEnabled) {
-                Spacer(Modifier.height(12.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = state.reminderMode == ReminderMode.AWARENESS_INTERVAL,
-                        onClick = { viewModel.setReminderMode(ReminderMode.AWARENESS_INTERVAL) },
-                        label = { Text("Aralıklı") }
-                    )
-                    FilterChip(
-                        selected = state.reminderMode == ReminderMode.AWARENESS_FIXED,
-                        onClick = { viewModel.setReminderMode(ReminderMode.AWARENESS_FIXED) },
-                        label = { Text("Sabit Saatler") }
-                    )
-                    FilterChip(
-                        selected = state.reminderMode == ReminderMode.AWARENESS_RANDOM,
-                        onClick = { viewModel.setReminderMode(ReminderMode.AWARENESS_RANDOM) },
-                        label = { Text("Rastgele Aralık") }
-                    )
-                }
-
-                Spacer(Modifier.height(12.dp))
-                when (state.reminderMode) {
-                    ReminderMode.AWARENESS_INTERVAL -> {
-                        Text(
-                            text = "09:00 – 21:30 arası her ${state.intervalHours} saatte bir",
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        Slider(
-                            value = state.intervalHours.toFloat(),
-                            onValueChange = { viewModel.setIntervalHours(it.toInt()) },
-                            valueRange = 1f..6f,
-                            steps = 4
-                        )
-                    }
-                    ReminderMode.AWARENESS_FIXED -> {
-                        Text(
-                            text = "Seçili saatler: ${state.fixedSlotsLabel} (Ayarlar'dan özelleştirilebilir)",
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                    }
-                    ReminderMode.AWARENESS_RANDOM -> {
-                        Text(
-                            text = "Günde ${state.randomCountPerDay} kez rastgele (en az 60 dk arayla)",
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        Slider(
-                            value = state.randomCountPerDay.toFloat(),
-                            onValueChange = { viewModel.setRandomCount(it.toInt()) },
-                            valueRange = 2f..8f,
-                            steps = 5
-                        )
-                    }
-                    else -> Unit
-                }
-            }
-        }
-    }
-
-    Spacer(Modifier.height(16.dp))
-    Text(
-        text = "İsteğe bağlı: Kişisel duygu veya düşünce etiketi ekle",
-        style = MaterialTheme.typography.titleSmall
-    )
-    Spacer(Modifier.height(8.dp))
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        OutlinedTextField(
-            value = state.customEmotionDraft,
-            onValueChange = viewModel::updateCustomEmotionDraft,
-            placeholder = { Text("Yeni duygu (örn. Gerginlik)") },
-            singleLine = true,
-            modifier = Modifier.weight(1f)
-        )
-        OutlinedButton(
-            onClick = viewModel::addCustomEmotion,
-            enabled = state.customEmotionDraft.isNotBlank()
-        ) {
-            Text("Ekle")
-        }
-    }
-    Spacer(Modifier.height(8.dp))
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        OutlinedTextField(
-            value = state.customThoughtDraft,
-            onValueChange = viewModel::updateCustomThoughtDraft,
-            placeholder = { Text("Sık gelen düşünce (örn. Geç kaldım)") },
-            singleLine = true,
-            modifier = Modifier.weight(1f)
-        )
-        OutlinedButton(
-            onClick = viewModel::addCustomThought,
-            enabled = state.customThoughtDraft.isNotBlank()
-        ) {
-            Text("Ekle")
-        }
-    }
-}
-
-@Composable
-private fun BatteryGuideStep() {
-    Text(
-        text = stringResource(R.string.onboarding_title_battery),
-        style = MaterialTheme.typography.headlineLarge
-    )
-    Spacer(Modifier.height(6.dp))
-    Text(
-        text = stringResource(R.string.onboarding_subtitle_battery),
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
-    Spacer(Modifier.height(16.dp))
-    BatteryChecklistCard()
-}
-
-private fun ratingSymbol(rating: ScorecardRating): String = when (rating) {
-    ScorecardRating.POSITIVE -> "+"
-    ScorecardRating.NEGATIVE -> "-"
-    ScorecardRating.NEUTRAL -> "="
 }
