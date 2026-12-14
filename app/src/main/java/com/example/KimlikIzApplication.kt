@@ -110,14 +110,36 @@ class AppContainer(private val application: Application) {
     suspend fun importExcelFromUri(
         uri: android.net.Uri
     ): Result<com.example.domain.export.ExcelImportSummary> {
-        val result = com.example.domain.export.UnifiedExcelManager.importFromUri(
+        val jsonHandled = runCatching {
+            val bytes = com.example.domain.export.UnifiedExcelManager.readUriBytesSafely(application, uri)
+            if (com.example.domain.export.UnifiedExcelManager.looksLikeJsonBackup(bytes)) {
+                val restored = com.example.domain.backup.LocalPhoneBackupManager.restoreFromUri(
+                    context = application,
+                    uri = uri,
+                    database = database,
+                    preferencesStore = preferencesStore
+                )
+                restored.map { summary ->
+                    com.example.domain.export.ExcelImportSummary(
+                        habitsImported = summary.habitsCount,
+                        logsImported = summary.habitLogsCount,
+                        notesImported = 0,
+                        awarenessImported = summary.awarenessCount
+                    )
+                }
+            } else {
+                null
+            }
+        }.getOrNull()
+
+        val result = jsonHandled ?: com.example.domain.export.UnifiedExcelManager.importFromUri(
             context = application,
             uri = uri,
             database = database
         )
         if (result.isSuccess) {
-            triggerWidgetUpdate()
-            triggerReschedule()
+            runCatching { triggerWidgetUpdate() }
+            runCatching { triggerReschedule() }
         }
         return result
     }

@@ -229,21 +229,29 @@ class SettingsViewModel(
     fun exportAllDataToExcel(context: Context) {
         viewModelScope.launch {
             _isBackupBusy.value = true
-            val res = container.exportAllDataExcelShare(
-                context = context,
-                awarenessEntries = allAwarenessEntries.value
-            )
-            _isBackupBusy.value = false
-            res.onSuccess { file ->
-                _statusMessage.value = "Tüm veriler tek Excel dosyasında hazırlandı: ${file.name}"
-            }.onFailure {
-                _statusMessage.value = "Dışa aktarma başarısız oldu: ${it.localizedMessage ?: "Bilinmeyen hata"}"
+            try {
+                val res = container.exportAllDataExcelShare(
+                    context = context,
+                    awarenessEntries = allAwarenessEntries.value
+                )
+                res.onSuccess { file ->
+                    _statusMessage.value = "Tüm veriler tek Excel dosyasında hazırlandı: ${file.name}"
+                }.onFailure {
+                    _statusMessage.value = "Dışa aktarma başarısız oldu: ${it.localizedMessage ?: "Bilinmeyen hata"}"
+                }
+            } catch (ce: kotlinx.coroutines.CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                _statusMessage.value = "Dışa aktarma başarısız oldu: ${t.localizedMessage ?: "Beklenmeyen hata"}"
+            } finally {
+                _isBackupBusy.value = false
             }
         }
     }
 
     fun exportSampleExcelTemplate(context: Context) {
-        val res = container.exportSampleExcelTemplateShare(context)
+        val res = runCatching { container.exportSampleExcelTemplateShare(context) }
+            .getOrElse { Result.failure(it) }
         res.onSuccess { file ->
             _statusMessage.value = "Önceki sürüm verileri Excel olarak hazırlandı: ${file.name}"
         }.onFailure {
@@ -254,12 +262,19 @@ class SettingsViewModel(
     fun saveSampleExcelTemplateToUri(uri: Uri) {
         viewModelScope.launch {
             _isBackupBusy.value = true
-            val res = container.writeSampleExcelTemplateToUri(uri)
-            _isBackupBusy.value = false
-            res.onSuccess {
-                _statusMessage.value = "Önceki sürüm verileri (13 alışkanlık, geçmiş, 22 not ve farkındalıklar) Excel dosyası olarak kaydedildi."
-            }.onFailure {
-                _statusMessage.value = "Excel kaydedilemedi: ${it.localizedMessage ?: "Bilinmeyen hata"}"
+            try {
+                val res = container.writeSampleExcelTemplateToUri(uri)
+                res.onSuccess {
+                    _statusMessage.value = "Önceki sürüm verileri (13 alışkanlık, geçmiş, 22 not ve farkındalıklar) Excel dosyası olarak kaydedildi."
+                }.onFailure {
+                    _statusMessage.value = "Excel kaydedilemedi: ${it.localizedMessage ?: "Bilinmeyen hata"}"
+                }
+            } catch (ce: kotlinx.coroutines.CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                _statusMessage.value = "Excel kaydedilemedi: ${t.localizedMessage ?: "Beklenmeyen hata"}"
+            } finally {
+                _isBackupBusy.value = false
             }
         }
     }
@@ -267,16 +282,23 @@ class SettingsViewModel(
     fun importExcelFromUri(uri: Uri) {
         viewModelScope.launch {
             _isBackupBusy.value = true
-            val res = container.importExcelFromUri(uri)
-            _isBackupBusy.value = false
-            res.onSuccess { summary ->
-                _statusMessage.value = if (summary.totalImported > 0) {
-                    "Excel yüklendi: ${summary.habitsImported} alışkanlık, ${summary.logsImported} kayıt, ${summary.notesImported} not, ${summary.awarenessImported} farkındalık."
-                } else {
-                    "Excel dosyasında içe aktarılacak yeni satır bulunamadı."
+            try {
+                val res = container.importExcelFromUri(uri)
+                res.onSuccess { summary ->
+                    _statusMessage.value = if (summary.totalImported > 0) {
+                        "Veriler yüklendi: ${summary.habitsImported} alışkanlık, ${summary.logsImported} kayıt, ${summary.notesImported} not, ${summary.awarenessImported} farkındalık."
+                    } else {
+                        "Dosyada içe aktarılacak yeni satır bulunamadı."
+                    }
+                }.onFailure {
+                    _statusMessage.value = "Dosya okunamadı: ${it.localizedMessage ?: "Geçersiz CSV/XLSX/JSON dosyası"}"
                 }
-            }.onFailure {
-                _statusMessage.value = "Excel dosyası okunamadı: ${it.localizedMessage ?: "Geçersiz CSV dosyası"}"
+            } catch (ce: kotlinx.coroutines.CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                _statusMessage.value = "Dosya okunamadı: ${t.localizedMessage ?: "Beklenmeyen dosya hatası"}"
+            } finally {
+                _isBackupBusy.value = false
             }
         }
     }

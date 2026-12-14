@@ -3,6 +3,7 @@ package com.example.domain.export
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.util.Xml
 import androidx.core.content.FileProvider
 import androidx.room.withTransaction
 import com.example.data.local.DefaultCatalogSeeder
@@ -18,15 +19,19 @@ import com.example.data.local.entity.IdentityEntity
 import com.example.data.local.entity.PersonalNoteEntity
 import com.example.data.local.entity.ReflectionNoteEntity
 import com.example.domain.model.AwarenessEntrySummary
-import com.example.domain.model.HabitLogExportRow
 import com.example.domain.model.LocalDayHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.xmlpull.v1.XmlPullParser
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.zip.ZipInputStream
 
 data class ExcelImportSummary(
     val habitsImported: Int,
@@ -38,13 +43,15 @@ data class ExcelImportSummary(
 }
 
 /**
- * Tek dosya Excel (UTF-8 BOM CSV) disa aktarma ve Excel'den iceri aktarma motoru.
+ * Tek dosya Excel (UTF-8 BOM CSV & .xlsx) disa aktarma ve Excel'den iceri aktarma motoru.
  * Aliskanliklar, aliskanlik kayitlari, kisisel notlar, yansima notlari ve farkindalik kayitlarini
  * tek bir Excel tablosunda toplar ve geri okur.
  */
 object UnifiedExcelManager {
 
     private const val DELIMITER = ";"
+    private const val MAX_IMPORT_BYTES = 15 * 1024 * 1024 // 15 MB guvenlik siniri
+    private val TR_LOCALE: Locale = Locale.forLanguageTag("tr-TR")
 
     fun suggestedExportFileName(): String {
         val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
@@ -57,9 +64,8 @@ object UnifiedExcelManager {
         database: KimlikIzDatabase,
         awarenessEntries: List<AwarenessEntrySummary>? = null
     ): String = withContext(Dispatchers.IO) {
-        val trLocale = Locale.forLanguageTag("tr-TR")
-        val dateFmt = SimpleDateFormat("dd.MM.yyyy", trLocale)
-        val timeFmt = SimpleDateFormat("HH:mm", trLocale)
+        val dateFmt = SimpleDateFormat("dd.MM.yyyy", TR_LOCALE)
+        val timeFmt = SimpleDateFormat("HH:mm", TR_LOCALE)
 
         val habits = database.habitDao().getAllHabitsOnce().filter { !it.isArchived }
         val habitMap = habits.associateBy { it.id }
@@ -223,8 +229,7 @@ object UnifiedExcelManager {
     }
 
     fun buildSampleExcelTemplateCsv(context: Context? = null): String {
-        val trLocale = Locale.forLanguageTag("tr-TR")
-        val dateFmt = SimpleDateFormat("dd.MM.yyyy", trLocale)
+        val dateFmt = SimpleDateFormat("dd.MM.yyyy", TR_LOCALE)
         val todayStr = dateFmt.format(Date())
         val sb = StringBuilder()
         sb.appendLine(
@@ -309,7 +314,7 @@ object UnifiedExcelManager {
             }
         }
 
-        // 1. Önceki sürümdeki 13 alışkanlık tanımı
+        // 1. Onceki surumdeki 13 aliskanlik tanimi
         bundledHabitsByName.values.forEach { meta ->
             val targetStr = if (meta.targetValue != null) {
                 "${LocalDayHelper.formatDecimalCompact(meta.targetValue)} ${meta.targetUnit}".trim()
@@ -331,7 +336,7 @@ object UnifiedExcelManager {
             )
         }
 
-        // 2. Önceki sürümdeki alışkanlık geçmişi + bugün ile eski veriler arasındaki tüm boş günlerin doldurulması
+        // 2. Onceki surumdeki aliskanlik gecmisi + bos gunlerin doldurulmasi
         val checkmarksCsvText = context?.let { ctx ->
             runCatching {
                 ctx.assets.open("personal_checkmarks.csv").bufferedReader(Charsets.UTF_8).readText()
@@ -398,7 +403,7 @@ object UnifiedExcelManager {
                     }
 
                     fun gapDefaultForHabit(meta: BundledHabitMeta): Pair<String, String> {
-                        val lower = meta.title.lowercase(trLocale)
+                        val lower = meta.title.lowercase(TR_LOCALE)
                         return when {
                             lower.contains("sigara") -> "30 (Hayır)" to "Boş gün (30 adet)"
                             lower.contains("oyun") -> "Hayır" to "Boş gün (Full oynandı)"
@@ -458,7 +463,7 @@ object UnifiedExcelManager {
             )
         }
 
-        // 3. Önceki sürümdeki 22 strateji kartı & kişisel el kitabı notu
+        // 3. Onceki surumdeki 22 strateji karti & kisisel el kitabi notu
         PersonalNotesHandbookSeeder.buildNotesList().forEach { note ->
             sb.appendLine(
                 listOf(
@@ -474,7 +479,7 @@ object UnifiedExcelManager {
             )
         }
 
-        // 4. Önceki sürümdeki gün sonu yansıma notu
+        // 4. Gun sonu yansima notu
         sb.appendLine(
             listOf(
                 "Yansıma Notu",
@@ -488,7 +493,7 @@ object UnifiedExcelManager {
             ).joinToString(DELIMITER) { escapeCsv(it) }
         )
 
-        // 5. Önceki sürümdeki 4 farkındalık kaydı
+        // 5. 4 farkindalik kaydi
         val sampleAwarenessRows = listOf(
             listOf(
                 "Farkındalık",
@@ -593,17 +598,104 @@ object UnifiedExcelManager {
         )
     }
 
+    internal fun readUriBytesSafely(context: Context, uri: Uri): ByteArray {
+        val stream = context.contentResolver.openInputStream(uri)
+            ?: error("Seçilen dosya açılamadı. Dosyayı telefon hafızasına (İndirilenler) kopyalayıp tekrar dene.")
+        return stream.use { input ->
+            val out = ByteArrayOutputStream()
+            val buffer = ByteArray(16 * 1024)
+            var total = 0
+            while (true) {
+                val read = input.read(buffer)
+                if (read <= 0) break
+                total += read
+                if (total > MAX_IMPORT_BYTES) {
+                    error("Dosya çok büyük (en fazla 15 MB desteklenir).")
+                }
+                out.write(buffer, 0, read)
+            }
+            out.toByteArray()
+        }
+    }
+
+    internal fun isZipArchive(bytes: ByteArray): Boolean =
+        bytes.size >= 4 &&
+            bytes[0] == 0x50.toByte() &&
+            bytes[1] == 0x4B.toByte() &&
+            (bytes[2] == 0x03.toByte() || bytes[2] == 0x05.toByte() || bytes[2] == 0x07.toByte())
+
+    internal fun isLegacyXlsBinary(bytes: ByteArray): Boolean =
+        bytes.size >= 8 &&
+            bytes[0] == 0xD0.toByte() &&
+            bytes[1] == 0xCF.toByte() &&
+            bytes[2] == 0x11.toByte() &&
+            bytes[3] == 0xE0.toByte()
+
+    internal fun isUnsupportedBinaryFile(bytes: ByteArray): Boolean {
+        if (bytes.isEmpty()) return false
+        // PDF, PNG, JPEG, GIF vb.
+        if (bytes.size >= 4 &&
+            bytes[0] == '%'.code.toByte() &&
+            bytes[1] == 'P'.code.toByte() &&
+            bytes[2] == 'D'.code.toByte() &&
+            bytes[3] == 'F'.code.toByte()
+        ) return true
+        // Ilk 512 baytta NUL (0x00) karakteri varsa ikili (binary) dosyadir
+        val checkLen = minOf(bytes.size, 512)
+        // UTF-16 BOM haric NUL byte kontrolu
+        val isUtf16Bom = bytes.size >= 2 && (
+            (bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte()) ||
+                (bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte())
+            )
+        if (!isUtf16Bom) {
+            for (i in 0 until checkLen) {
+                if (bytes[i] == 0.toByte()) return true
+            }
+        }
+        return false
+    }
+
+    internal fun looksLikeJsonBackup(bytes: ByteArray): Boolean {
+        val text = runCatching {
+            val previewLen = minOf(bytes.size, 2048)
+            String(bytes, 0, previewLen, Charsets.UTF_8).removePrefix("\uFEFF").trimStart()
+        }.getOrDefault("")
+        return text.startsWith("{") && (
+            text.contains("\"meta\"") ||
+                text.contains("\"habits\"") ||
+                text.contains("\"identities\"")
+            )
+    }
+
     suspend fun importFromUri(
         context: Context,
         uri: Uri,
         database: KimlikIzDatabase
     ): Result<ExcelImportSummary> = withContext(Dispatchers.IO) {
         runCatching {
-            val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
-                input.readBytes()
-            } ?: error("Dosya okunamadı")
-            val text = NotesExcelManager.decodeCsvBytes(bytes)
-            importFromCsvText(database = database, csvText = text)
+            val bytes = readUriBytesSafely(context, uri)
+            if (bytes.isEmpty()) {
+                error("Seçilen dosya boş.")
+            }
+            when {
+                isZipArchive(bytes) -> {
+                    val xlsxRows = parseXlsxRowsFromBytes(bytes)
+                    if (xlsxRows.size <= 1) {
+                        error("Seçilen Excel (.xlsx) dosyasında okunabilir veri satırı bulunamadı.")
+                    }
+                    importFromRows(database = database, rows = xlsxRows, rawCsvFallback = null)
+                }
+                isLegacyXlsBinary(bytes) -> {
+                    error("Eski .xls formatı desteklenmiyor. Dosyayı Excel'de CSV (UTF-8) veya .xlsx olarak kaydedip yükle.")
+                }
+                isUnsupportedBinaryFile(bytes) -> {
+                    error("Desteklenmeyen dosya türü. Lütfen .csv, .xlsx (Excel) veya .json yedek dosyası seç.")
+                }
+                else -> {
+                    val text = NotesExcelManager.decodeCsvBytes(bytes)
+                    importFromCsvText(database = database, csvText = text)
+                }
+            }
         }
     }
 
@@ -611,36 +703,69 @@ object UnifiedExcelManager {
         database: KimlikIzDatabase,
         csvText: String
     ): ExcelImportSummary = withContext(Dispatchers.IO) {
+        val cleaned = csvText.removePrefix("\uFEFF").trim()
+        if (cleaned.isBlank()) {
+            return@withContext ExcelImportSummary(0, 0, 0, 0)
+        }
+
+        // Microsoft Excel'in ilk satira ekledigi "sep=;" veya "sep=," direktifini temizle
+        val linesSeq = cleaned.lineSequence()
+        val firstNonEmpty = linesSeq.firstOrNull { it.isNotBlank() }.orEmpty().trim()
+        var explicitDelimiter: Char? = null
+        val effectiveBody = if (firstNonEmpty.startsWith("sep=", ignoreCase = true) && firstNonEmpty.length <= 8) {
+            explicitDelimiter = firstNonEmpty.substring(4).trim().firstOrNull()
+            cleaned.substringAfter('\n', missingDelimiterValue = "").trim()
+        } else {
+            cleaned
+        }
+
+        val headerLine = effectiveBody.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty()
+        if (headerLine.isBlank()) {
+            return@withContext ExcelImportSummary(0, 0, 0, 0)
+        }
+
+        val delimiter = explicitDelimiter ?: detectDelimiter(headerLine)
+        val rows = parseCsvRows(effectiveBody, delimiter)
+        importFromRows(database = database, rows = rows, rawCsvFallback = effectiveBody)
+    }
+
+    private suspend fun importFromRows(
+        database: KimlikIzDatabase,
+        rows: List<List<String>>,
+        rawCsvFallback: String?
+    ): ExcelImportSummary {
         DefaultCatalogSeeder.seedIfNeeded(database)
-        val cleaned = csvText.removePrefix("\uFEFF")
-        val nonEmptyLines = cleaned.lines().filter { it.isNotBlank() }
-        if (nonEmptyLines.isEmpty()) {
-            return@withContext ExcelImportSummary(0, 0, 0, 0)
-        }
-
-        val headerLine = nonEmptyLines.first()
-        val delimiter = if (headerLine.count { it == ';' } >= headerLine.count { it == ',' }) ';' else ','
-        val rows = parseCsvRows(cleaned, delimiter)
         if (rows.size <= 1) {
-            return@withContext ExcelImportSummary(0, 0, 0, 0)
+            return ExcelImportSummary(0, 0, 0, 0)
         }
 
-        val headers = rows.first().map { it.trim().lowercase(Locale.forLanguageTag("tr-TR")) }
-        val isUnifiedFormat = headers.any { it.contains("kayıt türü") || it.contains("kayit turu") }
+        val headers = rows.first().map { it.trim().lowercase(TR_LOCALE) }
+        val isUnifiedFormat = headers.any {
+            it.contains("kayıt türü") || it.contains("kayit turu") || it == "tür" || it == "tur"
+        }
 
         // Sadece notlar Excel dosyasi Ayarlar uzerinden yuklenirse not olarak ice aktar
         if (!isUnifiedFormat && NotesExcelManager.isNotesOnlyHeader(headers)) {
+            val csvForNotes = rawCsvFallback ?: rows.joinToString("\n") { r ->
+                r.joinToString(DELIMITER) { escapeCsv(it) }
+            }
             val result = NotesExcelManager.importNotesFromCsvText(
-                csvText = csvText,
+                csvText = csvForNotes,
                 planDao = database.planAndReviewDao()
             )
-            return@withContext ExcelImportSummary(
+            return ExcelImportSummary(
                 habitsImported = 0,
                 logsImported = 0,
                 notesImported = result.totalProcessed,
                 awarenessImported = 0
             )
         }
+
+        // Loop Habit Tracker "Habits.csv" formatini tani (Position,Name,Question,Description,...)
+        val isLoopHabitsCsv = !isUnifiedFormat &&
+            headers.size >= 4 &&
+            headers[0] == "position" &&
+            headers[1] == "name"
 
         var habitsImported = 0
         var logsImported = 0
@@ -652,25 +777,49 @@ object UnifiedExcelManager {
             val planDao = database.planAndReviewDao()
             val awarenessDao = database.awarenessDao()
 
-            val existingIdentities = habitDao.getAllIdentitiesOnce()
-                .associateBy { it.title.trim().lowercase(Locale.forLanguageTag("tr-TR")) }
+            val allExistingIdentities = habitDao.getAllIdentitiesOnce()
+            val existingIdentities = allExistingIdentities
+                .associateBy { it.title.trim().lowercase(TR_LOCALE) }
                 .toMutableMap()
             val existingHabits = habitDao.getAllHabitsOnce()
                 .filter { !it.isArchived }
-                .associateBy { it.title.trim().lowercase(Locale.forLanguageTag("tr-TR")) }
+                .associateBy { it.title.trim().lowercase(TR_LOCALE) }
                 .toMutableMap()
             val existingNotesByTitle = planDao.getAllNotesOnce()
-                .associateBy { it.title.trim().lowercase(Locale.forLanguageTag("tr-TR")) }
+                .associateBy { it.title.trim().lowercase(TR_LOCALE) }
                 .toMutableMap()
+
+            // Mevcut loglari tek seferde bellege al (binlerce satirlik iceri aktarimda 100x hizli ve kilitsiz)
+            val existingLogsByKey = habitDao.getAllLogsOnce()
+                .associateBy { it.habitId to it.dateEpochDay }
+                .toMutableMap()
+            val pendingLogsToUpsert = LinkedHashMap<Pair<Long, Long>, HabitLogEntity>()
+            val identityVoteDeltas = HashMap<Long, Int>()
 
             suspend fun ensureIdentity(name: String): Long? {
                 val trimmed = name.trim()
                 if (trimmed.isBlank()) return null
-                val key = trimmed.lowercase(Locale.forLanguageTag("tr-TR"))
+                val key = trimmed.lowercase(TR_LOCALE)
                 existingIdentities[key]?.let { return it.id }
-                val id = habitDao.insertIdentity(IdentityEntity(title = trimmed))
-                existingIdentities[key] = IdentityEntity(id = id, title = trimmed)
-                return id
+
+                val insertedId = habitDao.insertIdentity(IdentityEntity(title = trimmed))
+                if (insertedId > 0L) {
+                    val saved = IdentityEntity(id = insertedId, title = trimmed)
+                    existingIdentities[key] = saved
+                    return insertedId
+                }
+
+                // OnConflictStrategy.IGNORE -1 dondurduyse mevcut kimligi bul (asla -1L dondurme!)
+                val fallback = habitDao.findIdentityByTitle(trimmed)
+                    ?: habitDao.getAllIdentitiesOnce().firstOrNull {
+                        it.title.trim().equals(trimmed, ignoreCase = true) ||
+                            it.title.trim().lowercase(TR_LOCALE) == key
+                    }
+                if (fallback != null && fallback.id > 0L) {
+                    existingIdentities[key] = fallback
+                    return fallback.id
+                }
+                return null
             }
 
             suspend fun ensureHabit(
@@ -681,19 +830,20 @@ object UnifiedExcelManager {
                 identityId: Long?,
                 twoMinute: String
             ): HabitEntity {
-                val cleanTitle = title.trim()
-                val key = cleanTitle.lowercase(Locale.forLanguageTag("tr-TR"))
+                val cleanTitle = title.trim().take(160)
+                val key = cleanTitle.lowercase(TR_LOCALE)
                 existingHabits[key]?.let { return it }
+                val safeIdentityId = identityId?.takeIf { it > 0L }
                 val tpl = PersonalHabitsCsvImporter.templateForHabit(
                     name = cleanTitle,
                     colorHex = if (type == HabitType.BAD) "#D32F2F" else "#388E3C"
                 )
                 val entity = HabitEntity(
-                    identityId = identityId,
+                    identityId = safeIdentityId,
                     type = type,
                     title = cleanTitle,
                     targetValue = targetValue,
-                    targetUnit = targetUnit.trim(),
+                    targetUnit = targetUnit.trim().take(40),
                     twoMinuteVersion = twoMinute.trim().ifBlank { tpl.twoMinuteVersion },
                     cueLocation = tpl.cueLocation,
                     temptationBundle = tpl.temptationBundle,
@@ -715,7 +865,7 @@ object UnifiedExcelManager {
                 if (cols.all { it.isBlank() }) continue
 
                 if (isUnifiedFormat) {
-                    val recordType = cols.getOrNull(0)?.trim().orEmpty().lowercase(Locale.forLanguageTag("tr-TR"))
+                    val recordType = cols.getOrNull(0)?.trim().orEmpty().lowercase(TR_LOCALE)
                     val dateStr = cols.getOrNull(1)?.trim().orEmpty()
                     val timeStr = cols.getOrNull(2)?.trim().orEmpty()
                     val title = cols.getOrNull(3)?.trim().orEmpty()
@@ -730,7 +880,7 @@ object UnifiedExcelManager {
                     when {
                         recordType.contains("alışkanlık tanım") || recordType.contains("aliskanlik tanim") -> {
                             if (title.isBlank()) continue
-                            val isBad = valueStatus.lowercase(Locale.forLanguageTag("tr-TR")).let {
+                            val isBad = valueStatus.lowercase(TR_LOCALE).let {
                                 it.contains("bırak") || it.contains("birak") || it.contains("kötü") || it.contains("bad")
                             }
                             val (tVal, tUnit) = parseTargetAndUnit(targetUnitRaw)
@@ -748,7 +898,7 @@ object UnifiedExcelManager {
                         recordType.contains("alışkanlık") || recordType.contains("aliskanlik") -> {
                             if (title.isBlank()) continue
                             val (tVal, tUnit) = parseTargetAndUnit(targetUnitRaw)
-                            val lowerVal = valueStatus.lowercase(Locale.forLanguageTag("tr-TR"))
+                            val lowerVal = valueStatus.lowercase(TR_LOCALE)
                             val isBad = lowerVal.contains("korundu") || lowerVal.contains("avoided")
                             val identityId = ensureIdentity(categoryOrIdentity)
                             val habit = ensureHabit(
@@ -767,18 +917,25 @@ object UnifiedExcelManager {
                                 else -> if (habit.type == HabitType.BAD) HabitLogStatus.AVOIDED else HabitLogStatus.FULL
                             }
                             val votes = if (status == HabitLogStatus.SKIPPED) 0 else 1
-                            habitDao.recordCompletionAndVote(
-                                log = HabitLogEntity(
-                                    habitId = habit.id,
-                                    dateEpochDay = epochDay,
-                                    status = status,
-                                    votesEarned = votes,
-                                    measuredValue = numericVal,
-                                    note = noteOrContent,
-                                    completedAt = timestampMillis
-                                ),
-                                identityId = habit.identityId
+                            val logKey = habit.id to epochDay
+                            val prev = pendingLogsToUpsert[logKey] ?: existingLogsByKey[logKey]
+                            val prevVotes = prev?.votesEarned ?: 0
+                            val delta = votes - prevVotes
+                            if (habit.identityId != null && delta != 0) {
+                                identityVoteDeltas[habit.identityId] = (identityVoteDeltas[habit.identityId] ?: 0) + delta
+                            }
+                            val newLog = HabitLogEntity(
+                                id = prev?.id ?: 0L,
+                                habitId = habit.id,
+                                dateEpochDay = epochDay,
+                                status = status,
+                                votesEarned = votes,
+                                measuredValue = numericVal,
+                                note = noteOrContent,
+                                completedAt = timestampMillis
                             )
+                            pendingLogsToUpsert[logKey] = newLog
+                            existingLogsByKey[logKey] = newLog
                             logsImported++
                         }
 
@@ -799,7 +956,7 @@ object UnifiedExcelManager {
                             val body = noteOrContent.ifBlank { valueStatus }
                             val noteTitle = title.ifBlank { "İçe Aktarılan Not" }
                             if (body.isBlank() && noteTitle.isBlank()) continue
-                            val noteKey = noteTitle.trim().lowercase(Locale.forLanguageTag("tr-TR"))
+                            val noteKey = noteTitle.trim().lowercase(TR_LOCALE)
                             val existingNote = existingNotesByTitle[noteKey]
                             val noteToSave = PersonalNoteEntity(
                                 id = existingNote?.id ?: 0L,
@@ -822,21 +979,35 @@ object UnifiedExcelManager {
                             val isUrge = targetUnitRaw.contains("dürtü", ignoreCase = true) ||
                                 recordType.contains("dürtü", ignoreCase = true)
                             val intensity = extractLeadingNumber(valueStatus)?.toInt()?.coerceIn(1, 10) ?: 5
-                            awarenessDao.saveFullAwarenessEntry(
-                                entry = AwarenessEntryEntity(
+                            awarenessDao.insertEntry(
+                                AwarenessEntryEntity(
                                     createdAt = timestampMillis,
                                     activityCustomText = activity,
                                     emotionNote = valueStatus,
                                     overallIntensity = intensity,
                                     thoughtCustomText = noteOrContent,
                                     isUrgeTriggered = isUrge
-                                ),
-                                selectedEmotions = emptyMap(),
-                                nowMillis = timestampMillis
+                                )
                             )
                             awarenessImported++
                         }
                     }
+                } else if (isLoopHabitsCsv) {
+                    val name = cols.getOrNull(1)?.trim().orEmpty()
+                    if (name.isBlank()) continue
+                    val colorHex = cols.getOrNull(7)?.trim().orEmpty()
+                    val unit = cols.getOrNull(8)?.trim().orEmpty()
+                    val targetVal = cols.getOrNull(10)?.trim()?.replace(",", ".")?.toDoubleOrNull()
+                    val tpl = PersonalHabitsCsvImporter.templateForHabit(name, colorHex)
+                    val identityId = ensureIdentity(tpl.identityTitle)
+                    ensureHabit(
+                        title = name,
+                        type = tpl.habitType,
+                        targetValue = targetVal,
+                        targetUnit = unit,
+                        identityId = identityId,
+                        twoMinute = tpl.twoMinuteVersion
+                    )
                 } else {
                     // Basit Excel listesi destegi: Sutun 0 = Aliskanlik Adi, 1 = Tur/Soru, 2 = Hedef, 3 = Birim, 4 = Not
                     val title = cols.getOrNull(0)?.trim().orEmpty()
@@ -845,7 +1016,7 @@ object UnifiedExcelManager {
                     val col2 = cols.getOrNull(2)?.trim().orEmpty()
                     val col3 = cols.getOrNull(3)?.trim().orEmpty()
                     val col4 = cols.getOrNull(4)?.trim().orEmpty()
-                    val isBad = col1.lowercase(Locale.forLanguageTag("tr-TR")).let {
+                    val isBad = col1.lowercase(TR_LOCALE).let {
                         it.contains("bırak") || it.contains("birak") || it.contains("kötü") || it.contains("bad")
                     }
                     val targetNumber = col2.replace(",", ".").toDoubleOrNull()
@@ -859,14 +1030,216 @@ object UnifiedExcelManager {
                     )
                 }
             }
+
+            if (pendingLogsToUpsert.isNotEmpty()) {
+                val allLogs = pendingLogsToUpsert.values.toList()
+                allLogs.chunked(400).forEach { chunk ->
+                    habitDao.insertLogsReplace(chunk)
+                }
+            }
+            identityVoteDeltas.forEach { (identityId, delta) ->
+                if (identityId > 0L && delta != 0) {
+                    habitDao.adjustIdentityVotes(identityId, delta)
+                }
+            }
         }
 
-        ExcelImportSummary(
+        return ExcelImportSummary(
             habitsImported = habitsImported,
             logsImported = logsImported,
             notesImported = notesImported,
             awarenessImported = awarenessImported
         )
+    }
+
+    /**
+     * Saf Kotlin .xlsx (Office Open XML) okuyucu:
+     * Harici kutuphane gerektirmeden xl/sharedStrings.xml + ilk xl/worksheets/sheet*.xml dosyasini okur.
+     */
+    internal fun parseXlsxRowsFromBytes(bytes: ByteArray): List<List<String>> {
+        var sharedStringsXml: ByteArray? = null
+        var firstSheetXml: ByteArray? = null
+
+        ZipInputStream(ByteArrayInputStream(bytes)).use { zis ->
+            while (true) {
+                val entry = zis.nextEntry ?: break
+                val name = entry.name.lowercase(Locale.US)
+                if (!entry.isDirectory) {
+                    when {
+                        name == "xl/sharedstrings.xml" -> {
+                            sharedStringsXml = readBoundedEntry(zis)
+                        }
+                        name == "xl/worksheets/sheet1.xml" -> {
+                            firstSheetXml = readBoundedEntry(zis)
+                        }
+                        firstSheetXml == null && name.startsWith("xl/worksheets/sheet") && name.endsWith(".xml") -> {
+                            firstSheetXml = readBoundedEntry(zis)
+                        }
+                    }
+                }
+                zis.closeEntry()
+            }
+        }
+
+        val sheetBytes = firstSheetXml
+            ?: error("Geçersiz Excel (.xlsx) dosyası: çalışma sayfası bulunamadı.")
+        val sharedStrings = sharedStringsXml?.let { parseXlsxSharedStrings(it) }.orEmpty()
+        return parseXlsxSheetXml(sheetBytes, sharedStrings)
+    }
+
+    private fun readBoundedEntry(zis: ZipInputStream): ByteArray {
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(8192)
+        var total = 0
+        while (true) {
+            val n = zis.read(buf)
+            if (n <= 0) break
+            total += n
+            if (total > MAX_IMPORT_BYTES) {
+                error("Excel çalışma sayfası çok büyük.")
+            }
+            out.write(buf, 0, n)
+        }
+        return out.toByteArray()
+    }
+
+    private fun parseXlsxSharedStrings(xmlBytes: ByteArray): List<String> {
+        val list = ArrayList<String>()
+        val parser = Xml.newPullParser()
+        parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
+        parser.setInput(ByteArrayInputStream(xmlBytes), "UTF-8")
+        var inSi = false
+        val sb = StringBuilder()
+        var event = parser.eventType
+        while (event != XmlPullParser.END_DOCUMENT) {
+            when (event) {
+                XmlPullParser.START_TAG -> {
+                    when (parser.name) {
+                        "si" -> {
+                            inSi = true
+                            sb.clear()
+                        }
+                        "t" -> {
+                            if (inSi) {
+                                sb.append(parser.nextText())
+                            }
+                        }
+                    }
+                }
+                XmlPullParser.END_TAG -> {
+                    if (parser.name == "si") {
+                        list.add(sb.toString())
+                        inSi = false
+                    }
+                }
+            }
+            event = parser.next()
+        }
+        return list
+    }
+
+    private fun parseXlsxSheetXml(xmlBytes: ByteArray, sharedStrings: List<String>): List<List<String>> {
+        val rows = ArrayList<List<String>>()
+        val parser = Xml.newPullParser()
+        parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
+        parser.setInput(ByteArrayInputStream(xmlBytes), "UTF-8")
+
+        var currentRow = ArrayList<String>()
+        var currentCellType = ""
+        var currentColIdx = -1
+        var currentCellValue = StringBuilder()
+        var inCell = false
+
+        var event = parser.eventType
+        while (event != XmlPullParser.END_DOCUMENT) {
+            when (event) {
+                XmlPullParser.START_TAG -> {
+                    when (parser.name) {
+                        "row" -> {
+                            currentRow = ArrayList()
+                        }
+                        "c" -> {
+                            inCell = true
+                            currentCellType = parser.getAttributeValue(null, "t").orEmpty()
+                            val cellRef = parser.getAttributeValue(null, "r").orEmpty()
+                            currentColIdx = parseExcelColumnIndex(cellRef)
+                            currentCellValue = StringBuilder()
+                        }
+                        "v", "t" -> {
+                            if (inCell) {
+                                currentCellValue.append(parser.nextText())
+                            }
+                        }
+                    }
+                }
+                XmlPullParser.END_TAG -> {
+                    when (parser.name) {
+                        "c" -> {
+                            if (inCell) {
+                                val rawVal = currentCellValue.toString()
+                                val resolved = when (currentCellType) {
+                                    "s" -> {
+                                        val idx = rawVal.trim().toIntOrNull()
+                                        if (idx != null && idx in sharedStrings.indices) sharedStrings[idx] else ""
+                                    }
+                                    "b" -> if (rawVal == "1") "Evet" else "Hayır"
+                                    else -> rawVal
+                                }
+                                if (currentColIdx >= 0) {
+                                    while (currentRow.size < currentColIdx) {
+                                        currentRow.add("")
+                                    }
+                                    if (currentRow.size == currentColIdx) {
+                                        currentRow.add(resolved)
+                                    } else {
+                                        currentRow[currentColIdx] = resolved
+                                    }
+                                } else {
+                                    currentRow.add(resolved)
+                                }
+                                inCell = false
+                            }
+                        }
+                        "row" -> {
+                            if (currentRow.any { it.isNotBlank() }) {
+                                rows.add(currentRow.toList())
+                            }
+                        }
+                    }
+                }
+            }
+            event = parser.next()
+        }
+        return rows
+    }
+
+    private fun parseExcelColumnIndex(cellRef: String): Int {
+        if (cellRef.isBlank()) return -1
+        var col = 0
+        var foundLetter = false
+        for (ch in cellRef) {
+            if (ch in 'A'..'Z') {
+                col = col * 26 + (ch - 'A' + 1)
+                foundLetter = true
+            } else if (ch in 'a'..'z') {
+                col = col * 26 + (ch - 'a' + 1)
+                foundLetter = true
+            } else {
+                break
+            }
+        }
+        return if (foundLetter) col - 1 else -1
+    }
+
+    private fun detectDelimiter(headerLine: String): Char {
+        val semi = headerLine.count { it == ';' }
+        val comma = headerLine.count { it == ',' }
+        val tab = headerLine.count { it == '\t' }
+        return when {
+            tab > semi && tab > comma -> '\t'
+            semi >= comma -> ';'
+            else -> ','
+        }
     }
 
     private fun writeAndShareCsv(
@@ -915,14 +1288,27 @@ object UnifiedExcelManager {
         return match.groupValues[1].replace(",", ".").toDoubleOrNull()
     }
 
+    private fun isSaneDate(date: Date): Boolean {
+        val cal = Calendar.getInstance().apply { time = date }
+        val year = cal.get(Calendar.YEAR)
+        return year in 2000..2100
+    }
+
     private fun parseDateToEpochDay(raw: String): Long? {
-        if (raw.isBlank()) return null
-        val formats = listOf("dd.MM.yyyy", "yyyy-MM-dd", "dd/MM/yyyy")
+        val cleaned = raw.trim()
+        if (cleaned.isBlank()) return null
+        // Excel seri tarihi destegi (ornegin .xlsx icinden "45678" gibi sayi gelirse: 1899-12-30 + N gun)
+        val serial = cleaned.replace(",", ".").toDoubleOrNull()
+        if (serial != null && serial in 36526.0..73050.0) {
+            // 1899-12-30 = epochDay -25569
+            return serial.toLong() - 25569L
+        }
+        val formats = listOf("dd.MM.yyyy", "yyyy-MM-dd", "dd/MM/yyyy", "dd.MM.yy", "dd/MM/yy")
         for (pattern in formats) {
             val parsed = runCatching {
-                SimpleDateFormat(pattern, Locale.US).apply { isLenient = false }.parse(raw)
+                SimpleDateFormat(pattern, Locale.US).apply { isLenient = false }.parse(cleaned)
             }.getOrNull()
-            if (parsed != null) {
+            if (parsed != null && isSaneDate(parsed)) {
                 return LocalDayHelper.todayEpochDay(parsed.time)
             }
         }
@@ -930,16 +1316,26 @@ object UnifiedExcelManager {
     }
 
     private fun parseDateTimeMillis(dateStr: String, timeStr: String): Long? {
-        if (dateStr.isBlank()) return null
-        val combined = if (timeStr.isNotBlank()) "$dateStr $timeStr" else "$dateStr 12:00"
-        val formats = listOf("dd.MM.yyyy HH:mm", "yyyy-MM-dd HH:mm", "dd/MM/yyyy HH:mm")
-        for (pattern in formats) {
-            val parsed = runCatching {
-                SimpleDateFormat(pattern, Locale.US).apply { isLenient = false }.parse(combined)
-            }.getOrNull()
-            if (parsed != null) return parsed.time
+        val cleanDate = dateStr.trim()
+        if (cleanDate.isBlank()) return null
+        val epochDay = parseDateToEpochDay(cleanDate) ?: return null
+        val cleanTime = timeStr.trim()
+        if (cleanTime.isNotBlank()) {
+            val timeParts = cleanTime.split(":")
+            val hour = timeParts.getOrNull(0)?.toIntOrNull()
+            val minute = timeParts.getOrNull(1)?.toIntOrNull()
+            if (hour != null && minute != null && hour in 0..23 && minute in 0..59) {
+                val cal = Calendar.getInstance().apply {
+                    timeInMillis = LocalDayHelper.epochDayToNoonMillis(epochDay)
+                    set(Calendar.HOUR_OF_DAY, hour)
+                    set(Calendar.MINUTE, minute)
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
+                }
+                return cal.timeInMillis
+            }
         }
-        return null
+        return LocalDayHelper.epochDayToNoonMillis(epochDay)
     }
 
     private fun parseCsvRows(text: String, delimiter: Char): List<List<String>> {

@@ -640,6 +640,43 @@ object LocalPhoneBackupManager {
             )
         }
 
+        // Yabanci anahtar (FK) butunlugunu koru: bozuk veya eski yedeklerde
+        // kopuk referanslarin SQLiteConstraintException ile uygulamayi cokertmesini onle
+        val identityIds = identities.map { it.id }.toSet()
+        val safeHabits = habits.map { h ->
+            if (h.identityId != null && h.identityId !in identityIds) h.copy(identityId = null) else h
+        }
+        val habitIds = safeHabits.map { it.id }.toSet()
+        val activityIds = activities.map { it.id }.toSet()
+        val emotionIds = emotions.map { it.id }.toSet()
+        val thoughtCategoryIds = thoughtCategories.map { it.id }.toSet()
+        val safeThoughts = thoughts.map { t ->
+            if (t.categoryId != null && t.categoryId !in thoughtCategoryIds) t.copy(categoryId = null) else t
+        }
+        val thoughtIds = safeThoughts.map { it.id }.toSet()
+        val safeStacks = stacks
+            .filter { it.newHabitId in habitIds }
+            .map { s ->
+                if (s.anchorHabitId != null && s.anchorHabitId !in habitIds) s.copy(anchorHabitId = null) else s
+            }
+        val safeStages = stages.filter { it.habitId in habitIds }
+        val safeHabitLogs = habitLogs.filter { it.habitId in habitIds }
+        val safeContracts = contracts.filter { it.habitId in habitIds }
+        val safeAwarenessEntries = awarenessEntries.map { e ->
+            e.copy(
+                activityId = e.activityId?.takeIf { it in activityIds },
+                thoughtId = e.thoughtId?.takeIf { it in thoughtIds },
+                thoughtCategoryId = e.thoughtCategoryId?.takeIf { it in thoughtCategoryIds },
+                linkedHabitId = e.linkedHabitId?.takeIf { it in habitIds },
+                linkedIdentityId = e.linkedIdentityId?.takeIf { it in identityIds }
+            )
+        }
+        val entryIds = safeAwarenessEntries.map { it.id }.toSet()
+        val safeEntryEmotions = entryEmotions.filter { it.entryId in entryIds && it.emotionId in emotionIds }
+        val safeSchedules = schedules.map { s ->
+            if (s.habitId != null && s.habitId !in habitIds) s.copy(habitId = null) else s
+        }
+
         val habitDao = database.habitDao()
         val awarenessDao = database.awarenessDao()
         val reminderDao = database.reminderDao()
@@ -666,18 +703,18 @@ object LocalPhoneBackupManager {
             if (activities.isNotEmpty()) awarenessDao.insertActivitiesReplace(activities)
             if (emotions.isNotEmpty()) awarenessDao.insertEmotionsReplace(emotions)
             if (thoughtCategories.isNotEmpty()) awarenessDao.insertThoughtCategoriesReplace(thoughtCategories)
-            if (thoughts.isNotEmpty()) awarenessDao.insertThoughtsReplace(thoughts)
+            if (safeThoughts.isNotEmpty()) awarenessDao.insertThoughtsReplace(safeThoughts)
             if (identities.isNotEmpty()) habitDao.insertIdentitiesReplace(identities)
-            if (habits.isNotEmpty()) habitDao.insertHabitsReplace(habits)
-            if (stacks.isNotEmpty()) habitDao.insertStacksReplace(stacks)
-            if (stages.isNotEmpty()) habitDao.insertStages(stages)
-            if (habitLogs.isNotEmpty()) habitDao.insertLogsReplace(habitLogs)
-            if (contracts.isNotEmpty()) habitDao.insertContractsReplace(contracts)
+            if (safeHabits.isNotEmpty()) habitDao.insertHabitsReplace(safeHabits)
+            if (safeStacks.isNotEmpty()) habitDao.insertStacksReplace(safeStacks)
+            if (safeStages.isNotEmpty()) habitDao.insertStages(safeStages)
+            if (safeHabitLogs.isNotEmpty()) habitDao.insertLogsReplace(safeHabitLogs)
+            if (safeContracts.isNotEmpty()) habitDao.insertContractsReplace(safeContracts)
             if (scorecardItems.isNotEmpty()) habitDao.insertScorecardItemsReplace(scorecardItems)
-            if (awarenessEntries.isNotEmpty()) awarenessDao.insertEntriesReplace(awarenessEntries)
-            if (entryEmotions.isNotEmpty()) awarenessDao.insertEntryEmotions(entryEmotions)
+            if (safeAwarenessEntries.isNotEmpty()) awarenessDao.insertEntriesReplace(safeAwarenessEntries)
+            if (safeEntryEmotions.isNotEmpty()) awarenessDao.insertEntryEmotions(safeEntryEmotions)
             if (reflections.isNotEmpty()) awarenessDao.insertReflectionsReplace(reflections)
-            if (schedules.isNotEmpty()) reminderDao.insertSchedulesReplace(schedules)
+            if (safeSchedules.isNotEmpty()) reminderDao.insertSchedulesReplace(safeSchedules)
         }
 
         // Varsayilan katalog eksikse tamamla

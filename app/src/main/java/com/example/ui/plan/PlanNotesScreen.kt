@@ -73,7 +73,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -118,6 +120,7 @@ fun PlanNotesScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
 
@@ -130,6 +133,13 @@ fun PlanNotesScreen(
     }
     val importNotesCsvLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.importNotesExcelFromUri(context, uri)
+        }
+    }
+    val importNotesFallbackLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
     ) { uri ->
         if (uri != null) {
             viewModel.importNotesExcelFromUri(context, uri)
@@ -356,20 +366,31 @@ fun PlanNotesScreen(
                         onTogglePin = viewModel::toggleNotePinned,
                         onDeleteNote = viewModel::deleteNote,
                         onExportNotesExcel = {
-                            exportNotesCsvLauncher.launch(
-                                com.example.domain.export.NotesExcelManager.suggestedFileName()
-                            )
+                            val launched = runCatching {
+                                exportNotesCsvLauncher.launch(
+                                    com.example.domain.export.NotesExcelManager.suggestedFileName()
+                                )
+                            }.isSuccess
+                            if (!launched) {
+                                viewModel.shareNotesExcel(context)
+                            }
                         },
                         onImportNotesExcel = {
-                            importNotesCsvLauncher.launch(
-                                arrayOf(
-                                    "text/csv",
-                                    "text/comma-separated-values",
-                                    "application/vnd.ms-excel",
-                                    "text/plain",
-                                    "*/*"
-                                )
-                            )
+                            val primaryLaunched = runCatching {
+                                importNotesCsvLauncher.launch(arrayOf("*/*"))
+                            }.isSuccess
+                            if (!primaryLaunched) {
+                                val fallbackLaunched = runCatching {
+                                    importNotesFallbackLauncher.launch("*/*")
+                                }.isSuccess
+                                if (!fallbackLaunched) {
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar(
+                                            "Dosya seçici açılamadı. Cihazında bir dosya yöneticisi yüklü olduğundan emin ol."
+                                        )
+                                    }
+                                }
+                            }
                         },
                         onShareNotesExcel = {
                             viewModel.shareNotesExcel(context)

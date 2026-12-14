@@ -85,6 +85,12 @@ fun PhoneBackupCard(
         if (uri != null) pendingRestoreUri = uri
     }
 
+    val openDocumentFallbackLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) pendingRestoreUri = uri
+    }
+
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         shape = MaterialTheme.shapes.large,
@@ -181,7 +187,14 @@ fun PhoneBackupCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 FilledTonalButton(
-                    onClick = { saveDocumentLauncher.launch(LocalPhoneBackupManager.suggestedFileName()) },
+                    onClick = {
+                        val launched = runCatching {
+                            saveDocumentLauncher.launch(LocalPhoneBackupManager.suggestedFileName())
+                        }.isSuccess
+                        if (!launched) {
+                            onShareError("Dosya kaydetme penceresi açılamadı.")
+                        }
+                    },
                     enabled = !isBusy,
                     modifier = Modifier
                         .weight(1f)
@@ -193,7 +206,19 @@ fun PhoneBackupCard(
                 }
 
                 OutlinedButton(
-                    onClick = { openDocumentLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                    onClick = {
+                        val primaryLaunched = runCatching {
+                            openDocumentLauncher.launch(arrayOf("*/*"))
+                        }.isSuccess
+                        if (!primaryLaunched) {
+                            val fallbackLaunched = runCatching {
+                                openDocumentFallbackLauncher.launch("*/*")
+                            }.isSuccess
+                            if (!fallbackLaunched) {
+                                onShareError("Dosya seçici açılamadı.")
+                            }
+                        }
+                    },
                     enabled = !isBusy,
                     modifier = Modifier
                         .weight(1f)

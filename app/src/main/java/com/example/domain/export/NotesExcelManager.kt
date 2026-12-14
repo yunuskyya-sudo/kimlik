@@ -132,10 +132,21 @@ object NotesExcelManager {
         planDao: PlanAndReviewDao
     ): Result<NotesExcelImportResult> = withContext(Dispatchers.IO) {
         runCatching {
-            val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
-                input.readBytes()
-            } ?: error("Dosya okunamadı")
-            val text = decodeCsvBytes(bytes)
+            val bytes = UnifiedExcelManager.readUriBytesSafely(context, uri)
+            if (bytes.isEmpty()) error("Seçilen dosya boş.")
+            val text = when {
+                UnifiedExcelManager.isZipArchive(bytes) -> {
+                    val rows = UnifiedExcelManager.parseXlsxRowsFromBytes(bytes)
+                    rows.joinToString("\n") { r -> r.joinToString(DELIMITER) { escapeCsv(it) } }
+                }
+                UnifiedExcelManager.isLegacyXlsBinary(bytes) -> {
+                    error("Eski .xls formatı desteklenmiyor. Dosyayı CSV veya .xlsx olarak kaydedip yükle.")
+                }
+                UnifiedExcelManager.isUnsupportedBinaryFile(bytes) -> {
+                    error("Desteklenmeyen dosya türü. Lütfen .csv veya .xlsx dosyası seç.")
+                }
+                else -> decodeCsvBytes(bytes)
+            }
             importNotesFromCsvText(csvText = text, planDao = planDao)
         }
     }

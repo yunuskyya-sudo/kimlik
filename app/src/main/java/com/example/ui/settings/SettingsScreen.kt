@@ -117,6 +117,53 @@ fun SettingsScreen(
     val context = LocalContext.current
     var activeTab by rememberSaveable { mutableStateOf(SettingsSectionTab.THEME) }
 
+    // Dosya secici launcher'lari LazyColumn disinda (ust seviyede) kayitli olmalidir;
+    // aksi halde DocumentsUI donusunde Compose ogeyi yeniden olustururken launcher kaybolup cokmeye yol acabilir.
+    val openImportFileLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) viewModel.importExcelFromUri(uri)
+    }
+    val openImportFallbackLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) viewModel.importExcelFromUri(uri)
+    }
+    val saveTemplateLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        if (uri != null) viewModel.saveSampleExcelTemplateToUri(uri)
+    }
+
+    val launchSafeImportPicker: () -> Unit = {
+        val primaryLaunched = runCatching {
+            openImportFileLauncher.launch(arrayOf("*/*"))
+        }.isSuccess
+        if (!primaryLaunched) {
+            val fallbackLaunched = runCatching {
+                openImportFallbackLauncher.launch("*/*")
+            }.isSuccess
+            if (!fallbackLaunched) {
+                scope.launch {
+                    snackbarHostState.showSnackbar(
+                        "Dosya seçici açılamadı. Cihazında bir dosya yöneticisi yüklü olduğundan emin ol."
+                    )
+                }
+            }
+        }
+    }
+
+    val launchSafeSaveTemplate: () -> Unit = {
+        val launched = runCatching {
+            saveTemplateLauncher.launch(
+                com.example.domain.export.UnifiedExcelManager.suggestedTemplateFileName()
+            )
+        }.isSuccess
+        if (!launched) {
+            viewModel.exportSampleExcelTemplate(context)
+        }
+    }
+
     LaunchedEffect(statusMsg) {
         statusMsg?.let {
             snackbarHostState.showSnackbar(it)
@@ -363,8 +410,8 @@ fun SettingsScreen(
                     item(key = "excel_import") {
                         ExcelImportCard(
                             isBusy = isBackupBusy,
-                            onImportExcelUri = viewModel::importExcelFromUri,
-                            onSaveTemplateToUri = viewModel::saveSampleExcelTemplateToUri
+                            onPickImportFile = launchSafeImportPicker,
+                            onPickSaveTemplate = launchSafeSaveTemplate
                         )
                     }
 
@@ -825,20 +872,9 @@ private fun SingleDataExportCard(
 @Composable
 private fun ExcelImportCard(
     isBusy: Boolean,
-    onImportExcelUri: (android.net.Uri) -> Unit,
-    onSaveTemplateToUri: (android.net.Uri) -> Unit
+    onPickImportFile: () -> Unit,
+    onPickSaveTemplate: () -> Unit
 ) {
-    val openCsvLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) onImportExcelUri(uri)
-    }
-    val saveTemplateLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("text/csv")
-    ) { uri ->
-        if (uri != null) onSaveTemplateToUri(uri)
-    }
-
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         shape = RoundedCornerShape(22.dp),
@@ -859,40 +895,39 @@ private fun ExcelImportCard(
                     tint = MaterialTheme.colorScheme.secondary
                 )
                 Text(
-                    text = "Excel (CSV) ile Veri Yükle",
+                    text = "Excel / CSV / Yedek Yükle",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold
                 )
             }
             Text(
-                text = "Önceki sürümdeki 13 alışkanlık, tüm geçmiş (boş günler sigara 30 adet / oyun full oynandı olarak dolu), 22 strateji notu ve farkındalık kayıtlarını tek Excel (CSV) olarak indirip düzenleyebilir veya doğrudan içeri aktarabilirsin.",
+                text = "CSV, Excel (.xlsx) veya uygulama JSON yedek dosyanı güvenle içeri aktarabilir; dilersen önceki sürüm verilerini örnek Excel (CSV) olarak indirip düzenleyebilirsin.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             FilledTonalButton(
-                onClick = {
-                    openCsvLauncher.launch(
-                        arrayOf("text/csv", "text/comma-separated-values", "application/vnd.ms-excel", "text/plain", "*/*")
-                    )
-                },
+                onClick = onPickImportFile,
                 enabled = !isBusy,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("settings_import_excel_btn")
             ) {
-                Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                if (isBusy) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp
+                    )
+                } else {
+                    Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                }
                 Spacer(Modifier.width(8.dp))
-                Text("Excel (CSV) Dosyası Seç ve Yükle")
+                Text(if (isBusy) "Veriler Yükleniyor..." else "Dosya Seç ve Yükle (.csv / .xlsx / .json)")
             }
 
             OutlinedButton(
-                onClick = {
-                    saveTemplateLauncher.launch(
-                        com.example.domain.export.UnifiedExcelManager.suggestedTemplateFileName()
-                    )
-                },
+                onClick = onPickSaveTemplate,
                 enabled = !isBusy,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
