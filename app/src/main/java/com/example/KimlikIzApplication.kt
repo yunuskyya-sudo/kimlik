@@ -144,6 +144,99 @@ class AppContainer(private val application: Application) {
         return result
     }
 
+    suspend fun importBundledPreviousVersionData(): Result<com.example.domain.export.ExcelImportSummary> {
+        val result = runCatching {
+            val csvText = com.example.domain.export.UnifiedExcelManager.buildSampleExcelTemplateCsv(application)
+            com.example.domain.export.UnifiedExcelManager.importFromCsvText(
+                database = database,
+                csvText = csvText
+            )
+        }
+        if (result.isSuccess) {
+            preferencesStore.setPersonalHabitsImported(true)
+            preferencesStore.setInitialSampleHandled(true)
+            runCatching { triggerWidgetUpdate() }
+            runCatching { triggerReschedule() }
+        }
+        return result
+    }
+
+    suspend fun importFromRawText(
+        rawText: String
+    ): Result<com.example.domain.export.ExcelImportSummary> {
+        val trimmed = rawText.removePrefix("\uFEFF").trim()
+        if (trimmed.isBlank()) {
+            return Result.failure(IllegalArgumentException("Yüklenecek veri metni boş."))
+        }
+        val bytes = trimmed.toByteArray(Charsets.UTF_8)
+        val result = if (com.example.domain.export.UnifiedExcelManager.looksLikeJsonBackup(bytes)) {
+            com.example.domain.backup.LocalPhoneBackupManager.restoreFromJsonText(
+                context = application,
+                jsonText = trimmed,
+                database = database,
+                preferencesStore = preferencesStore
+            ).map { summary ->
+                com.example.domain.export.ExcelImportSummary(
+                    habitsImported = summary.habitsCount,
+                    logsImported = summary.habitLogsCount,
+                    notesImported = 0,
+                    awarenessImported = summary.awarenessCount
+                )
+            }
+        } else {
+            runCatching {
+                com.example.domain.export.UnifiedExcelManager.importFromCsvText(
+                    database = database,
+                    csvText = trimmed
+                )
+            }
+        }
+        if (result.isSuccess) {
+            runCatching { triggerWidgetUpdate() }
+            runCatching { triggerReschedule() }
+        }
+        return result
+    }
+
+    suspend fun importFromLocalFile(
+        file: java.io.File
+    ): Result<com.example.domain.export.ExcelImportSummary> {
+        val jsonHandled = runCatching {
+            val bytes = file.readBytes()
+            if (com.example.domain.export.UnifiedExcelManager.looksLikeJsonBackup(bytes)) {
+                com.example.domain.backup.LocalPhoneBackupManager.restoreFromFile(
+                    context = application,
+                    filePath = file.absolutePath,
+                    database = database,
+                    preferencesStore = preferencesStore
+                ).map { summary ->
+                    com.example.domain.export.ExcelImportSummary(
+                        habitsImported = summary.habitsCount,
+                        logsImported = summary.habitLogsCount,
+                        notesImported = 0,
+                        awarenessImported = summary.awarenessCount
+                    )
+                }
+            } else {
+                null
+            }
+        }.getOrNull()
+
+        val result = jsonHandled ?: com.example.domain.export.UnifiedExcelManager.importFromFile(
+            file = file,
+            database = database
+        )
+        if (result.isSuccess) {
+            runCatching { triggerWidgetUpdate() }
+            runCatching { triggerReschedule() }
+        }
+        return result
+    }
+
+    fun listLocalImportableFiles(): List<com.example.domain.export.LocalImportableFile> {
+        return com.example.domain.export.UnifiedExcelManager.listLocalImportableFiles(application)
+    }
+
     suspend fun exportAllDataExcelShare(
         context: android.content.Context,
         awarenessEntries: List<com.example.domain.model.AwarenessEntrySummary>

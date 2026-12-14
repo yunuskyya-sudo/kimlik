@@ -416,6 +416,35 @@ class PlanNotesViewModel(
         }
     }
 
+    fun importNotesFromPastedCsv(csvText: String) {
+        viewModelScope.launch {
+            try {
+                val trimmed = csvText.trim()
+                if (trimmed.isBlank()) {
+                    _feedback.value = "Yapıştırılan metin boş."
+                    return@launch
+                }
+                val res = repository.importNotesFromCsvText(trimmed)
+                _feedback.value = when {
+                    res.addedCount > 0 && res.updatedCount > 0 ->
+                        "Notlar eklendi: ${res.addedCount} yeni, ${res.updatedCount} güncellendi."
+                    res.addedCount > 0 ->
+                        "Notlar eklendi: ${res.addedCount} yeni not kartı kaydedildi."
+                    res.updatedCount > 0 ->
+                        "Notlar yüklendi: ${res.updatedCount} mevcut not güncellendi."
+                    res.skippedCount > 0 ->
+                        "Tüm notlar zaten güncel (${res.skippedCount} tekrar atlandı)."
+                    else ->
+                        "Metinde içe aktarılacak not satırı bulunamadı."
+                }
+            } catch (ce: kotlinx.coroutines.CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                _feedback.value = "Metin okunamadı: ${t.localizedMessage ?: "CSV biçimini kontrol et."}"
+            }
+        }
+    }
+
     // --- Protokol Araclari (Rahip Modu, Gunluk Bloklar, Kurabiye Kavanozu) ---
     fun startMonkMode() {
         viewModelScope.launch {

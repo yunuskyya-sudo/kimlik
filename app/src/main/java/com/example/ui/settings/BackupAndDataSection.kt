@@ -91,6 +91,13 @@ fun PhoneBackupCard(
         if (uri != null) pendingRestoreUri = uri
     }
 
+    val openDocumentChooserLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val uri = SafeFilePickerHelper.extractUriFromResult(result.data)
+        if (uri != null) pendingRestoreUri = uri
+    }
+
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         shape = MaterialTheme.shapes.large,
@@ -188,11 +195,17 @@ fun PhoneBackupCard(
             ) {
                 FilledTonalButton(
                     onClick = {
-                        val launched = runCatching {
+                        val saveErr = runCatching {
                             saveDocumentLauncher.launch(LocalPhoneBackupManager.suggestedFileName())
-                        }.isSuccess
-                        if (!launched) {
-                            onShareError("Dosya kaydetme penceresi açılamadı.")
+                        }.exceptionOrNull()
+                        if (saveErr != null) {
+                            android.util.Log.e(
+                                SafeFilePickerHelper.LOG_TAG,
+                                "[BackupAndDataSection] CreateDocument basarisiz: ${saveErr.javaClass.simpleName}: ${saveErr.message}",
+                                saveErr
+                            )
+                            val detail = saveErr.message?.takeIf { it.isNotBlank() }?.let { " - $it" }.orEmpty()
+                            onShareError("Dosya kaydetme penceresi açılamadı: ${saveErr.javaClass.simpleName}$detail")
                         }
                     },
                     enabled = !isBusy,
@@ -207,16 +220,16 @@ fun PhoneBackupCard(
 
                 OutlinedButton(
                     onClick = {
-                        val primaryLaunched = runCatching {
-                            openDocumentLauncher.launch(arrayOf("*/*"))
-                        }.isSuccess
-                        if (!primaryLaunched) {
-                            val fallbackLaunched = runCatching {
-                                openDocumentFallbackLauncher.launch("*/*")
-                            }.isSuccess
-                            if (!fallbackLaunched) {
-                                onShareError("Dosya seçici açılamadı.")
-                            }
+                        val errorMsg = SafeFilePickerHelper.launchThreeStepPicker(
+                            openDocumentLauncher = { openDocumentLauncher.launch(arrayOf("*/*")) },
+                            getContentLauncher = { openDocumentFallbackLauncher.launch("*/*") },
+                            chooserLauncher = {
+                                openDocumentChooserLauncher.launch(SafeFilePickerHelper.buildChooserIntent("Dosya seç"))
+                            },
+                            sourceName = "BackupAndDataSection"
+                        )
+                        if (errorMsg != null) {
+                            onShareError(errorMsg)
                         }
                     },
                     enabled = !isBusy,

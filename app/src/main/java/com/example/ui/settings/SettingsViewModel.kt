@@ -68,6 +68,9 @@ class SettingsViewModel(
     private val _localBackups = MutableStateFlow<List<LocalBackupInfo>>(emptyList())
     val localBackups: StateFlow<List<LocalBackupInfo>> = _localBackups.asStateFlow()
 
+    private val _localImportFiles = MutableStateFlow<List<com.example.domain.export.LocalImportableFile>>(emptyList())
+    val localImportFiles: StateFlow<List<com.example.domain.export.LocalImportableFile>> = _localImportFiles.asStateFlow()
+
     private val _isBackupBusy = MutableStateFlow(false)
     val isBackupBusy: StateFlow<Boolean> = _isBackupBusy.asStateFlow()
 
@@ -76,11 +79,18 @@ class SettingsViewModel(
 
     init {
         refreshLocalBackups()
+        refreshLocalImportFiles()
     }
 
     fun refreshLocalBackups() {
         viewModelScope.launch {
             _localBackups.value = container.listLocalPhoneBackups()
+        }
+    }
+
+    fun refreshLocalImportFiles() {
+        viewModelScope.launch {
+            _localImportFiles.value = container.listLocalImportableFiles()
         }
     }
 
@@ -235,7 +245,8 @@ class SettingsViewModel(
                     awarenessEntries = allAwarenessEntries.value
                 )
                 res.onSuccess { file ->
-                    _statusMessage.value = "Tüm veriler tek Excel dosyasında hazırlandı: ${file.name}"
+                    refreshLocalImportFiles()
+                    _statusMessage.value = "Tüm veriler tek Excel dosyasında kaydedildi: ${file.name}"
                 }.onFailure {
                     _statusMessage.value = "Dışa aktarma başarısız oldu: ${it.localizedMessage ?: "Bilinmeyen hata"}"
                 }
@@ -253,7 +264,8 @@ class SettingsViewModel(
         val res = runCatching { container.exportSampleExcelTemplateShare(context) }
             .getOrElse { Result.failure(it) }
         res.onSuccess { file ->
-            _statusMessage.value = "Önceki sürüm verileri Excel olarak hazırlandı: ${file.name}"
+            refreshLocalImportFiles()
+            _statusMessage.value = "Önceki sürüm verileri Excel olarak kaydedildi: ${file.name}"
         }.onFailure {
             _statusMessage.value = "Excel oluşturulamadı: ${it.localizedMessage ?: "Bilinmeyen hata"}"
         }
@@ -297,6 +309,74 @@ class SettingsViewModel(
                 throw ce
             } catch (t: Throwable) {
                 _statusMessage.value = "Dosya okunamadı: ${t.localizedMessage ?: "Beklenmeyen dosya hatası"}"
+            } finally {
+                _isBackupBusy.value = false
+            }
+        }
+    }
+
+    fun importBundledPreviousDataNow() {
+        viewModelScope.launch {
+            _isBackupBusy.value = true
+            try {
+                val res = container.importBundledPreviousVersionData()
+                res.onSuccess { summary ->
+                    _statusMessage.value = "Önceki sürüm verileri yüklendi: ${summary.habitsImported} alışkanlık, ${summary.logsImported} kayıt, ${summary.notesImported} not, ${summary.awarenessImported} farkındalık."
+                }.onFailure {
+                    _statusMessage.value = "Önceki sürüm verileri yüklenemedi: ${it.localizedMessage ?: "Bilinmeyen hata"}"
+                }
+            } catch (ce: kotlinx.coroutines.CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                _statusMessage.value = "Önceki sürüm verileri yüklenemedi: ${t.localizedMessage ?: "Beklenmeyen hata"}"
+            } finally {
+                _isBackupBusy.value = false
+            }
+        }
+    }
+
+    fun importRawPastedText(rawText: String) {
+        viewModelScope.launch {
+            _isBackupBusy.value = true
+            try {
+                val res = container.importFromRawText(rawText)
+                res.onSuccess { summary ->
+                    _statusMessage.value = if (summary.totalImported > 0) {
+                        "Metinden veriler yüklendi: ${summary.habitsImported} alışkanlık, ${summary.logsImported} kayıt, ${summary.notesImported} not, ${summary.awarenessImported} farkındalık."
+                    } else {
+                        "Yapıştırılan metinde içe aktarılacak yeni satır bulunamadı."
+                    }
+                }.onFailure {
+                    _statusMessage.value = "Metin okunamadı: ${it.localizedMessage ?: "CSV veya JSON biçimini kontrol et."}"
+                }
+            } catch (ce: kotlinx.coroutines.CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                _statusMessage.value = "Metin okunamadı: ${t.localizedMessage ?: "Beklenmeyen hata"}"
+            } finally {
+                _isBackupBusy.value = false
+            }
+        }
+    }
+
+    fun importLocalFile(file: java.io.File) {
+        viewModelScope.launch {
+            _isBackupBusy.value = true
+            try {
+                val res = container.importFromLocalFile(file)
+                res.onSuccess { summary ->
+                    _statusMessage.value = if (summary.totalImported > 0) {
+                        "${file.name} yüklendi: ${summary.habitsImported} alışkanlık, ${summary.logsImported} kayıt, ${summary.notesImported} not, ${summary.awarenessImported} farkındalık."
+                    } else {
+                        "${file.name} dosyasında içe aktarılacak yeni satır bulunamadı."
+                    }
+                }.onFailure {
+                    _statusMessage.value = "${file.name} okunamadı: ${it.localizedMessage ?: "Geçersiz dosya"}"
+                }
+            } catch (ce: kotlinx.coroutines.CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                _statusMessage.value = "${file.name} okunamadı: ${t.localizedMessage ?: "Beklenmeyen hata"}"
             } finally {
                 _isBackupBusy.value = false
             }

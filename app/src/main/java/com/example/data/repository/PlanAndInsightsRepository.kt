@@ -292,6 +292,14 @@ class PlanAndInsightsRepository(
             planDao = planAndReviewDao
         )
 
+    suspend fun importNotesFromCsvText(
+        csvText: String
+    ): com.example.domain.export.NotesExcelImportResult =
+        com.example.domain.export.NotesExcelManager.importNotesFromCsvText(
+            csvText = csvText,
+            planDao = planAndReviewDao
+        )
+
     // --- Weekly Review ---
     suspend fun saveWeeklyReview(
         weekStartEpochDay: Long,

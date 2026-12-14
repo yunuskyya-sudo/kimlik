@@ -42,6 +42,14 @@ data class ExcelImportSummary(
     val totalImported: Int get() = habitsImported + logsImported + notesImported + awarenessImported
 }
 
+data class LocalImportableFile(
+    val file: File,
+    val name: String,
+    val sizeBytes: Long,
+    val lastModified: Long,
+    val sourceLabel: String
+)
+
 /**
  * Tek dosya Excel (UTF-8 BOM CSV & .xlsx) disa aktarma ve Excel'den iceri aktarma motoru.
  * Aliskanliklar, aliskanlik kayitlari, kisisel notlar, yansima notlari ve farkindalik kayitlarini
@@ -667,13 +675,46 @@ object UnifiedExcelManager {
             )
     }
 
-    suspend fun importFromUri(
-        context: Context,
-        uri: Uri,
+    fun listLocalImportableFiles(context: Context): List<LocalImportableFile> {
+        val allowedExt = setOf("csv", "xlsx", "json", "txt")
+        val candidates = listOfNotNull(
+            File(context.filesDir, "exports") to "Dışa Aktarılanlar",
+            File(context.filesDir, "backups") to "Yerel Yedekler",
+            File(context.cacheDir, "exports") to "Geçici Aktarım",
+            context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS)?.let { it to "Uygulama İndirilenler" },
+            context.getExternalFilesDir(null)?.let { it to "Uygulama Dosyaları" }
+        )
+        val seenPaths = HashSet<String>()
+        val result = mutableListOf<LocalImportableFile>()
+        candidates.forEach { (dir, label) ->
+            if (!dir.exists() || !dir.isDirectory) return@forEach
+            val files = runCatching { dir.listFiles() }.getOrNull().orEmpty()
+            files.forEach { f ->
+                if (!f.isFile || f.length() <= 0L) return@forEach
+                val ext = f.extension.lowercase(Locale.US)
+                if (ext !in allowedExt) return@forEach
+                val canonical = runCatching { f.canonicalPath }.getOrDefault(f.absolutePath)
+                if (seenPaths.add(canonical)) {
+                    result.add(
+                        LocalImportableFile(
+                            file = f,
+                            name = f.name,
+                            sizeBytes = f.length(),
+                            lastModified = f.lastModified(),
+                            sourceLabel = label
+                        )
+                    )
+                }
+            }
+        }
+        return result.sortedByDescending { it.lastModified }
+    }
+
+    suspend fun importFromBytes(
+        bytes: ByteArray,
         database: KimlikIzDatabase
     ): Result<ExcelImportSummary> = withContext(Dispatchers.IO) {
         runCatching {
-            val bytes = readUriBytesSafely(context, uri)
             if (bytes.isEmpty()) {
                 error("Seçilen dosya boş.")
             }
@@ -696,6 +737,33 @@ object UnifiedExcelManager {
                     importFromCsvText(database = database, csvText = text)
                 }
             }
+        }
+    }
+
+    suspend fun importFromFile(
+        file: File,
+        database: KimlikIzDatabase
+    ): Result<ExcelImportSummary> = withContext(Dispatchers.IO) {
+        runCatching {
+            if (!file.exists() || !file.isFile) {
+                error("Dosya bulunamadı: ${file.name}")
+            }
+            if (file.length() > MAX_IMPORT_BYTES) {
+                error("Dosya çok büyük (en fazla 15 MB desteklenir).")
+            }
+            val bytes = file.readBytes()
+            importFromBytes(bytes, database).getOrThrow()
+        }
+    }
+
+    suspend fun importFromUri(
+        context: Context,
+        uri: Uri,
+        database: KimlikIzDatabase
+    ): Result<ExcelImportSummary> = withContext(Dispatchers.IO) {
+        runCatching {
+            val bytes = readUriBytesSafely(context, uri)
+            importFromBytes(bytes, database).getOrThrow()
         }
     }
 
@@ -744,8 +812,19 @@ object UnifiedExcelManager {
             it.contains("kayıt türü") || it.contains("kayit turu") || it == "tür" || it == "tur"
         }
 
-        // Sadece notlar Excel dosyasi Ayarlar uzerinden yuklenirse not olarak ice aktar
-        if (!isUnifiedFormat && NotesExcelManager.isNotesOnlyHeader(headers)) {
+        val typeIdxForCheck = headers.indexOfFirst {
+            it.contains("kayıt türü") || it.contains("kayit turu") || it == "tür" || it == "tur"
+        }
+        val isUnifiedNotesOnly = isUnifiedFormat && typeIdxForCheck >= 0 && rows.drop(1).let { dataRows ->
+            val nonEmpty = dataRows.filter { r -> r.any { it.isNotBlank() } }
+            nonEmpty.isNotEmpty() && nonEmpty.all { r ->
+                val t = r.getOrNull(typeIdxForCheck)?.trim()?.lowercase(TR_LOCALE).orEmpty()
+                t == "not" || t == "kişisel not" || t == "kisisel not" || t == "note"
+            }
+        }
+
+        // Sadece notlar Excel dosyasi (veya yalnizca "Not" satirlari iceren birlesik CSV) gelirse not olarak ice aktar
+        if ((!isUnifiedFormat && NotesExcelManager.isNotesOnlyHeader(headers)) || isUnifiedNotesOnly) {
             val csvForNotes = rawCsvFallback ?: rows.joinToString("\n") { r ->
                 r.joinToString(DELIMITER) { escapeCsv(it) }
             }
@@ -1249,11 +1328,23 @@ object UnifiedExcelManager {
         subject: String,
         summary: String
     ): File {
+        val utf8Bom = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
+        val payload = csvBody.toByteArray(Charsets.UTF_8)
+
+        // Kalici uygulama ici kopya (dosya secici olmayan cihaz/emulatorde bile aninda geri yuklenebilir)
+        runCatching {
+            val persistentDir = File(context.filesDir, "exports").apply { mkdirs() }
+            FileOutputStream(File(persistentDir, fileName)).use { fos ->
+                fos.write(utf8Bom)
+                fos.write(payload)
+            }
+        }
+
         val exportDir = File(context.cacheDir, "exports").apply { mkdirs() }
         val csvFile = File(exportDir, fileName)
         FileOutputStream(csvFile).use { fos ->
-            fos.write(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()))
-            fos.write(csvBody.toByteArray(Charsets.UTF_8))
+            fos.write(utf8Bom)
+            fos.write(payload)
         }
         val uri = FileProvider.getUriForFile(
             context,
@@ -1270,7 +1361,7 @@ object UnifiedExcelManager {
         val chooser = Intent.createChooser(shareIntent, "Excel (CSV) İndir / Paylaş").apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        context.startActivity(chooser)
+        runCatching { context.startActivity(chooser) }
         return csvFile
     }
 

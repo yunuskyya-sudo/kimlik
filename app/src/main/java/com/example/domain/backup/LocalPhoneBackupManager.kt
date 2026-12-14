@@ -456,6 +456,21 @@ object LocalPhoneBackupManager {
         return root
     }
 
+    suspend fun restoreFromJsonText(
+        context: Context,
+        jsonText: String,
+        database: KimlikIzDatabase,
+        preferencesStore: UserPreferencesStore
+    ): Result<RestoreSummary> = withContext(Dispatchers.IO) {
+        runCatching {
+            val cleaned = jsonText.removePrefix("\uFEFF").trim()
+            if (cleaned.isBlank()) {
+                error("Yapıştırılan yedek metni boş.")
+            }
+            restoreFromJsonString(context, cleaned, database, preferencesStore)
+        }
+    }
+
     private suspend fun restoreFromJsonString(
         context: Context,
         jsonText: String,

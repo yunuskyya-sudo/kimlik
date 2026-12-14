@@ -131,21 +131,26 @@ fun PlanNotesScreen(
             viewModel.exportNotesExcelToUri(context, uri)
         }
     }
-    val importNotesCsvLauncher = rememberLauncherForActivityResult(
+    val importNotesDocumentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
-        if (uri != null) {
-            viewModel.importNotesExcelFromUri(context, uri)
-        }
+        if (uri != null) viewModel.importNotesExcelFromUri(context, uri)
     }
-    val importNotesFallbackLauncher = rememberLauncherForActivityResult(
+    val importNotesGetContentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri ->
+        if (uri != null) viewModel.importNotesExcelFromUri(context, uri)
+    }
+    val importNotesChooserLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val uri = com.example.ui.settings.SafeFilePickerHelper.extractUriFromResult(result.data)
         if (uri != null) {
             viewModel.importNotesExcelFromUri(context, uri)
         }
     }
 
+    var showPasteNotesCsvDialog by remember { mutableStateOf(false) }
     var readingNote by remember { mutableStateOf<PersonalNoteEntity?>(null) }
     var editingNote by remember { mutableStateOf<PersonalNoteEntity?>(null) }
     var showNoteSheet by remember { mutableStateOf(false) }
@@ -366,30 +371,34 @@ fun PlanNotesScreen(
                         onTogglePin = viewModel::toggleNotePinned,
                         onDeleteNote = viewModel::deleteNote,
                         onExportNotesExcel = {
-                            val launched = runCatching {
+                            val saveErr = runCatching {
                                 exportNotesCsvLauncher.launch(
                                     com.example.domain.export.NotesExcelManager.suggestedFileName()
                                 )
-                            }.isSuccess
-                            if (!launched) {
+                            }.exceptionOrNull()
+                            if (saveErr != null) {
+                                android.util.Log.e(
+                                    com.example.ui.settings.SafeFilePickerHelper.LOG_TAG,
+                                    "[PlanNotesScreen] CreateDocument basarisiz: ${saveErr.javaClass.simpleName}: ${saveErr.message}",
+                                    saveErr
+                                )
                                 viewModel.shareNotesExcel(context)
                             }
                         },
                         onImportNotesExcel = {
-                            val primaryLaunched = runCatching {
-                                importNotesCsvLauncher.launch(arrayOf("*/*"))
-                            }.isSuccess
-                            if (!primaryLaunched) {
-                                val fallbackLaunched = runCatching {
-                                    importNotesFallbackLauncher.launch("*/*")
-                                }.isSuccess
-                                if (!fallbackLaunched) {
-                                    scope.launch {
-                                        snackbarHostState.showSnackbar(
-                                            "Dosya seçici açılamadı. Cihazında bir dosya yöneticisi yüklü olduğundan emin ol."
-                                        )
-                                    }
-                                }
+                            val errorMsg = com.example.ui.settings.SafeFilePickerHelper.launchThreeStepPicker(
+                                openDocumentLauncher = { importNotesDocumentLauncher.launch(arrayOf("*/*")) },
+                                getContentLauncher = { importNotesGetContentLauncher.launch("*/*") },
+                                chooserLauncher = {
+                                    importNotesChooserLauncher.launch(
+                                        com.example.ui.settings.SafeFilePickerHelper.buildChooserIntent("Dosya seç")
+                                    )
+                                },
+                                sourceName = "PlanNotesScreen"
+                            )
+                            if (errorMsg != null) {
+                                scope.launch { snackbarHostState.showSnackbar(errorMsg) }
+                                showPasteNotesCsvDialog = true
                             }
                         },
                         onShareNotesExcel = {
@@ -399,6 +408,57 @@ fun PlanNotesScreen(
                 }
             }
         }
+    }
+
+    if (showPasteNotesCsvDialog) {
+        var pastedCsv by remember { mutableStateOf("") }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showPasteNotesCsvDialog = false },
+            title = { Text("Notları Metin / CSV Olarak Yükle") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Dosya penceresi bu ortamda açılmadı. Notlarını aşağıdaki alana CSV biçiminde (Başlık;İçerik) veya panodan yapıştırarak hemen yükleyebilirsin.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    TextButton(
+                        onClick = {
+                            val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                            val clip = cm?.primaryClip?.takeIf { it.itemCount > 0 }
+                                ?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+                            if (clip.isNotBlank()) pastedCsv = clip
+                        }
+                    ) {
+                        Text("Panodan Yapıştır")
+                    }
+                    OutlinedTextField(
+                        value = pastedCsv,
+                        onValueChange = { pastedCsv = it },
+                        placeholder = { Text("Başlık;İçerik\nSabah İlkem;Güne sakin başla.") },
+                        minLines = 4,
+                        maxLines = 8,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.importNotesFromPastedCsv(pastedCsv)
+                        showPasteNotesCsvDialog = false
+                    },
+                    enabled = pastedCsv.isNotBlank()
+                ) {
+                    Text("Notları Yükle")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPasteNotesCsvDialog = false }) {
+                    Text("Vazgeç")
+                }
+            }
+        )
     }
 
     readingNote?.let { activeNote ->

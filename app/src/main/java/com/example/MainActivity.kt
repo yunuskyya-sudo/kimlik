@@ -82,14 +82,22 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
+data class PendingIncomingImport(
+    val uri: android.net.Uri?,
+    val rawText: String?,
+    val displayName: String,
+    val nonce: Long = System.nanoTime()
+)
+
 class MainActivity : FragmentActivity() {
 
     private val _deepLinkFlow = MutableStateFlow<DeepLinkPayload?>(null)
+    private val _pendingIncomingImportFlow = MutableStateFlow<PendingIncomingImport?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        parseDeepLinkIntent(intent)
+        parseIncomingIntent(intent)
 
         val container = (application as KimlikIzApplication).container
 
@@ -97,6 +105,7 @@ class MainActivity : FragmentActivity() {
             val prefs by container.preferencesStore.preferencesFlow
                 .collectAsStateWithLifecycle(initialValue = null)
             val pendingDeepLink by _deepLinkFlow.asStateFlow().collectAsStateWithLifecycle()
+            val pendingIncomingImport by _pendingIncomingImportFlow.asStateFlow().collectAsStateWithLifecycle()
 
             // Ekran goruntusu engelleme (FLAG_SECURE) canli guncellenir
             LaunchedEffect(prefs?.screenPrivacyEnabled) {
@@ -158,7 +167,9 @@ class MainActivity : FragmentActivity() {
                                 container = container,
                                 onboardingCompleted = true,
                                 pendingDeepLink = pendingDeepLink,
-                                onConsumeDeepLink = { _deepLinkFlow.value = null }
+                                onConsumeDeepLink = { _deepLinkFlow.value = null },
+                                pendingIncomingImport = pendingIncomingImport,
+                                onConsumeIncomingImport = { _pendingIncomingImportFlow.value = null }
                             )
                         }
                     }
@@ -175,13 +186,72 @@ class MainActivity : FragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        parseDeepLinkIntent(intent)
+        parseIncomingIntent(intent)
     }
 
-    private fun parseDeepLinkIntent(intent: Intent?) {
-        val dest = intent?.getStringExtra(NotificationHelper.EXTRA_DEEP_LINK_DEST) ?: return
-        val habitId = intent.getLongExtra(NotificationHelper.EXTRA_HABIT_ID, -1L).takeIf { it > 0L }
-        _deepLinkFlow.value = DeepLinkPayload(destination = dest, habitId = habitId)
+    @Suppress("DEPRECATION")
+    private fun parseIncomingIntent(intent: Intent?) {
+        if (intent == null) return
+        val dest = intent.getStringExtra(NotificationHelper.EXTRA_DEEP_LINK_DEST)
+        if (dest != null) {
+            val habitId = intent.getLongExtra(NotificationHelper.EXTRA_HABIT_ID, -1L).takeIf { it > 0L }
+            _deepLinkFlow.value = DeepLinkPayload(destination = dest, habitId = habitId)
+            return
+        }
+        when (intent.action) {
+            Intent.ACTION_VIEW -> {
+                intent.data?.let { uri ->
+                    _pendingIncomingImportFlow.value = PendingIncomingImport(
+                        uri = uri,
+                        rawText = null,
+                        displayName = resolveDisplayName(uri)
+                    )
+                }
+            }
+            Intent.ACTION_SEND -> {
+                val streamUri = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                    intent.getParcelableExtra(Intent.EXTRA_STREAM, android.net.Uri::class.java)
+                } else {
+                    intent.getParcelableExtra(Intent.EXTRA_STREAM)
+                } ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+                if (streamUri != null) {
+                    _pendingIncomingImportFlow.value = PendingIncomingImport(
+                        uri = streamUri,
+                        rawText = null,
+                        displayName = resolveDisplayName(streamUri)
+                    )
+                } else {
+                    val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)
+                    if (!sharedText.isNullOrBlank()) {
+                        _pendingIncomingImportFlow.value = PendingIncomingImport(
+                            uri = null,
+                            rawText = sharedText,
+                            displayName = "Paylaşılan veri metni"
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun resolveDisplayName(uri: android.net.Uri): String {
+        val queried = runCatching {
+            contentResolver.query(
+                uri,
+                arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idx = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                    if (idx >= 0) cursor.getString(idx) else null
+                } else null
+            }
+        }.getOrNull()
+        if (!queried.isNullOrBlank()) return queried
+        val segment = uri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':')
+        return segment?.takeIf { it.isNotBlank() } ?: "Paylaşılan dosya"
     }
 }
 
@@ -198,7 +268,9 @@ private fun KimlikIzRootApp(
     container: AppContainer,
     onboardingCompleted: Boolean,
     pendingDeepLink: DeepLinkPayload?,
-    onConsumeDeepLink: () -> Unit
+    onConsumeDeepLink: () -> Unit,
+    pendingIncomingImport: PendingIncomingImport?,
+    onConsumeIncomingImport: () -> Unit
 ) {
     val navController = rememberNavController()
     val startDestination = remember(onboardingCompleted) {
@@ -289,6 +361,9 @@ private fun KimlikIzRootApp(
         onConsumeDeepLink()
     }
 
+    val rootSnackbarHostState = remember { androidx.compose.material3.SnackbarHostState() }
+    val settingsStatusMsg by settingsViewModel.statusMessage.collectAsStateWithLifecycle()
+
     val tabs = remember {
         listOf(
             TopLevelTab(NavRoutes.TODAY, R.string.nav_today, Icons.Rounded.WbSunny, Icons.Outlined.WbSunny, "nav_today"),
@@ -300,6 +375,16 @@ private fun KimlikIzRootApp(
 
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
+
+    // Ayarlar disindaki bir ekrandayken disaridan paylasilan dosya ice aktarilirsa sonucu aninda snackbar ile goster
+    LaunchedEffect(settingsStatusMsg, currentRoute) {
+        val msg = settingsStatusMsg ?: return@LaunchedEffect
+        if (currentRoute != NavRoutes.SETTINGS) {
+            rootSnackbarHostState.showSnackbar(msg)
+            settingsViewModel.consumeStatusMessage()
+        }
+    }
+
     val showTopLevelNav = currentRoute in listOf(
         NavRoutes.TODAY,
         NavRoutes.PLAN_NOTES,
@@ -312,6 +397,7 @@ private fun KimlikIzRootApp(
 
         Scaffold(
             contentWindowInsets = WindowInsets.safeDrawing,
+            snackbarHost = { androidx.compose.material3.SnackbarHost(rootSnackbarHostState) },
             bottomBar = {
                 if (showTopLevelNav && !useNavigationRail) {
                     NavigationBar {
@@ -572,6 +658,39 @@ private fun KimlikIzRootApp(
                 }
             },
             onDismiss = { showGlobalSearch = false }
+        )
+    }
+
+    // Paylas / Birlikte Ac ile gelen dosya icin giris sonrasi onay diyalogu
+    pendingIncomingImport?.let { incoming ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = onConsumeIncomingImport,
+            title = { Text("Veri İçe Aktarılsın mı?") },
+            text = {
+                Text("${incoming.displayName} içe aktarılsın mı? Mevcut verilerin silinmez, yeni kayıtlar eklenir.")
+            },
+            confirmButton = {
+                androidx.compose.material3.Button(
+                    onClick = {
+                        when {
+                            incoming.uri != null -> settingsViewModel.importExcelFromUri(incoming.uri)
+                            !incoming.rawText.isNullOrBlank() -> settingsViewModel.importRawPastedText(incoming.rawText)
+                        }
+                        onConsumeIncomingImport()
+                    },
+                    modifier = Modifier.testTag("incoming_import_confirm_btn")
+                ) {
+                    Text("Evet, İçe Aktar")
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(
+                    onClick = onConsumeIncomingImport,
+                    modifier = Modifier.testTag("incoming_import_cancel_btn")
+                ) {
+                    Text("Vazgeç")
+                }
+            }
         )
     }
 }

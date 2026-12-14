@@ -109,6 +109,7 @@ fun SettingsScreen(
     val personalNotes by viewModel.allPersonalNotes.collectAsStateWithLifecycle()
     val reflections by viewModel.allReflections.collectAsStateWithLifecycle()
     val archivedHabits by viewModel.archivedHabits.collectAsStateWithLifecycle()
+    val localImportFiles by viewModel.localImportFiles.collectAsStateWithLifecycle()
     val isBackupBusy by viewModel.isBackupBusy.collectAsStateWithLifecycle()
     val statusMsg by viewModel.statusMessage.collectAsStateWithLifecycle()
 
@@ -116,18 +117,38 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var activeTab by rememberSaveable { mutableStateOf(SettingsSectionTab.THEME) }
+    var showImportHubSheet by remember { mutableStateOf(false) }
+    var pickerUnavailableReason by remember { mutableStateOf<String?>(null) }
 
-    // Dosya secici launcher'lari LazyColumn disinda (ust seviyede) kayitli olmalidir;
-    // aksi halde DocumentsUI donusunde Compose ogeyi yeniden olustururken launcher kaybolup cokmeye yol acabilir.
-    val openImportFileLauncher = rememberLauncherForActivityResult(
+    // 3 kademeli guvenli dosya secici (LazyColumn disinda ust seviyede kayitli):
+    // 1. OpenDocument -> 2. GetContent -> 3. StartActivityForResult (Intent.createChooser)
+    val openImportDocumentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
-        if (uri != null) viewModel.importExcelFromUri(uri)
+        if (uri != null) {
+            showImportHubSheet = false
+            pickerUnavailableReason = null
+            viewModel.importExcelFromUri(uri)
+        }
     }
-    val openImportFallbackLauncher = rememberLauncherForActivityResult(
+    val openImportGetContentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri ->
-        if (uri != null) viewModel.importExcelFromUri(uri)
+        if (uri != null) {
+            showImportHubSheet = false
+            pickerUnavailableReason = null
+            viewModel.importExcelFromUri(uri)
+        }
+    }
+    val openImportChooserLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val uri = SafeFilePickerHelper.extractUriFromResult(result.data)
+        if (uri != null) {
+            showImportHubSheet = false
+            pickerUnavailableReason = null
+            viewModel.importExcelFromUri(uri)
+        }
     }
     val saveTemplateLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/csv")
@@ -136,30 +157,40 @@ fun SettingsScreen(
     }
 
     val launchSafeImportPicker: () -> Unit = {
-        val primaryLaunched = runCatching {
-            openImportFileLauncher.launch(arrayOf("*/*"))
-        }.isSuccess
-        if (!primaryLaunched) {
-            val fallbackLaunched = runCatching {
-                openImportFallbackLauncher.launch("*/*")
-            }.isSuccess
-            if (!fallbackLaunched) {
-                scope.launch {
-                    snackbarHostState.showSnackbar(
-                        "Dosya seçici açılamadı. Cihazında bir dosya yöneticisi yüklü olduğundan emin ol."
-                    )
-                }
-            }
+        val errorMsg = SafeFilePickerHelper.launchThreeStepPicker(
+            openDocumentLauncher = { openImportDocumentLauncher.launch(arrayOf("*/*")) },
+            getContentLauncher = { openImportGetContentLauncher.launch("*/*") },
+            chooserLauncher = {
+                openImportChooserLauncher.launch(SafeFilePickerHelper.buildChooserIntent("Dosya seç"))
+            },
+            sourceName = "SettingsScreen"
+        )
+        if (errorMsg != null) {
+            pickerUnavailableReason = errorMsg
+            viewModel.refreshLocalImportFiles()
+            showImportHubSheet = true
+            scope.launch { snackbarHostState.showSnackbar(errorMsg) }
         }
     }
 
+    val openImportHub: () -> Unit = {
+        pickerUnavailableReason = null
+        viewModel.refreshLocalImportFiles()
+        showImportHubSheet = true
+    }
+
     val launchSafeSaveTemplate: () -> Unit = {
-        val launched = runCatching {
+        val saveErr = runCatching {
             saveTemplateLauncher.launch(
                 com.example.domain.export.UnifiedExcelManager.suggestedTemplateFileName()
             )
-        }.isSuccess
-        if (!launched) {
+        }.exceptionOrNull()
+        if (saveErr != null) {
+            android.util.Log.e(
+                SafeFilePickerHelper.LOG_TAG,
+                "[SettingsScreen] CreateDocument basarisiz: ${saveErr.javaClass.simpleName}: ${saveErr.message}",
+                saveErr
+            )
             viewModel.exportSampleExcelTemplate(context)
         }
     }
@@ -410,7 +441,8 @@ fun SettingsScreen(
                     item(key = "excel_import") {
                         ExcelImportCard(
                             isBusy = isBackupBusy,
-                            onPickImportFile = launchSafeImportPicker,
+                            onOpenImportHub = openImportHub,
+                            onImportBundledNow = viewModel::importBundledPreviousDataNow,
                             onPickSaveTemplate = launchSafeSaveTemplate
                         )
                     }
@@ -467,6 +499,19 @@ fun SettingsScreen(
                 Spacer(Modifier.height(12.dp))
             }
         }
+    }
+
+    if (showImportHubSheet) {
+        DataImportHubSheet(
+            isBusy = isBackupBusy,
+            localFiles = localImportFiles,
+            pickerUnavailableReason = pickerUnavailableReason,
+            onPickSystemFile = launchSafeImportPicker,
+            onImportBundledData = viewModel::importBundledPreviousDataNow,
+            onImportRawText = viewModel::importRawPastedText,
+            onImportLocalFile = viewModel::importLocalFile,
+            onDismiss = { showImportHubSheet = false }
+        )
     }
 }
 
@@ -872,7 +917,8 @@ private fun SingleDataExportCard(
 @Composable
 private fun ExcelImportCard(
     isBusy: Boolean,
-    onPickImportFile: () -> Unit,
+    onOpenImportHub: () -> Unit,
+    onImportBundledNow: () -> Unit,
     onPickSaveTemplate: () -> Unit
 ) {
     Card(
@@ -901,13 +947,13 @@ private fun ExcelImportCard(
                 )
             }
             Text(
-                text = "CSV, Excel (.xlsx) veya uygulama JSON yedek dosyanı güvenle içeri aktarabilir; dilersen önceki sürüm verilerini örnek Excel (CSV) olarak indirip düzenleyebilirsin.",
+                text = "Dosyadan (.csv, .xlsx, .json), panodan yapıştırarak veya önceki sürüm verilerini tek dokunuşla doğrudan içeri aktarabilirsin.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             FilledTonalButton(
-                onClick = onPickImportFile,
+                onClick = onOpenImportHub,
                 enabled = !isBusy,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
@@ -923,20 +969,32 @@ private fun ExcelImportCard(
                     Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
                 }
                 Spacer(Modifier.width(8.dp))
-                Text(if (isBusy) "Veriler Yükleniyor..." else "Dosya Seç ve Yükle (.csv / .xlsx / .json)")
+                Text(if (isBusy) "Veriler Yükleniyor..." else "Veri Yükle (Dosya / Metin / Yedek)")
             }
 
             OutlinedButton(
-                onClick = onPickSaveTemplate,
+                onClick = onImportBundledNow,
                 enabled = !isBusy,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("settings_download_excel_template_btn")
+                    .testTag("settings_import_bundled_now_btn")
             ) {
                 Icon(Icons.Rounded.TableChart, contentDescription = null, modifier = Modifier.size(17.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Önceki Sürüm Verilerini Excel İndir")
+                Text("Önceki Sürüm Verilerini Şimdi Yükle")
+            }
+
+            TextButton(
+                onClick = onPickSaveTemplate,
+                enabled = !isBusy,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_download_excel_template_btn")
+            ) {
+                Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Örnek Excel (CSV) Şablonunu İndir")
             }
         }
     }
