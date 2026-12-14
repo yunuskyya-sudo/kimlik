@@ -3,9 +3,9 @@ package com.example
 import android.content.Intent
 import android.os.Bundle
 import android.view.WindowManager
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.fragment.app.FragmentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -68,7 +68,9 @@ import com.example.ui.onboarding.OnboardingViewModel
 import com.example.ui.plan.PlanNotesScreen
 import com.example.ui.plan.PlanNotesTab
 import com.example.ui.plan.PlanNotesViewModel
+import com.example.ui.search.GlobalSearchSheet
 import com.example.ui.security.AppLoginScreen
+import com.example.ui.security.BiometricAuthHelper
 import com.example.ui.settings.SettingsScreen
 import com.example.ui.settings.SettingsViewModel
 import com.example.ui.theme.KimlikIzTheme
@@ -80,7 +82,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
 
     private val _deepLinkFlow = MutableStateFlow<DeepLinkPayload?>(null)
 
@@ -117,22 +119,38 @@ class MainActivity : ComponentActivity() {
                 if (prefs != null) {
                     Box(modifier = Modifier.fillMaxSize()) {
                         if (needsLogin) {
+                            val biometricAvailable = remember {
+                                BiometricAuthHelper.canAuthenticate(this@MainActivity)
+                            }
+                            var biometricError by remember { mutableStateOf<String?>(null) }
+                            val completeLogin: () -> Unit = {
+                                scope.launch {
+                                    container.preferencesStore.setLoggedIn(true)
+                                    if (!resolvedPrefs.onboardingCompleted) {
+                                        container.preferencesStore.setOnboardingCompleted(true)
+                                    }
+                                }
+                            }
                             AppLoginScreen(
                                 savedUsername = resolvedPrefs.loginUsername,
                                 savedPasswordHash = resolvedPrefs.loginPasswordHash,
-                                onLoginSuccess = {
-                                    scope.launch {
-                                        container.preferencesStore.setLoggedIn(true)
-                                        if (!resolvedPrefs.onboardingCompleted) {
-                                            container.preferencesStore.setOnboardingCompleted(true)
-                                        }
-                                    }
-                                },
+                                onLoginSuccess = completeLogin,
                                 onCreateAccountAndLogin = { user, pass ->
                                     scope.launch {
                                         container.preferencesStore.setupLoginAccount(user, pass)
                                         container.preferencesStore.setOnboardingCompleted(true)
                                     }
+                                },
+                                biometricUnlockEnabled = resolvedPrefs.biometricUnlockEnabled,
+                                biometricAvailable = biometricAvailable,
+                                biometricErrorMessage = biometricError,
+                                onRequestBiometricUnlock = {
+                                    biometricError = null
+                                    BiometricAuthHelper.authenticate(
+                                        activity = this@MainActivity,
+                                        onSuccess = completeLogin,
+                                        onError = { msg -> biometricError = msg }
+                                    )
                                 }
                             )
                         } else {
@@ -191,6 +209,8 @@ private fun KimlikIzRootApp(
     var awarenessPrelinkHabitId by remember { mutableStateOf<Long?>(null) }
     var awarenessUrgeContext by remember { mutableStateOf(false) }
     var showAllDataHub by remember { mutableStateOf(false) }
+    var showGlobalSearch by remember { mutableStateOf(false) }
+    var openRoutineNonce by remember { mutableStateOf(0) }
 
     val todayViewModel: TodayViewModel = viewModel(
         factory = TodayViewModel.Factory(
@@ -218,6 +238,7 @@ private fun KimlikIzRootApp(
         factory = SettingsViewModel.Factory(container = container)
     )
 
+    val settingsPrefs by settingsViewModel.preferences.collectAsStateWithLifecycle()
     val allHabitLogs by settingsViewModel.allHabitLogs.collectAsStateWithLifecycle()
     val allPersonalNotes by settingsViewModel.allPersonalNotes.collectAsStateWithLifecycle()
     val allReflections by settingsViewModel.allReflections.collectAsStateWithLifecycle()
@@ -251,6 +272,18 @@ private fun KimlikIzRootApp(
                 navController.navigate(NavRoutes.WEEKLY_SUMMARY) {
                     launchSingleTop = true
                 }
+            }
+            NotificationHelper.DEST_URGE_BREATH -> {
+                navController.navigate(NavRoutes.TODAY) {
+                    launchSingleTop = true
+                }
+                todayViewModel.openGeneralUrgeDelay()
+            }
+            NotificationHelper.DEST_ROUTINE -> {
+                navController.navigate(NavRoutes.TODAY) {
+                    launchSingleTop = true
+                }
+                openRoutineNonce += 1
             }
         }
         onConsumeDeepLink()
@@ -388,7 +421,14 @@ private fun KimlikIzRootApp(
                                 navController.navigate(NavRoutes.WEEKLY_SUMMARY) {
                                     launchSingleTop = true
                                 }
-                            }
+                            },
+                            onOpenGlobalSearch = { showGlobalSearch = true },
+                            onOpenInsights = {
+                                navController.navigate(NavRoutes.INSIGHTS) {
+                                    launchSingleTop = true
+                                }
+                            },
+                            externalOpenRoutineTrigger = openRoutineNonce
                         )
                     }
 
@@ -439,7 +479,9 @@ private fun KimlikIzRootApp(
                                 navController.navigate(NavRoutes.INSIGHTS) {
                                     launchSingleTop = true
                                 }
-                            }
+                            },
+                            personalManifesto = settingsPrefs.personalManifesto,
+                            onSavePersonalManifesto = settingsViewModel::setPersonalManifesto
                         )
                     }
 
@@ -457,7 +499,9 @@ private fun KimlikIzRootApp(
                         AwarenessScreen(
                             viewModel = awarenessViewModel,
                             prelinkedHabitId = awarenessPrelinkHabitId,
-                            isUrgeContext = awarenessUrgeContext
+                            isUrgeContext = awarenessUrgeContext,
+                            personalManifesto = settingsPrefs.personalManifesto,
+                            onSavePersonalManifesto = settingsViewModel::setPersonalManifesto
                         )
                     }
 
@@ -500,6 +544,34 @@ private fun KimlikIzRootApp(
             awarenessEntries = allAwarenessEntries,
             onExportAllExcel = { settingsViewModel.exportAllDataToExcel(context) },
             onDismiss = { showAllDataHub = false }
+        )
+    }
+
+    if (showGlobalSearch) {
+        val todayState by todayViewModel.uiState.collectAsStateWithLifecycle()
+        GlobalSearchSheet(
+            activeHabits = todayState.allActiveHabits,
+            archivedHabits = todayState.archivedHabits,
+            personalNotes = allPersonalNotes,
+            reflections = allReflections,
+            awarenessEntries = allAwarenessEntries,
+            onOpenHabitDetail = { habitId ->
+                navController.navigate(NavRoutes.habitDetail(habitId)) {
+                    launchSingleTop = true
+                }
+            },
+            onOpenNotesTab = {
+                planNotesViewModel.selectTab(PlanNotesTab.NOTES)
+                navController.navigate(NavRoutes.PLAN_NOTES) {
+                    launchSingleTop = true
+                }
+            },
+            onOpenAwarenessTab = {
+                navController.navigate(NavRoutes.AWARENESS) {
+                    launchSingleTop = true
+                }
+            },
+            onDismiss = { showGlobalSearch = false }
         )
     }
 }

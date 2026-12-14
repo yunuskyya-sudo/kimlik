@@ -73,6 +73,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.HabitType
 import com.example.domain.model.LocalDayHelper
 import com.example.ui.components.HabitIconPickerSection
+import com.example.ui.components.WeekdaySchedulePicker
 
 /**
  * SADE VE PROFESYONEL ALISKANLIK EKLEME EKRANI:
@@ -261,6 +262,20 @@ fun HabitWizardScreen(
                             }
                         }
                     }
+                }
+
+                // 4.5. Belirli Gun Programi (Pzt..Paz secimi)
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    shape = RoundedCornerShape(18.dp),
+                    border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    WeekdaySchedulePicker(
+                        activeDaysMask = state.activeDaysMask,
+                        onMaskChanged = viewModel::updateActiveDaysMask,
+                        modifier = Modifier.padding(14.dp)
+                    )
                 }
 
                 // 5. Istege Bagli Sayisal Hedef & Hatirlatici (Tek sade kartta)

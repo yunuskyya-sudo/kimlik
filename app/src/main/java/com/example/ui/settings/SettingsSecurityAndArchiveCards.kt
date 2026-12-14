@@ -14,21 +14,30 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DirectionsWalk
+import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -36,6 +45,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -56,6 +66,7 @@ import com.example.data.local.HabitType
 import com.example.data.local.entity.HabitEntity
 import com.example.notification.NotificationHelper
 import com.example.ui.components.HabitIconBadge
+import com.example.ui.security.BiometricAuthHelper
 import com.example.ui.security.ChangePasswordDialog
 import com.example.ui.security.CreateLoginAccountDialog
 import com.example.ui.security.DisableLoginVerifyDialog
@@ -256,8 +267,13 @@ fun AccountAndPrivacySection(
     onChangePassword: (newPassword: String) -> Unit,
     onDisableLoginAccount: () -> Unit,
     onToggleScreenPrivacy: (Boolean) -> Unit,
+    biometricUnlockEnabled: Boolean = false,
+    onToggleBiometricUnlock: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val biometricAvailable = remember(context) { BiometricAuthHelper.canAuthenticate(context) }
+    val biometricStatusDesc = remember(context) { BiometricAuthHelper.statusDescription(context) }
     var showCreateDialog by remember { mutableStateOf(false) }
     var showChangePasswordDialog by remember { mutableStateOf(false) }
     var showDisableVerifyDialog by remember { mutableStateOf(false) }
@@ -431,6 +447,50 @@ fun AccountAndPrivacySection(
                         }
                     }
 
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Fingerprint,
+                                contentDescription = null,
+                                tint = if (biometricAvailable) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Column {
+                                Text(
+                                    text = "Parmak İzi / Yüz ile Hızlı Giriş",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Text(
+                                    text = biometricStatusDesc,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Switch(
+                            checked = biometricUnlockEnabled && biometricAvailable,
+                            enabled = biometricAvailable,
+                            onCheckedChange = onToggleBiometricUnlock,
+                            modifier = Modifier.testTag("settings_biometric_switch")
+                        )
+                    }
+
                     TextButton(
                         onClick = { showDisableVerifyDialog = true },
                         modifier = Modifier
@@ -562,14 +622,157 @@ fun AccountAndPrivacySection(
 }
 
 /**
+ * Kisisel Manifesto ("Neden Basladim?") Karti:
+ * Kullanicinin kendi kimlik sozunu yazip duzenleyebildigi, durtu ve zor anlarda one cikan kisisel pusula.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun PersonalManifestoCard(
+    manifestoText: String,
+    onSaveManifesto: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var draft by remember(manifestoText) { mutableStateOf(manifestoText) }
+    val hasChanges = draft.trim() != manifestoText.trim()
+    val inspirations = remember {
+        listOf(
+            "Ben sözünü tutan, zihni berrak ve özgür biriyim.",
+            "Kısa vadeli dürtülere değil, inşa ettiğim kimliğe oy veriyorum.",
+            "Her temiz gün, gelecekteki kendime bıraktığım en güçlü iz."
+        )
+    }
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        shape = RoundedCornerShape(22.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("settings_manifesto_card")
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    modifier = Modifier.size(38.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoAwesome,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Kişisel Manifesto · Neden Başladım?",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "Dürtü ve zorlanma anlarında nefes ekranında karşına çıkacak kişisel sözün.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { if (it.length <= 400) draft = it },
+                placeholder = {
+                    Text("Örn: Sigarasız, enerjik ve kendi hayatının kontrolünde olan biriyim...")
+                },
+                minLines = 3,
+                maxLines = 5,
+                supportingText = {
+                    Text("${draft.length} / 400")
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_manifesto_input")
+            )
+
+            if (draft.isBlank()) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    inspirations.forEachIndexed { idx, sample ->
+                        AssistChip(
+                            onClick = { draft = sample },
+                            label = {
+                                Text(
+                                    text = sample,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            modifier = Modifier.testTag("settings_manifesto_sample_$idx")
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (manifestoText.isNotBlank()) {
+                    OutlinedButton(
+                        onClick = {
+                            draft = ""
+                            onSaveManifesto("")
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.testTag("settings_manifesto_clear_btn")
+                    ) {
+                        Text("Temizle")
+                    }
+                }
+                Button(
+                    onClick = { onSaveManifesto(draft.trim()) },
+                    enabled = hasChanges,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("settings_manifesto_save_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (manifestoText.isBlank()) "Manifestomu Kaydet" else "Güncelle")
+                }
+            }
+        }
+    }
+}
+
+/**
  * Arsivlenen Aliskanliklar & Tek Dokunusla Geri Alma Karti.
  */
 @Composable
 fun ArchivedHabitsCard(
     archivedHabits: List<HabitEntity>,
     onRestoreHabit: (HabitEntity) -> Unit,
+    onDeleteHabitPermanently: (HabitEntity) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    var pendingDeleteHabit by remember { mutableStateOf<HabitEntity?>(null) }
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         shape = RoundedCornerShape(22.dp),
@@ -660,10 +863,53 @@ fun ArchivedHabitsCard(
                                 Spacer(Modifier.width(4.dp))
                                 Text("Geri Al")
                             }
+                            androidx.compose.material3.IconButton(
+                                onClick = { pendingDeleteHabit = habit },
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .testTag("settings_delete_archived_habit_${habit.id}")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.DeleteOutline,
+                                    contentDescription = "Kalıcı olarak sil",
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         }
                     }
                 }
             }
         }
+    }
+
+    pendingDeleteHabit?.let { target ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { pendingDeleteHabit = null },
+            title = { Text("Kalıcı Olarak Silinsin mi?") },
+            text = {
+                Text("\"${target.title}\" ve tüm geçmiş kayıtları kalıcı olarak silinir. Bu işlem geri alınamaz.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        pendingDeleteHabit = null
+                        onDeleteHabitPermanently(target)
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    ),
+                    modifier = Modifier.testTag("settings_confirm_delete_archived_habit")
+                ) {
+                    Text("Kalıcı Sil")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteHabit = null }) {
+                    Text("Vazgeç")
+                }
+            }
+        )
     }
 }

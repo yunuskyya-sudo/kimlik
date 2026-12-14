@@ -255,6 +255,40 @@ class HabitDetailViewModel(
         }
     }
 
+    fun restoreHabit() {
+        viewModelScope.launch {
+            habitRepository.restoreHabit(habitId)
+            _feedback.value = "Alışkanlık tekrar aktif listeye alındı."
+        }
+    }
+
+    fun pauseHabit(days: Int?) {
+        val today = LocalDayHelper.todayEpochDay()
+        val endDay = days?.let { today + it.toLong() - 1L }
+        viewModelScope.launch {
+            habitRepository.pauseHabit(habitId, today, endDay)
+            _feedback.value = if (days != null) {
+                "Alışkanlık $days gün boyunca ara moduna alındı. Puanın ve serin korunur."
+            } else {
+                "Alışkanlık süresiz ara moduna alındı. İstediğinde devam edebilirsin."
+            }
+        }
+    }
+
+    fun resumeHabit() {
+        viewModelScope.launch {
+            habitRepository.resumeHabit(habitId)
+            _feedback.value = "Ara modu sonlandırıldı. Alışkanlık tekrar aktif."
+        }
+    }
+
+    fun deleteHabitPermanently(onDeleted: () -> Unit) {
+        viewModelScope.launch {
+            habitRepository.deleteHabitPermanently(habitId)
+            onDeleted()
+        }
+    }
+
     fun consumeFeedback() {
         _feedback.value = null
     }

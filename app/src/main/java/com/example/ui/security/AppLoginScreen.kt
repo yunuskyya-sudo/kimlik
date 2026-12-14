@@ -24,6 +24,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Login
+import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Shield
@@ -33,6 +34,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -41,6 +43,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,14 +75,33 @@ fun AppLoginScreen(
     savedPasswordHash: String,
     onLoginSuccess: () -> Unit,
     onCreateAccountAndLogin: (username: String, password: String) -> Unit = { _, _ -> },
+    biometricUnlockEnabled: Boolean = false,
+    biometricAvailable: Boolean = false,
+    biometricErrorMessage: String? = null,
+    onRequestBiometricUnlock: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val isFirstSetup = savedPasswordHash.isBlank()
+    val canUseBiometric = !isFirstSetup && biometricUnlockEnabled && biometricAvailable && onRequestBiometricUnlock != null
     var username by remember(savedUsername) { mutableStateOf(savedUsername) }
     var password by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var autoPromptedBiometric by remember { mutableStateOf(false) }
+
+    LaunchedEffect(canUseBiometric) {
+        if (canUseBiometric && !autoPromptedBiometric) {
+            autoPromptedBiometric = true
+            onRequestBiometricUnlock?.invoke()
+        }
+    }
+
+    LaunchedEffect(biometricErrorMessage) {
+        if (!biometricErrorMessage.isNullOrBlank()) {
+            errorMessage = biometricErrorMessage
+        }
+    }
 
     val primaryGlow = MaterialTheme.colorScheme.primary
     val tertiaryGlow = MaterialTheme.colorScheme.tertiary
@@ -302,6 +324,32 @@ fun AppLoginScreen(
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold
                             )
+                        }
+
+                        if (canUseBiometric) {
+                            FilledTonalButton(
+                                onClick = {
+                                    errorMessage = null
+                                    onRequestBiometricUnlock?.invoke()
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(50.dp)
+                                    .testTag("login_biometric_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Fingerprint,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = "Parmak İzi / Yüz ile Hızlı Giriş",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
                         }
                     }
                 }

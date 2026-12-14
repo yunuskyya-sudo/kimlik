@@ -5,7 +5,10 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.HabitLogStatus
 import com.example.data.local.HabitType
+import com.example.data.local.entity.HabitEntity
+import com.example.data.local.entity.HabitRoutineEntity
 import com.example.data.local.entity.IdentityEntity
+import com.example.data.local.entity.RewardVaultEntryEntity
 import com.example.data.preferences.AppColorPalette
 import com.example.data.preferences.CardDesignStyle
 import com.example.data.preferences.HabitLayoutStyle
@@ -55,6 +58,7 @@ data class TodayUiState(
     val selectedIdentityFilterId: Long? = null,
     val habits: List<HabitDashboardItem> = emptyList(),
     val allActiveHabits: List<HabitDashboardItem> = emptyList(),
+    val archivedHabits: List<HabitEntity> = emptyList(),
     val totalHabitsCount: Int = 0,
     val completedTodayCount: Int = 0,
     val bestActiveStreak: Int = 0,
@@ -128,6 +132,22 @@ class TodayViewModel(
         ?.map { it.smokingSavings }
         ?: flowOf(null)
 
+    val routines: StateFlow<List<HabitRoutineEntity>> =
+        (planAndInsightsRepository?.observeRoutines() ?: flowOf(emptyList()))
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5000),
+                initialValue = emptyList()
+            )
+
+    val rewardVaultEntries: StateFlow<List<RewardVaultEntryEntity>> =
+        (planAndInsightsRepository?.observeRewardVaultEntries() ?: flowOf(emptyList()))
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5000),
+                initialValue = emptyList()
+            )
+
     private val motivationOverlayFlow = combine(
         pendingStageCelebration,
         comebackBannerStageTitle,
@@ -160,10 +180,14 @@ class TodayViewModel(
     val uiState: StateFlow<TodayUiState> = combine(
         habitRepository.observeIdentities(),
         habitRepository.observeTotalVotes(),
-        habitRepository.observeDashboardHabits(),
+        combine(
+            habitRepository.observeDashboardHabits(),
+            habitRepository.observeArchivedHabits()
+        ) { active, archived -> active to archived },
         awarenessByDayFlow,
         extraFlow
-    ) { identities, totalVotes, allHabits, awarenessByDay, extra ->
+    ) { identities, totalVotes, habitsPair, awarenessByDay, extra ->
+        val (allHabits, archivedHabits) = habitsPair
         val orderMap = extra.prefs.habitSortOrderIds.withIndex().associate { it.value to it.index }
         val orderedAllHabits = if (orderMap.isEmpty()) {
             allHabits
@@ -175,12 +199,16 @@ class TodayViewModel(
         } else {
             orderedAllHabits.filter { it.habit.identityId == extra.filterId }
         }
-        val completedCount = orderedAllHabits.count {
+        val today = LocalDayHelper.todayEpochDay()
+        val scheduledTodayHabits = orderedAllHabits.filter {
+            it.habit.isScheduledOnEpochDay(today) || it.todayStatus != null
+        }
+        val completedCount = scheduledTodayHabits.count {
             it.todayStatus == HabitLogStatus.FULL ||
                 it.todayStatus == HabitLogStatus.TWO_MINUTE ||
                 it.todayStatus == HabitLogStatus.AVOIDED
         }
-        val unloggedCount = orderedAllHabits.count { it.todayStatus == null }
+        val unloggedCount = scheduledTodayHabits.count { it.todayStatus == null }
         val bestStreak = orderedAllHabits.maxOfOrNull { it.activeStreakDays } ?: 0
         val evolution = IdentityEvolutionEngine.evaluate(
             habits = orderedAllHabits,
@@ -197,7 +225,6 @@ class TodayViewModel(
             alreadyEarnedIds = extra.prefs.earnedMilestoneIds
         )
         val weeklySummary = WeeklySummaryBuilder.build(evolution)
-        val today = LocalDayHelper.todayEpochDay()
         val showFullDayBadge = evolution.todaySuccessPercent >= 100 && orderedAllHabits.isNotEmpty() ||
             (extra.prefs.lastFullDayBadgeEpochDay == today && evolution.todaySuccessPercent >= 100)
 
@@ -207,7 +234,8 @@ class TodayViewModel(
             selectedIdentityFilterId = extra.filterId,
             habits = filtered,
             allActiveHabits = orderedAllHabits,
-            totalHabitsCount = orderedAllHabits.size,
+            archivedHabits = archivedHabits,
+            totalHabitsCount = scheduledTodayHabits.size,
             completedTodayCount = completedCount,
             bestActiveStreak = bestStreak,
             evolution = evolution,
@@ -283,9 +311,91 @@ class TodayViewModel(
     }
 
     fun claimStageCelebration(level: Int) {
+        val claimedStage = pendingStageCelebration.value
+            ?: IdentityEvolutionEngine.stages.firstOrNull { it.level == level }
+        val customReward = uiState.value.preferences.nextRankRewardText.trim()
         pendingStageCelebration.value = null
         viewModelScope.launch {
             preferencesStore.markStageCelebrated(level)
+            if (claimedStage != null) {
+                planAndInsightsRepository?.upsertRewardVaultEntry(
+                    sourceKey = "stage_${claimedStage.level}",
+                    title = "Evre ${claimedStage.romanNumeral} · ${claimedStage.title}",
+                    rewardText = customReward.ifBlank { claimedStage.defaultReward },
+                    category = "EVRE",
+                    isClaimed = true
+                )
+            }
+        }
+    }
+
+    fun saveRoutine(
+        id: Long,
+        name: String,
+        slot: String,
+        habitIds: List<Long>,
+        stepMinutes: List<Int>,
+        createdAt: Long
+    ) {
+        viewModelScope.launch {
+            planAndInsightsRepository?.saveRoutine(
+                id = id,
+                name = name,
+                slot = slot,
+                habitIds = habitIds,
+                stepMinutes = stepMinutes,
+                createdAt = createdAt
+            )
+            showPositiveToast("Rutin kaydedildi")
+        }
+    }
+
+    fun deleteRoutine(routineId: Long) {
+        viewModelScope.launch {
+            planAndInsightsRepository?.deleteRoutine(routineId)
+            showPositiveToast("Rutin silindi")
+        }
+    }
+
+    fun upsertRewardVaultEntry(
+        sourceKey: String,
+        title: String,
+        rewardText: String,
+        category: String,
+        isClaimed: Boolean,
+        memoryNote: String
+    ) {
+        viewModelScope.launch {
+            planAndInsightsRepository?.upsertRewardVaultEntry(
+                sourceKey = sourceKey,
+                title = title,
+                rewardText = rewardText,
+                category = category,
+                isClaimed = isClaimed,
+                memoryNote = memoryNote
+            )
+        }
+    }
+
+    fun updateRewardVaultDetails(
+        entry: RewardVaultEntryEntity,
+        rewardText: String,
+        memoryNote: String,
+        isClaimed: Boolean
+    ) {
+        viewModelScope.launch {
+            planAndInsightsRepository?.updateRewardVaultDetails(
+                entry = entry,
+                rewardText = rewardText,
+                memoryNote = memoryNote,
+                isClaimed = isClaimed
+            )
+        }
+    }
+
+    fun deleteRewardVaultEntry(entryId: Long) {
+        viewModelScope.launch {
+            planAndInsightsRepository?.deleteRewardVaultEntry(entryId)
         }
     }
 
@@ -307,6 +417,13 @@ class TodayViewModel(
 
     fun setColorPalette(palette: AppColorPalette) {
         viewModelScope.launch { preferencesStore.setColorPalette(palette) }
+    }
+
+    fun setPersonalManifesto(text: String) {
+        viewModelScope.launch {
+            preferencesStore.setPersonalManifesto(text)
+            showPositiveToast(if (text.isBlank()) "Manifesto temizlendi" else "Manifeston kaydedildi")
+        }
     }
 
     fun setCardDesignStyle(style: CardDesignStyle) {
@@ -517,11 +634,13 @@ class TodayViewModel(
         iconKey: String,
         targetValue: Double?,
         targetUnit: String,
-        frequencyPerWeek: Int,
+        activeDaysMask: Int,
         twoMinuteOrBenefit: String
     ) {
         val h = item.habit
         val isBad = h.type == HabitType.BAD
+        val cleanMask = activeDaysMask.takeIf { (it and HabitEntity.ALL_DAYS_MASK) != 0 }
+            ?: HabitEntity.ALL_DAYS_MASK
         viewModelScope.launch {
             habitRepository.updateHabitDetails(
                 habitId = h.id,
@@ -540,8 +659,9 @@ class TodayViewModel(
                     microRewardText = h.microRewardText,
                     targetValue = targetValue,
                     targetUnit = if (targetValue != null) targetUnit.trim() else "",
-                    frequencyPerWeek = frequencyPerWeek.coerceIn(1, 7),
-                    iconKey = iconKey.trim()
+                    frequencyPerWeek = Integer.bitCount(cleanMask).coerceIn(1, 7),
+                    iconKey = iconKey.trim(),
+                    activeDaysMask = cleanMask
                 )
             )
             showPositiveToast("Alışkanlık güncellendi")
@@ -551,7 +671,40 @@ class TodayViewModel(
     fun archiveHabit(habitId: Long) {
         viewModelScope.launch {
             habitRepository.archiveHabit(habitId)
-            showPositiveToast("Alışkanlık arşivlendi")
+            showPositiveToast("Alışkanlık arşivlendi · Arşivden istediğin zaman görebilirsin")
+        }
+    }
+
+    fun restoreHabit(habitId: Long) {
+        viewModelScope.launch {
+            habitRepository.restoreHabit(habitId)
+            showPositiveToast("Alışkanlık tekrar aktif listeye alındı")
+        }
+    }
+
+    fun pauseHabit(habitId: Long, days: Int?) {
+        val today = LocalDayHelper.todayEpochDay()
+        val endDay = days?.let { today + it.toLong() - 1L }
+        viewModelScope.launch {
+            habitRepository.pauseHabit(habitId, today, endDay)
+            showPositiveToast(
+                if (days != null) "$days gün ara moduna alındı · Puanın korunur"
+                else "Ara moduna alındı · İstediğinde açabilirsin"
+            )
+        }
+    }
+
+    fun resumeHabit(habitId: Long) {
+        viewModelScope.launch {
+            habitRepository.resumeHabit(habitId)
+            showPositiveToast("Ara modu kapatıldı · Alışkanlık aktif")
+        }
+    }
+
+    fun deleteHabitPermanently(habitId: Long) {
+        viewModelScope.launch {
+            habitRepository.deleteHabitPermanently(habitId)
+            showPositiveToast("Alışkanlık kalıcı olarak silindi")
         }
     }
 

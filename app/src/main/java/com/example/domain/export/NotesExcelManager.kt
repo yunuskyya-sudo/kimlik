@@ -132,10 +132,29 @@ object NotesExcelManager {
         planDao: PlanAndReviewDao
     ): Result<NotesExcelImportResult> = withContext(Dispatchers.IO) {
         runCatching {
-            val text = context.contentResolver.openInputStream(uri)?.use { input ->
-                input.bufferedReader(Charsets.UTF_8).readText()
+            val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
+                input.readBytes()
             } ?: error("Dosya okunamadı")
+            val text = decodeCsvBytes(bytes)
             importNotesFromCsvText(csvText = text, planDao = planDao)
+        }
+    }
+
+    internal fun decodeCsvBytes(bytes: ByteArray): String {
+        if (bytes.size >= 3 &&
+            bytes[0] == 0xEF.toByte() &&
+            bytes[1] == 0xBB.toByte() &&
+            bytes[2] == 0xBF.toByte()
+        ) {
+            return String(bytes, 3, bytes.size - 3, Charsets.UTF_8)
+        }
+        return runCatching {
+            val decoder = Charsets.UTF_8.newDecoder()
+                .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+            decoder.decode(java.nio.ByteBuffer.wrap(bytes)).toString()
+        }.getOrElse {
+            String(bytes, java.nio.charset.Charset.forName("windows-1254"))
         }
     }
 

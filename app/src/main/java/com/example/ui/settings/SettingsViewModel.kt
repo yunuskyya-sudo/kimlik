@@ -311,10 +311,39 @@ class SettingsViewModel(
         }
     }
 
+    fun setBiometricUnlockEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesStore.setBiometricUnlockEnabled(enabled)
+            _statusMessage.value = if (enabled) {
+                "Parmak izi / yüz tanıma ile hızlı giriş aktif edildi."
+            } else {
+                "Biyometrik hızlı giriş kapatıldı."
+            }
+        }
+    }
+
+    fun setPersonalManifesto(text: String) {
+        viewModelScope.launch {
+            preferencesStore.setPersonalManifesto(text)
+            _statusMessage.value = if (text.isBlank()) {
+                "Kişisel manifesto temizlendi."
+            } else {
+                "Kişisel manifeston kaydedildi — dürtü ve zor anlarda yanında olacak."
+            }
+        }
+    }
+
     fun restoreArchivedHabit(habit: HabitEntity) {
         viewModelScope.launch {
             container.habitRepository.restoreHabit(habit.id)
             _statusMessage.value = "\"${habit.title}\" geçmiş kayıtlarıyla tekrar aktif edildi."
+        }
+    }
+
+    fun deleteArchivedHabitPermanently(habit: HabitEntity) {
+        viewModelScope.launch {
+            container.habitRepository.deleteHabitPermanently(habit.id)
+            _statusMessage.value = "\"${habit.title}\" ve geçmiş kayıtları kalıcı olarak silindi."
         }
     }
 

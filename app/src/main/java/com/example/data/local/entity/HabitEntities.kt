@@ -72,12 +72,21 @@ data class HabitEntity(
     val obstaclePlan: String = "",    // Zorlandigimda / tetikleyici geldiginde uygulayacagim plan
     val iconKey: String = "",         // Secilen profesyonel simge anahtari (bossa basliktan otomatik secilir)
     val isArchived: Boolean = false,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val pauseStartEpochDay: Long? = null, // Tatil/ara modu baslangic gunu (dahil)
+    val pauseEndEpochDay: Long? = null    // Tatil/ara modu bitis gunu (dahil; null = suresiz duraklatildi)
 ) {
     val isWeekdaysOnly: Boolean
         get() = (activeDaysMask and ALL_DAYS_MASK) == WEEKDAYS_MASK
 
-    fun isScheduledOnEpochDay(epochDay: Long): Boolean {
+    fun isPausedOnEpochDay(epochDay: Long): Boolean {
+        val start = pauseStartEpochDay ?: return false
+        if (epochDay < start) return false
+        val end = pauseEndEpochDay ?: return true
+        return epochDay <= end
+    }
+
+    fun isScheduledWeekdayOnly(epochDay: Long): Boolean {
         val effectiveMask = activeDaysMask and ALL_DAYS_MASK
         if (effectiveMask == 0 || effectiveMask == ALL_DAYS_MASK) return true
         // 1970-01-01 (epochDay 0) Persembe (index 3) -> 0=Pzt .. 4=Cum, 5=Cmt, 6=Paz
@@ -85,9 +94,31 @@ data class HabitEntity(
         return (effectiveMask and (1 shl dayOfWeekIndex)) != 0
     }
 
+    fun isScheduledOnEpochDay(epochDay: Long): Boolean {
+        if (isPausedOnEpochDay(epochDay)) return false
+        return isScheduledWeekdayOnly(epochDay)
+    }
+
+    fun formattedScheduleLabel(): String {
+        val mask = activeDaysMask and ALL_DAYS_MASK
+        return when (mask) {
+            0, ALL_DAYS_MASK -> "Her gün"
+            WEEKDAYS_MASK -> "Hafta içi"
+            WEEKEND_MASK -> "Hafta sonu"
+            else -> {
+                val names = listOf("Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz")
+                names.filterIndexed { idx, _ -> (mask and (1 shl idx)) != 0 }
+                    .joinToString(", ")
+                    .ifBlank { "Her gün" }
+            }
+        }
+    }
+
     companion object {
         const val ALL_DAYS_MASK: Int = 0b111_1111 // 127 (Pzt–Paz)
         const val WEEKDAYS_MASK: Int = 0b001_1111 // 31 (Pzt–Cum)
+        const val WEEKEND_MASK: Int = 0b110_0000  // 96 (Cmt–Paz)
+        const val MON_WED_FRI_MASK: Int = 0b001_0101 // 21 (Pzt, Car, Cum)
     }
 }
 

@@ -111,7 +111,8 @@ fun QuickEntryHabitRow(
         tier = mastery.tier,
         isBad = isBad,
         isNoToday = isNoToday,
-        cardStyle = cardStyle
+        cardStyle = cardStyle,
+        isYesToday = isYesToday
     )
 
     val border = if (isHighlighted) {
@@ -172,9 +173,7 @@ fun QuickEntryHabitRow(
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.large)
             .combinedClickable(
-                onClick = {
-                    if (isNumericHabit) onOpenQuickModal() else onCompletePrimary()
-                },
+                onClick = onOpenQuickModal,
                 onLongClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     onOpenDetail()
@@ -314,6 +313,10 @@ fun QuickEntryHabitRow(
                 modifier = Modifier
                     .widthIn(min = 78.dp, max = 104.dp)
                     .height(48.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable {
+                        if (isNumericHabit) onOpenQuickModal() else onCompletePrimary()
+                    }
                     .testTag("quick_today_box_${item.habit.id}")
             ) {
                 Column(

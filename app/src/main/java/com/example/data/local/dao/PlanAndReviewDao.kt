@@ -8,7 +8,9 @@ import androidx.room.Update
 import com.example.data.local.entity.CookieJarEntryEntity
 import com.example.data.local.entity.DailyPlanTaskEntity
 import com.example.data.local.entity.GoalEntity
+import com.example.data.local.entity.HabitRoutineEntity
 import com.example.data.local.entity.PersonalNoteEntity
+import com.example.data.local.entity.RewardVaultEntryEntity
 import com.example.data.local.entity.WeeklyReviewEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -124,4 +126,27 @@ interface PlanAndReviewDao {
 
     @Query("DELETE FROM goals WHERE id = :goalId")
     suspend fun deleteGoal(goalId: Long)
+
+    // --- Habit Routines (Rehberli Rutin Akislari) ---
+    @Query("SELECT * FROM habit_routines ORDER BY updatedAt DESC, id ASC")
+    fun observeAllRoutines(): Flow<List<HabitRoutineEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertRoutine(routine: HabitRoutineEntity): Long
+
+    @Query("DELETE FROM habit_routines WHERE id = :routineId")
+    suspend fun deleteRoutine(routineId: Long)
+
+    // --- Reward Vault (Odul ve Basari Kutusu) ---
+    @Query("SELECT * FROM reward_vault_entries ORDER BY isClaimed ASC, updatedAt DESC, id DESC")
+    fun observeRewardVaultEntries(): Flow<List<RewardVaultEntryEntity>>
+
+    @Query("SELECT * FROM reward_vault_entries WHERE sourceKey = :sourceKey LIMIT 1")
+    suspend fun getRewardBySourceKey(sourceKey: String): RewardVaultEntryEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertRewardVaultEntry(entry: RewardVaultEntryEntity): Long
+
+    @Query("DELETE FROM reward_vault_entries WHERE id = :entryId")
+    suspend fun deleteRewardVaultEntry(entryId: Long)
 }

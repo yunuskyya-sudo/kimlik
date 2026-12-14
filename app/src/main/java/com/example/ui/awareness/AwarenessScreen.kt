@@ -1,5 +1,10 @@
 package com.example.ui.awareness
 
+import android.app.Activity
+import android.content.Intent
+import android.speech.RecognizerIntent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +34,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SelfImprovement
 import androidx.compose.material.icons.rounded.TableChart
@@ -95,6 +101,8 @@ fun AwarenessScreen(
     viewModel: AwarenessViewModel,
     prelinkedHabitId: Long? = null,
     isUrgeContext: Boolean = false,
+    personalManifesto: String = "",
+    onSavePersonalManifesto: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val activeTab by viewModel.activeTab.collectAsStateWithLifecycle()
@@ -203,6 +211,11 @@ fun AwarenessScreen(
                 AwarenessNewEntryPane(
                     viewModel = viewModel,
                     form = form,
+                    personalManifesto = personalManifesto,
+                    onSavePersonalManifesto = onSavePersonalManifesto,
+                    onShowMessage = { msg ->
+                        scope.launch { snackbarHostState.showSnackbar(msg) }
+                    },
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -227,11 +240,21 @@ fun AwarenessScreen(
     }
 }
 
+private enum class VoiceTargetField(val prompt: String) {
+    Q1_ACTIVITY("Şu an ne yapıyorsun? Konuş..."),
+    Q2_EMOTION_NOTE("Bedeninde nerede ve nasıl hissediyorsun?"),
+    Q3_THOUGHT("Aklından geçen otomatik cümleyi söyle..."),
+    Q3_THOUGHT_NOTE("Detaylı notunu veya alternatif bakışını söyle...")
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AwarenessNewEntryPane(
     viewModel: AwarenessViewModel,
     form: AwarenessFormState,
+    personalManifesto: String = "",
+    onSavePersonalManifesto: ((String) -> Unit)? = null,
+    onShowMessage: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val activities by viewModel.activities.collectAsStateWithLifecycle()
@@ -243,6 +266,56 @@ private fun AwarenessNewEntryPane(
     val haptic = LocalHapticFeedback.current
     var showOptionalLinks by remember(form.linkedHabitId) { mutableStateOf(form.linkedHabitId != null) }
     var showUrgeDelaySheet by remember { mutableStateOf(false) }
+    var activeVoiceTarget by remember { mutableStateOf<VoiceTargetField?>(null) }
+
+    val voiceLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val target = activeVoiceTarget
+        activeVoiceTarget = null
+        if (result.resultCode == Activity.RESULT_OK && target != null) {
+            val matches = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+            val spoken = matches?.firstOrNull()?.trim().orEmpty()
+            if (spoken.isNotBlank()) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                when (target) {
+                    VoiceTargetField.Q1_ACTIVITY -> {
+                        val merged = if (form.activityCustomText.isBlank()) spoken else "${form.activityCustomText.trim()} $spoken"
+                        viewModel.updateActivityCustomText(merged)
+                    }
+                    VoiceTargetField.Q2_EMOTION_NOTE -> {
+                        val merged = if (form.emotionNote.isBlank()) spoken else "${form.emotionNote.trim()} $spoken"
+                        viewModel.updateEmotionNote(merged)
+                    }
+                    VoiceTargetField.Q3_THOUGHT -> {
+                        val merged = if (form.thoughtCustomText.isBlank()) spoken else "${form.thoughtCustomText.trim()} $spoken"
+                        viewModel.updateThoughtCustomText(merged)
+                    }
+                    VoiceTargetField.Q3_THOUGHT_NOTE -> {
+                        val merged = if (form.thoughtNote.isBlank()) spoken else "${form.thoughtNote.trim()} $spoken"
+                        viewModel.updateThoughtNote(merged)
+                    }
+                }
+            }
+        }
+    }
+
+    fun launchVoiceInput(target: VoiceTargetField) {
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        activeVoiceTarget = target
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "tr-TR")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "tr-TR")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, target.prompt)
+        }
+        runCatching {
+            voiceLauncher.launch(intent)
+        }.onFailure {
+            activeVoiceTarget = null
+            onShowMessage("Bu cihazda sesli konuşma tanıma servisi bulunamadı.")
+        }
+    }
 
     val quickAnchors = remember {
         listOf(
@@ -382,7 +455,19 @@ private fun AwarenessNewEntryPane(
                 OutlinedTextField(
                     value = form.activityCustomText,
                     onValueChange = viewModel::updateActivityCustomText,
-                    placeholder = { Text("Kısa serbest not (isteğe bağlı)...") },
+                    placeholder = { Text("Kısa serbest not yaz veya konuş...") },
+                    trailingIcon = {
+                        IconButton(
+                            onClick = { launchVoiceInput(VoiceTargetField.Q1_ACTIVITY) },
+                            modifier = Modifier.testTag("awareness_voice_q1_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Mic,
+                                contentDescription = "Konuşarak aktivite ekle",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -439,7 +524,19 @@ private fun AwarenessNewEntryPane(
                 OutlinedTextField(
                     value = form.emotionNote,
                     onValueChange = viewModel::updateEmotionNote,
-                    placeholder = { Text("Bedeninde nerede hissediyorsun? (isteğe bağlı)") },
+                    placeholder = { Text("Bedeninde nerede hissediyorsun? (yaz veya konuş)") },
+                    trailingIcon = {
+                        IconButton(
+                            onClick = { launchVoiceInput(VoiceTargetField.Q2_EMOTION_NOTE) },
+                            modifier = Modifier.testTag("awareness_voice_q2_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Mic,
+                                contentDescription = "Konuşarak duygu notu ekle",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -465,7 +562,19 @@ private fun AwarenessNewEntryPane(
                 OutlinedTextField(
                     value = form.thoughtCustomText,
                     onValueChange = viewModel::updateThoughtCustomText,
-                    placeholder = { Text("Aklından geçen cümleyi yaz (otomatik kaydedilir)...") },
+                    placeholder = { Text("Aklından geçen cümleyi yaz veya konuş...") },
+                    trailingIcon = {
+                        IconButton(
+                            onClick = { launchVoiceInput(VoiceTargetField.Q3_THOUGHT) },
+                            modifier = Modifier.testTag("awareness_voice_q3_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Mic,
+                                contentDescription = "Konuşarak düşünce ekle",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -495,6 +604,18 @@ private fun AwarenessNewEntryPane(
                     value = form.thoughtNote,
                     onValueChange = viewModel::updateThoughtNote,
                     placeholder = { Text("Detaylı not veya şefkatli alternatif bakış...") },
+                    trailingIcon = {
+                        IconButton(
+                            onClick = { launchVoiceInput(VoiceTargetField.Q3_THOUGHT_NOTE) },
+                            modifier = Modifier.testTag("awareness_voice_q3_note_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Mic,
+                                contentDescription = "Konuşarak detaylı not ekle",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    },
                     minLines = 2,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -609,7 +730,9 @@ private fun AwarenessNewEntryPane(
                 if (!form.isUrgeTriggered) {
                     viewModel.toggleUrgeTriggered()
                 }
-            }
+            },
+            personalManifesto = personalManifesto,
+            onSavePersonalManifesto = onSavePersonalManifesto
         )
     }
 }

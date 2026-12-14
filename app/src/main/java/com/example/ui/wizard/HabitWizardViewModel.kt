@@ -25,6 +25,7 @@ data class HabitWizardUiState(
     val hasNumericTarget: Boolean = false,
     val targetValueText: String = "",
     val targetUnit: String = "dk",
+    val activeDaysMask: Int = com.example.data.local.entity.HabitEntity.ALL_DAYS_MASK,
     // Law 1
     val cueHour: Int = 8,
     val cueMinute: Int = 30,
@@ -73,6 +74,8 @@ class HabitWizardViewModel(
     fun updateTargetValueText(value: String) = _uiState.update { it.copy(targetValueText = value) }
 
     fun updateTargetUnit(unit: String) = _uiState.update { it.copy(targetUnit = unit) }
+
+    fun updateActiveDaysMask(mask: Int) = _uiState.update { it.copy(activeDaysMask = mask) }
 
     fun updateCueTime(hour: Int, minute: Int) = _uiState.update {
         it.copy(cueHour = hour.coerceIn(0, 23), cueMinute = minute.coerceIn(0, 59))
@@ -188,7 +191,8 @@ class HabitWizardViewModel(
                     enableReminder = state.enableReminder,
                     iconKey = state.iconKey,
                     targetValue = parsedTarget,
-                    targetUnit = if (parsedTarget != null) state.targetUnit else ""
+                    targetUnit = if (parsedTarget != null) state.targetUnit else "",
+                    activeDaysMask = state.activeDaysMask
                 )
             )
             _uiState.update { it.copy(isSaving = false) }

@@ -88,3 +88,46 @@ data class GoalEntity(
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 )
+
+/**
+ * Rehberli Rutin Akisi (Sabah / Aksam / Ozel Aliskanlik Istifleme Zinciri):
+ * habitIdsCsv: Sirali aliskanlik ID'leri (orn. "3,7,2")
+ * stepMinutesCsv: Her adim icin istege bagli dakika suresi (orn. "2,5,2")
+ */
+@Entity(tableName = "habit_routines")
+data class HabitRoutineEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val slot: String = "SABAH", // SABAH, AKSAM, GENEL
+    val habitIdsCsv: String = "",
+    val stepMinutesCsv: String = "",
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+) {
+    fun parsedHabitIds(): List<Long> =
+        habitIdsCsv.split(",").mapNotNull { it.trim().toLongOrNull() }
+
+    fun parsedStepMinutes(): List<Int> =
+        stepMinutesCsv.split(",").mapNotNull { it.trim().toIntOrNull()?.coerceIn(1, 120) }
+}
+
+/**
+ * Odul ve Basari Kutusu:
+ * Evre veya kademe atlandiginda kazanilan / hedeflenen odulleri ve ani notlarini saklar.
+ */
+@Entity(
+    tableName = "reward_vault_entries",
+    indices = [Index(value = ["sourceKey"], unique = true)]
+)
+data class RewardVaultEntryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val sourceKey: String,
+    val title: String,
+    val rewardText: String,
+    val category: String = "EVRE", // EVRE, KADEME, KISISEL
+    val isClaimed: Boolean = false,
+    val claimedAt: Long? = null,
+    val memoryNote: String = "",
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)

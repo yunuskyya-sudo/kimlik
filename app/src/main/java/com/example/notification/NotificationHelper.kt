@@ -39,6 +39,8 @@ object NotificationHelper {
     const val DEST_AWARENESS = "awareness"
     const val DEST_PROTOCOL = "protocol"
     const val DEST_WEEKLY_SUMMARY = "weekly_summary"
+    const val DEST_URGE_BREATH = "urge_breath"
+    const val DEST_ROUTINE = "routine"
 
     const val ACTION_COMPLETE_FULL = "com.example.action.COMPLETE_FULL"
     const val ACTION_COMPLETE_TWO_MIN = "com.example.action.COMPLETE_TWO_MIN"

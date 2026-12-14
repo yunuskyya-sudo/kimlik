@@ -435,7 +435,11 @@ class HabitRepositoryImpl(
                 microRewardText = draft.microRewardText.trim(),
                 iconKey = draft.iconKey.trim(),
                 targetValue = draft.targetValue,
-                targetUnit = draft.targetUnit.trim()
+                targetUnit = draft.targetUnit.trim(),
+                activeDaysMask = draft.activeDaysMask.takeIf { (it and HabitEntity.ALL_DAYS_MASK) != 0 } ?: HabitEntity.ALL_DAYS_MASK,
+                frequencyPerWeek = Integer.bitCount(
+                    draft.activeDaysMask.takeIf { (it and HabitEntity.ALL_DAYS_MASK) != 0 } ?: HabitEntity.ALL_DAYS_MASK
+                ).coerceIn(1, 7)
             )
         )
 
@@ -510,10 +514,14 @@ class HabitRepositoryImpl(
                 microRewardText = draft.microRewardText.trim(),
                 targetValue = draft.targetValue,
                 targetUnit = draft.targetUnit.trim(),
-                frequencyPerWeek = draft.frequencyPerWeek.coerceIn(1, 7),
+                activeDaysMask = draft.activeDaysMask.takeIf { (it and HabitEntity.ALL_DAYS_MASK) != 0 } ?: HabitEntity.ALL_DAYS_MASK,
+                frequencyPerWeek = Integer.bitCount(
+                    draft.activeDaysMask.takeIf { (it and HabitEntity.ALL_DAYS_MASK) != 0 } ?: HabitEntity.ALL_DAYS_MASK
+                ).coerceIn(1, 7),
                 iconKey = draft.iconKey.trim()
             )
         )
+        onHabitsChanged()
     }
 
     override suspend fun toggleHabitCompletion(
@@ -646,6 +654,23 @@ class HabitRepositoryImpl(
 
     override suspend fun restoreHabit(habitId: Long) {
         habitDao.restoreHabit(habitId)
+        onHabitsChanged()
+    }
+
+    override suspend fun pauseHabit(habitId: Long, startEpochDay: Long, endEpochDay: Long?) {
+        habitDao.pauseHabit(habitId, startEpochDay, endEpochDay)
+        onHabitsChanged()
+    }
+
+    override suspend fun resumeHabit(habitId: Long) {
+        habitDao.resumeHabit(habitId)
+        onHabitsChanged()
+    }
+
+    override suspend fun deleteHabitPermanently(habitId: Long) {
+        reminderDao.deleteScheduleForHabit(habitId)
+        habitDao.deleteHabitById(habitId)
+        onRescheduleRequested()
         onHabitsChanged()
     }
 }

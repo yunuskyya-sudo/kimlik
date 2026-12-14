@@ -21,12 +21,14 @@ import com.example.data.local.entity.EntryEmotionCrossRef
 import com.example.data.local.entity.GoalEntity
 import com.example.data.local.entity.HabitEntity
 import com.example.data.local.entity.HabitLogEntity
+import com.example.data.local.entity.HabitRoutineEntity
 import com.example.data.local.entity.HabitStackEntity
 import com.example.data.local.entity.HabitStageEntity
 import com.example.data.local.entity.IdentityEntity
 import com.example.data.local.entity.PersonalNoteEntity
 import com.example.data.local.entity.ReflectionNoteEntity
 import com.example.data.local.entity.ReminderScheduleEntity
+import com.example.data.local.entity.RewardVaultEntryEntity
 import com.example.data.local.entity.ScorecardItemEntity
 import com.example.data.local.entity.ThoughtCategoryEntity
 import com.example.data.local.entity.WeeklyReviewEntity
@@ -53,9 +55,11 @@ import com.example.data.local.entity.WeeklyReviewEntity
         PersonalNoteEntity::class,
         WeeklyReviewEntity::class,
         CookieJarEntryEntity::class,
-        GoalEntity::class
+        GoalEntity::class,
+        HabitRoutineEntity::class,
+        RewardVaultEntryEntity::class
     ],
-    version = 7,
+    version = 9,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -193,6 +197,53 @@ abstract class KimlikIzDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_7_8 = object : androidx.room.migration.Migration(7, 8) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE habits ADD COLUMN pauseStartEpochDay INTEGER")
+                db.execSQL("ALTER TABLE habits ADD COLUMN pauseEndEpochDay INTEGER")
+            }
+        }
+
+        val MIGRATION_8_9 = object : androidx.room.migration.Migration(8, 9) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `habit_routines` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `slot` TEXT NOT NULL,
+                        `habitIdsCsv` TEXT NOT NULL,
+                        `stepMinutesCsv` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `reward_vault_entries` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `sourceKey` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `rewardText` TEXT NOT NULL,
+                        `category` TEXT NOT NULL,
+                        `isClaimed` INTEGER NOT NULL,
+                        `claimedAt` INTEGER,
+                        `memoryNote` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE UNIQUE INDEX IF NOT EXISTS `index_reward_vault_entries_sourceKey`
+                    ON `reward_vault_entries` (`sourceKey`)
+                    """.trimIndent()
+                )
+            }
+        }
+
         @Volatile
         private var INSTANCE: KimlikIzDatabase? = null
 
@@ -209,7 +260,9 @@ abstract class KimlikIzDatabase : RoomDatabase() {
                         MIGRATION_3_4,
                         MIGRATION_4_5,
                         MIGRATION_5_6,
-                        MIGRATION_6_7
+                        MIGRATION_6_7,
+                        MIGRATION_7_8,
+                        MIGRATION_8_9
                     )
                     .build()
                     .also { INSTANCE = it }

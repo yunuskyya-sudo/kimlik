@@ -30,33 +30,45 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.data.local.entity.RewardVaultEntryEntity
 import com.example.domain.model.MilestoneBadgeItem
 import com.example.domain.model.MilestoneCategory
 import com.example.domain.model.MilestoneEvaluationResult
 
 /**
- * Kilometre Taslari ve Rozetler sayfasi:
- * - Aliskanlik bazinda 3 / 7 / 21 / 66 yapilan gun
- * - Ustalik kademeleri (Filiz, Kok, Govde, Kimlik)
- * - Kazanimlar (Ilk Paket, 1.000 TL, 5.000 TL, 24 saat, 100 saat)
+ * Kilometre Taslari ve Odul Kutusu sayfasi:
+ * - Sekme 1: Kilometre Taslari (3/7/21/66 gun, Kademeler, Kazanimlar)
+ * - Sekme 2: Odul ve Basari Kutusu (Evre odulleri, Bekliyor/Alindi, Ani notlari)
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MilestonesBadgesSheet(
     result: MilestoneEvaluationResult,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    currentPeakStageLevel: Int = 1,
+    rewardEntries: List<RewardVaultEntryEntity> = emptyList(),
+    onUpsertReward: (sourceKey: String, title: String, rewardText: String, category: String, isClaimed: Boolean, memoryNote: String) -> Unit = { _, _, _, _, _, _ -> },
+    onUpdateReward: (entry: RewardVaultEntryEntity, rewardText: String, memoryNote: String, isClaimed: Boolean) -> Unit = { _, _, _, _ -> },
+    onDeleteReward: (Long) -> Unit = {}
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var selectedTab by remember { mutableIntStateOf(0) }
     val grouped = MilestoneCategory.entries.map { category ->
         category to result.allBadges.filter { it.category == category }
     }.filter { it.second.isNotEmpty() }
@@ -66,6 +78,33 @@ fun MilestonesBadgesSheet(
         sheetState = sheetState,
         modifier = Modifier.testTag("milestones_badges_sheet")
     ) {
+        PrimaryTabRow(
+            selectedTabIndex = selectedTab,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Tab(
+                selected = selectedTab == 0,
+                onClick = { selectedTab = 0 },
+                text = { Text("Kilometre Taşları") },
+                modifier = Modifier.testTag("milestones_tab_badges")
+            )
+            Tab(
+                selected = selectedTab == 1,
+                onClick = { selectedTab = 1 },
+                text = { Text("Ödül Kutusu") },
+                modifier = Modifier.testTag("milestones_tab_rewards")
+            )
+        }
+
+        if (selectedTab == 1) {
+            RewardVaultTabContent(
+                currentPeakStageLevel = currentPeakStageLevel,
+                rewardEntries = rewardEntries,
+                onUpsertReward = onUpsertReward,
+                onUpdateReward = onUpdateReward,
+                onDeleteReward = onDeleteReward
+            )
+        } else {
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
@@ -150,6 +189,7 @@ fun MilestonesBadgesSheet(
             }
 
             item { Spacer(Modifier.height(16.dp)) }
+        }
         }
     }
 }

@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Check
@@ -33,7 +34,10 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SelfImprovement
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Spa
@@ -51,6 +55,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -97,6 +102,7 @@ import com.example.ui.motivation.MilestonesBadgesSheet
 import com.example.ui.motivation.StageCelebrationOverlay
 import com.example.ui.motivation.StageComebackBanner
 import com.example.ui.motivation.StageShareCardGenerator
+import com.example.ui.routine.GuidedRoutineSheet
 import com.example.ui.urge.UrgeDelaySheet
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -109,17 +115,30 @@ fun TodayScreen(
     onOpenHabitDetail: (Long) -> Unit,
     onOpenQuickAwareness: (linkedHabitId: Long?, isUrge: Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    onOpenWeeklySummary: () -> Unit = {}
+    onOpenWeeklySummary: () -> Unit = {},
+    onOpenGlobalSearch: () -> Unit = {},
+    onOpenInsights: () -> Unit = {},
+    externalOpenRoutineTrigger: Int = 0
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val routines by viewModel.routines.collectAsStateWithLifecycle()
+    val rewardVaultEntries by viewModel.rewardVaultEntries.collectAsStateWithLifecycle()
     val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
     var showRankRoadmap by remember { mutableStateOf(false) }
     var showHabitAudit by remember { mutableStateOf(false) }
     var showMilestonesSheet by remember { mutableStateOf(false) }
+    var showArchivedHabitsSheet by remember { mutableStateOf(false) }
+    var showRoutineSheet by remember { mutableStateOf(false) }
     var numericDialogHabit by remember { mutableStateOf<HabitDashboardItem?>(null) }
     var quickCheckInHabitId by remember { mutableStateOf<Long?>(null) }
     var isReorderMode by remember { mutableStateOf(false) }
+
+    androidx.compose.runtime.LaunchedEffect(externalOpenRoutineTrigger) {
+        if (externalOpenRoutineTrigger > 0) {
+            showRoutineSheet = true
+        }
+    }
 
     val todayFormatted = remember {
         SimpleDateFormat("d MMMM, EEEE", Locale.forLanguageTag("tr-TR")).format(Date())
@@ -143,9 +162,14 @@ fun TodayScreen(
                     TodayEditorialHeader(
                         dateLabel = todayFormatted,
                         currentLayoutStyle = state.preferences.habitLayoutStyle,
+                        archivedCount = state.archivedHabits.size,
                         canReorder = state.habits.size > 1,
                         isReorderMode = isReorderMode,
                         onOpenMilestones = { showMilestonesSheet = true },
+                        onOpenArchivedHabits = { showArchivedHabitsSheet = true },
+                        onOpenGlobalSearch = onOpenGlobalSearch,
+                        onOpenRoutines = { showRoutineSheet = true },
+                        onOpenInsights = onOpenInsights,
                         onOpenUrge = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             viewModel.openGeneralUrgeDelay()
@@ -252,7 +276,8 @@ fun TodayScreen(
                             item(key = "direct_input_header") {
                                 DirectInputListHeader(
                                     completedCount = state.completedTodayCount,
-                                    totalCount = state.totalHabitsCount
+                                    totalCount = state.totalHabitsCount,
+                                    onOpenRoutines = { showRoutineSheet = true }
                                 )
                             }
                             items(state.habits, key = { it.habit.id }) { item ->
@@ -411,6 +436,69 @@ fun TodayScreen(
                         }
                     }
                 }
+
+                if (state.archivedHabits.isNotEmpty()) {
+                    item(key = "archived_habits_bar") {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            shape = RoundedCornerShape(18.dp),
+                            border = BorderStroke(
+                                1.dp,
+                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(18.dp))
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    showArchivedHabitsSheet = true
+                                }
+                                .testTag("today_archived_habits_bar")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Archive,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Arşivlenen Alışkanlıklar (${state.archivedHabits.size})",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "Geçmişini incele veya tek dokunuşla geri aktif et",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                    contentDescription = "Arşivlenen alışkanlıkları aç",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -484,7 +572,7 @@ fun TodayScreen(
                 )
                 quickCheckInHabitId = null
             },
-            onSaveHabitEdit = { title, iconKey, targetValue, targetUnit, freq, twoMinOrBenefit ->
+            onSaveHabitEdit = { title, iconKey, targetValue, targetUnit, activeDaysMask, twoMinOrBenefit ->
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 viewModel.updateHabitQuick(
                     item = targetItem,
@@ -492,7 +580,7 @@ fun TodayScreen(
                     iconKey = iconKey,
                     targetValue = targetValue,
                     targetUnit = targetUnit,
-                    frequencyPerWeek = freq,
+                    activeDaysMask = activeDaysMask,
                     twoMinuteOrBenefit = twoMinOrBenefit
                 )
             },
@@ -500,6 +588,14 @@ fun TodayScreen(
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 viewModel.archiveHabit(targetItem.habit.id)
                 quickCheckInHabitId = null
+            },
+            onPauseHabit = { days ->
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                viewModel.pauseHabit(targetItem.habit.id, days)
+            },
+            onResumeHabit = {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                viewModel.resumeHabit(targetItem.habit.id)
             }
         )
     }
@@ -542,7 +638,28 @@ fun TodayScreen(
     if (showMilestonesSheet) {
         MilestonesBadgesSheet(
             result = state.milestones,
-            onDismiss = { showMilestonesSheet = false }
+            onDismiss = { showMilestonesSheet = false },
+            currentPeakStageLevel = state.evolution.peakStage.level,
+            rewardEntries = rewardVaultEntries,
+            onUpsertReward = viewModel::upsertRewardVaultEntry,
+            onUpdateReward = viewModel::updateRewardVaultDetails,
+            onDeleteReward = viewModel::deleteRewardVaultEntry
+        )
+    }
+
+    if (showRoutineSheet) {
+        GuidedRoutineSheet(
+            routines = routines,
+            activeHabits = state.allActiveHabits,
+            onSaveRoutine = viewModel::saveRoutine,
+            onDeleteRoutine = viewModel::deleteRoutine,
+            onCompleteHabit = { item ->
+                val primaryStatus = if (item.habit.type == HabitType.BAD) HabitLogStatus.AVOIDED else HabitLogStatus.FULL
+                if (item.todayStatus != primaryStatus) {
+                    viewModel.toggleHabit(item, primaryStatus)
+                }
+            },
+            onDismiss = { showRoutineSheet = false }
         )
     }
 
@@ -581,6 +698,25 @@ fun TodayScreen(
         )
     }
 
+    if (showArchivedHabitsSheet) {
+        ArchivedHabitsSheet(
+            archivedHabits = state.archivedHabits,
+            onOpenHabitDetail = { habitId ->
+                showArchivedHabitsSheet = false
+                onOpenHabitDetail(habitId)
+            },
+            onRestoreHabit = { habit ->
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                viewModel.restoreHabit(habit.id)
+            },
+            onDeleteHabitPermanently = { habit ->
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                viewModel.deleteHabitPermanently(habit.id)
+            },
+            onDismiss = { showArchivedHabitsSheet = false }
+        )
+    }
+
     if (state.isUrgeSheetOpen) {
         val badHabits = remember(state.allActiveHabits) {
             state.allActiveHabits.filter { it.habit.type == HabitType.BAD }
@@ -602,7 +738,9 @@ fun TodayScreen(
                 val linkedId = urgeItem?.habit?.id
                 viewModel.dismissUrgeDelay()
                 onOpenQuickAwareness(linkedId, true)
-            }
+            },
+            personalManifesto = state.preferences.personalManifesto,
+            onSavePersonalManifesto = viewModel::setPersonalManifesto
         )
     }
 }
@@ -611,9 +749,14 @@ fun TodayScreen(
 private fun TodayEditorialHeader(
     dateLabel: String,
     currentLayoutStyle: HabitLayoutStyle,
+    archivedCount: Int,
     canReorder: Boolean,
     isReorderMode: Boolean,
     onOpenMilestones: () -> Unit,
+    onOpenArchivedHabits: () -> Unit,
+    onOpenGlobalSearch: () -> Unit,
+    onOpenRoutines: () -> Unit,
+    onOpenInsights: () -> Unit,
     onOpenUrge: () -> Unit,
     onSelectLayoutStyle: (HabitLayoutStyle) -> Unit,
     onToggleReorder: () -> Unit
@@ -666,18 +809,31 @@ private fun TodayEditorialHeader(
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
+            FilledTonalIconButton(
+                onClick = onOpenGlobalSearch,
+                modifier = Modifier
+                    .size(40.dp)
+                    .testTag("today_global_search_btn")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Search,
+                    contentDescription = "Genel Arama",
+                    modifier = Modifier.size(19.dp)
+                )
+            }
+
             FilledTonalIconButton(
                 onClick = onOpenMilestones,
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(40.dp)
                     .testTag("today_milestones_btn")
             ) {
                 Icon(
                     imageVector = Icons.Rounded.EmojiEvents,
                     contentDescription = "Kilometre Taşları ve Rozetler",
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(19.dp)
                 )
             }
 
@@ -762,6 +918,101 @@ private fun TodayEditorialHeader(
                             modifier = Modifier.testTag("today_layout_item_${style.name.lowercase()}")
                         )
                     }
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                    DropdownMenuItem(
+                        text = {
+                            Column {
+                                Text(
+                                    text = "Rehberli Rutin Akışı",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Sabah / akşam alışkanlık zinciri",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.PlayArrow,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        onClick = {
+                            showLayoutMenu = false
+                            onOpenRoutines()
+                        },
+                        modifier = Modifier.testTag("today_menu_routines")
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Column {
+                                Text(
+                                    text = "Yıllık İz Haritası & Analiz",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "52 hafta mozaik, aylık kart & korelasyon",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.Insights,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        onClick = {
+                            showLayoutMenu = false
+                            onOpenInsights()
+                        },
+                        modifier = Modifier.testTag("today_menu_insights")
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Column {
+                                Text(
+                                    text = if (archivedCount > 0) {
+                                        "Arşivlenen Alışkanlıklar ($archivedCount)"
+                                    } else {
+                                        "Arşivlenen Alışkanlıklar"
+                                    },
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Geçmişi incele veya geri aktif et",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.Archive,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        onClick = {
+                            showLayoutMenu = false
+                            onOpenArchivedHabits()
+                        },
+                        modifier = Modifier.testTag("today_menu_archived_habits")
+                    )
                 }
             }
 

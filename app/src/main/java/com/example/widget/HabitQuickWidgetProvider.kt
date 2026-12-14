@@ -54,6 +54,7 @@ class HabitQuickWidgetProvider : AppWidgetProvider() {
                         ComponentName(context, HabitQuickWidgetProvider::class.java)
                     )
                     updateAllWidgets(context, manager, ids)
+                    HabitWidgetUpdater.requestUpdate(context)
                 } finally {
                     pendingResult.finish()
                 }
@@ -118,10 +119,12 @@ class HabitQuickWidgetProvider : AppWidgetProvider() {
         val db = KimlikIzDatabase.getInstance(context)
         val dao = db.habitDao()
         val today = LocalDayHelper.todayEpochDay()
-        val habits = dao.getAllHabitsOnce().filter { !it.isArchived }
         val todayLogs = dao.getAllLogsOnce()
             .filter { it.dateEpochDay == today }
             .associateBy { it.habitId }
+        val habits = dao.getAllHabitsOnce().filter { habit ->
+            !habit.isArchived && (habit.isScheduledOnEpochDay(today) || todayLogs.containsKey(habit.id))
+        }
 
         val completedCount = habits.count { habit ->
             val st = todayLogs[habit.id]?.status

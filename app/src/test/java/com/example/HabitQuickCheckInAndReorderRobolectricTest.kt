@@ -401,7 +401,7 @@ class HabitQuickCheckInAndReorderRobolectricTest {
     @Test
     fun `modal allows inline editing of habit title frequency and target without opening detail`() {
         var editedTitle = ""
-        var editedFreq = 0
+        var editedMask = 0
         var detailOpened = false
 
         composeTestRule.setContent {
@@ -411,9 +411,9 @@ class HabitQuickCheckInAndReorderRobolectricTest {
                     onDismiss = {},
                     onOpenDetail = { detailOpened = true },
                     onSave = { _, _, _ -> },
-                    onSaveHabitEdit = { title, _, _, _, freq, _ ->
+                    onSaveHabitEdit = { title, _, _, _, mask, _ ->
                         editedTitle = title
-                        editedFreq = freq
+                        editedMask = mask
                     }
                 )
             }
@@ -425,14 +425,15 @@ class HabitQuickCheckInAndReorderRobolectricTest {
 
         composeTestRule.onNodeWithTag("modal_edit_title_input").assertIsDisplayed()
         composeTestRule.onNodeWithTag("modal_edit_title_input").performTextInput(" (Akşam)")
-        composeTestRule.onNodeWithTag("modal_edit_freq_5")
+        composeTestRule.onNodeWithTag("weekday_preset_${HabitEntity.WEEKDAYS_MASK}")
             .performScrollTo()
             .performClick()
         composeTestRule.onNodeWithTag("modal_edit_save_btn").performClick()
         composeTestRule.waitForIdle()
 
         assertTrue(editedTitle.contains("Akşam"))
-        assertEquals(5, editedFreq)
+        assertEquals(HabitEntity.WEEKDAYS_MASK, editedMask)
+        assertEquals(5, Integer.bitCount(editedMask))
         assertEquals(false, detailOpened)
     }
 

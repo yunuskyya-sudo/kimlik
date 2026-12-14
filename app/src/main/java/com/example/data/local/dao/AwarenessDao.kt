@@ -18,7 +18,8 @@ data class EmotionWithIntensityRow(
     val entryId: Long,
     val emotionId: Long,
     val emotionName: String,
-    val intensity: Int
+    val intensity: Int,
+    val valence: Int = 0
 )
 
 @Dao
@@ -55,7 +56,7 @@ interface AwarenessDao {
 
     @Query(
         """
-        SELECT ee.entryId, ee.emotionId, e.name AS emotionName, ee.intensity
+        SELECT ee.entryId, ee.emotionId, e.name AS emotionName, ee.intensity, e.valence AS valence
         FROM entry_emotions ee
         INNER JOIN emotions e ON e.id = ee.emotionId
         """

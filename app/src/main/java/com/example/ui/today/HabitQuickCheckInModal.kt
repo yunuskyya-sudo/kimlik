@@ -29,6 +29,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.BeachAccess
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
@@ -76,6 +77,8 @@ import com.example.domain.model.LocalDayHelper
 import com.example.ui.components.HabitIconBadge
 import com.example.ui.components.HabitIconPickerSection
 import com.example.ui.components.HabitMasteryBadge
+import com.example.ui.components.PauseHabitDialog
+import com.example.ui.components.WeekdaySchedulePicker
 import com.example.ui.components.resolveHabitMasteryPalette
 
 /**
@@ -98,17 +101,22 @@ fun HabitQuickCheckInModal(
         iconKey: String,
         targetValue: Double?,
         targetUnit: String,
-        frequencyPerWeek: Int,
+        activeDaysMask: Int,
         twoMinuteOrBenefit: String
     ) -> Unit = { _, _, _, _, _, _ -> },
-    onArchiveHabit: () -> Unit = {}
+    onArchiveHabit: () -> Unit = {},
+    onPauseHabit: (days: Int?) -> Unit = {},
+    onResumeHabit: () -> Unit = {}
 ) {
     val isBad = item.habit.type == HabitType.BAD
     val unit = item.habit.targetUnit.ifBlank { "adet" }
     val target = item.habit.targetValue
+    val todayEpochDay = remember { LocalDayHelper.todayEpochDay() }
+    val isPausedToday = item.habit.isPausedOnEpochDay(todayEpochDay)
 
     var isEditMode by remember(item.habit.id) { mutableStateOf(false) }
     var confirmArchive by remember(item.habit.id) { mutableStateOf(false) }
+    var showPauseDialog by remember(item.habit.id) { mutableStateOf(false) }
 
     // --- Check-in Modu State (habit.id'ye bagli: canli otomatik kayit yazarken imleci bozmaz) ---
     val primaryYesStatus = if (isBad) HabitLogStatus.AVOIDED else HabitLogStatus.FULL
@@ -196,8 +204,11 @@ fun HabitQuickCheckInModal(
     var editTargetUnit by remember(item.habit.id, item.habit.targetUnit) {
         mutableStateOf(item.habit.targetUnit.ifBlank { "dk" })
     }
-    var editFreq by remember(item.habit.id, item.habit.frequencyPerWeek) {
-        mutableIntStateOf(item.habit.frequencyPerWeek.coerceIn(1, 7))
+    var editDaysMask by remember(item.habit.id, item.habit.activeDaysMask) {
+        mutableIntStateOf(
+            item.habit.activeDaysMask.takeIf { (it and com.example.data.local.entity.HabitEntity.ALL_DAYS_MASK) != 0 }
+                ?: com.example.data.local.entity.HabitEntity.ALL_DAYS_MASK
+        )
     }
     var editTwoMinOrBenefit by remember(item.habit.id, item.habit.twoMinuteVersion, item.habit.avoidanceBenefitLabel) {
         mutableStateOf(if (isBad) item.habit.avoidanceBenefitLabel else item.habit.twoMinuteVersion)
@@ -736,6 +747,88 @@ fun HabitQuickCheckInModal(
                                     .fillMaxWidth()
                                     .testTag("modal_daily_note_input")
                             )
+
+                            // Hizli Tatil/Ara Modu ve Arsivle kisayollari (gecmis veriler korunur)
+                            if (!confirmArchive) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    TextButton(
+                                        onClick = { showPauseDialog = true },
+                                        modifier = Modifier.testTag("modal_quick_pause_btn")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.BeachAccess,
+                                            contentDescription = null,
+                                            tint = if (isPausedToday) MaterialTheme.colorScheme.primary
+                                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(Modifier.width(5.dp))
+                                        Text(
+                                            text = if (isPausedToday) "Ara Modunda" else "Ara / Tatil",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = if (isPausedToday) MaterialTheme.colorScheme.primary
+                                            else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+
+                                    TextButton(
+                                        onClick = { confirmArchive = true },
+                                        modifier = Modifier.testTag("modal_quick_archive_btn")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Archive,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(Modifier.width(5.dp))
+                                        Text(
+                                            text = "Arşivle",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            } else {
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = "Arşivlensin mi? Geçmişin korunur.",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onErrorContainer,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            TextButton(onClick = { confirmArchive = false }) {
+                                                Text("Vazgeç")
+                                            }
+                                            FilledTonalButton(
+                                                onClick = {
+                                                    confirmArchive = false
+                                                    onArchiveHabit()
+                                                },
+                                                modifier = Modifier.testTag("modal_quick_archive_confirm_btn")
+                                            ) {
+                                                Text("Arşivle")
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     } else {
                         // --- INLINE DUZENLEME FORMU (Detay sayfasina gitmeden) ---
@@ -763,43 +856,11 @@ fun HabitQuickCheckInModal(
                                 onSelectKey = { editIconKey = it }
                             )
 
-                            // Haftalik hedef sikligi (1..7 gun)
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(
-                                    text = "Haftada kaç gün?",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    (1..7).forEach { day ->
-                                        val selected = editFreq == day
-                                        Box(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .height(36.dp)
-                                                .clip(RoundedCornerShape(10.dp))
-                                                .background(
-                                                    if (selected) MaterialTheme.colorScheme.primary
-                                                    else MaterialTheme.colorScheme.surfaceContainerHigh
-                                                )
-                                                .clickable { editFreq = day }
-                                                .testTag("modal_edit_freq_$day"),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(
-                                                text = "$day",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = if (selected) MaterialTheme.colorScheme.onPrimary
-                                                else MaterialTheme.colorScheme.onSurface
-                                            )
-                                        }
-                                    }
-                                }
-                            }
+                            // Belirli gun programi secici (Pzt..Paz)
+                            WeekdaySchedulePicker(
+                                activeDaysMask = editDaysMask,
+                                onMaskChanged = { editDaysMask = it }
+                            )
 
                             // Sayisal hedef anahtari + Hedef & Birim
                             Row(
@@ -945,7 +1006,7 @@ fun HabitQuickCheckInModal(
                                     editIconKey,
                                     parsedTarget,
                                     if (parsedTarget != null) editTargetUnit.trim() else "",
-                                    editFreq,
+                                    editDaysMask,
                                     editTwoMinOrBenefit.trim()
                                 )
                                 isEditMode = false
@@ -994,5 +1055,21 @@ fun HabitQuickCheckInModal(
                 }
             }
         }
+    }
+
+    if (showPauseDialog) {
+        PauseHabitDialog(
+            habit = item.habit,
+            todayEpochDay = todayEpochDay,
+            onPauseDays = { days ->
+                showPauseDialog = false
+                onPauseHabit(days)
+            },
+            onResume = {
+                showPauseDialog = false
+                onResumeHabit()
+            },
+            onDismiss = { showPauseDialog = false }
+        )
     }
 }

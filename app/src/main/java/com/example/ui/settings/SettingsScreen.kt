@@ -253,6 +253,13 @@ fun SettingsScreen(
                 }
 
                 SettingsSectionTab.ACCOUNT -> {
+                    item(key = "personal_manifesto") {
+                        PersonalManifestoCard(
+                            manifestoText = prefs.personalManifesto,
+                            onSaveManifesto = viewModel::setPersonalManifesto
+                        )
+                    }
+
                     item(key = "account_and_privacy") {
                         AccountAndPrivacySection(
                             loginEnabled = prefs.loginEnabled,
@@ -263,7 +270,9 @@ fun SettingsScreen(
                             onLogout = viewModel::logoutSession,
                             onChangePassword = viewModel::updateLoginPassword,
                             onDisableLoginAccount = viewModel::disableLoginAccount,
-                            onToggleScreenPrivacy = viewModel::setScreenPrivacy
+                            onToggleScreenPrivacy = viewModel::setScreenPrivacy,
+                            biometricUnlockEnabled = prefs.biometricUnlockEnabled,
+                            onToggleBiometricUnlock = viewModel::setBiometricUnlockEnabled
                         )
                     }
                 }
@@ -362,7 +371,8 @@ fun SettingsScreen(
                     item(key = "archived_habits") {
                         ArchivedHabitsCard(
                             archivedHabits = archivedHabits,
-                            onRestoreHabit = viewModel::restoreArchivedHabit
+                            onRestoreHabit = viewModel::restoreArchivedHabit,
+                            onDeleteHabitPermanently = viewModel::deleteArchivedHabitPermanently
                         )
                     }
 

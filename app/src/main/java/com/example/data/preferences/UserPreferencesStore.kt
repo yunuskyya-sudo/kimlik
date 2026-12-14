@@ -110,6 +110,8 @@ data class UserPreferences(
     val loginUsername: String = "",
     val loginPasswordHash: String = "",
     val isLoggedIn: Boolean = false,
+    val biometricUnlockEnabled: Boolean = false,
+    val personalManifesto: String = "",
     val habitSortOrderIds: List<Long> = emptyList(),
     val persistentRepeatNotificationsEnabled: Boolean = true,
     val notificationRepeatIntervalMinutes: Int = 5,
@@ -159,6 +161,8 @@ class UserPreferencesStore(private val context: Context) {
         val LOGIN_PASSWORD_HASH = stringPreferencesKey("login_password_hash")
         val LOGIN_ACCOUNT_CLEARED = booleanPreferencesKey("login_account_cleared")
         val IS_LOGGED_IN = booleanPreferencesKey("is_logged_in")
+        val BIOMETRIC_UNLOCK_ENABLED = booleanPreferencesKey("biometric_unlock_enabled")
+        val PERSONAL_MANIFESTO = stringPreferencesKey("personal_manifesto")
         val HABIT_SORT_ORDER_IDS = stringPreferencesKey("habit_sort_order_ids")
         val PERSISTENT_REPEAT_NOTIFICATIONS = booleanPreferencesKey("persistent_repeat_notifications")
         val NOTIFICATION_REPEAT_INTERVAL_MIN = intPreferencesKey("notification_repeat_interval_min")
@@ -230,6 +234,8 @@ class UserPreferencesStore(private val context: Context) {
                 else -> DEFAULT_LOGIN_VERIFIER
             },
             isLoggedIn = prefs[Keys.IS_LOGGED_IN] ?: false,
+            biometricUnlockEnabled = prefs[Keys.BIOMETRIC_UNLOCK_ENABLED] ?: false,
+            personalManifesto = prefs[Keys.PERSONAL_MANIFESTO] ?: "",
             habitSortOrderIds = (prefs[Keys.HABIT_SORT_ORDER_IDS] ?: "")
                 .split(",")
                 .mapNotNull { it.trim().toLongOrNull() },
@@ -436,6 +442,19 @@ class UserPreferencesStore(private val context: Context) {
             it[Keys.LOGIN_PASSWORD_HASH] = ""
             it[Keys.LOGIN_ACCOUNT_CLEARED] = true
             it[Keys.IS_LOGGED_IN] = false
+            it[Keys.BIOMETRIC_UNLOCK_ENABLED] = false
+        }
+    }
+
+    suspend fun setBiometricUnlockEnabled(enabled: Boolean) {
+        context.userPreferencesDataStore.edit {
+            it[Keys.BIOMETRIC_UNLOCK_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setPersonalManifesto(text: String) {
+        context.userPreferencesDataStore.edit {
+            it[Keys.PERSONAL_MANIFESTO] = text.trim().take(400)
         }
     }
 

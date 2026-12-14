@@ -73,6 +73,15 @@ interface HabitDao {
     @Query("UPDATE habits SET isArchived = 0 WHERE id = :habitId")
     suspend fun restoreHabit(habitId: Long)
 
+    @Query("UPDATE habits SET pauseStartEpochDay = :startEpochDay, pauseEndEpochDay = :endEpochDay WHERE id = :habitId")
+    suspend fun pauseHabit(habitId: Long, startEpochDay: Long, endEpochDay: Long?)
+
+    @Query("UPDATE habits SET pauseStartEpochDay = NULL, pauseEndEpochDay = NULL WHERE id = :habitId")
+    suspend fun resumeHabit(habitId: Long)
+
+    @Query("DELETE FROM habits WHERE id = :habitId")
+    suspend fun deleteHabitById(habitId: Long)
+
     // --- Habit Stacks ---
     @Query("SELECT * FROM habit_stacks")
     fun observeAllStacks(): Flow<List<HabitStackEntity>>

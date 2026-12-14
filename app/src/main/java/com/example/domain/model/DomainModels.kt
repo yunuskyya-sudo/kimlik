@@ -309,7 +309,8 @@ data class HabitEditDraft(
     val targetValue: Double?,
     val targetUnit: String,
     val frequencyPerWeek: Int,
-    val iconKey: String = ""
+    val iconKey: String = "",
+    val activeDaysMask: Int = HabitEntity.ALL_DAYS_MASK
 )
 
 data class EmotionIntensityBadge(
@@ -365,5 +366,6 @@ data class CreateHabitDraft(
     val enableReminder: Boolean,
     val iconKey: String = "",
     val targetValue: Double? = null,
-    val targetUnit: String = ""
+    val targetUnit: String = "",
+    val activeDaysMask: Int = HabitEntity.ALL_DAYS_MASK
 )

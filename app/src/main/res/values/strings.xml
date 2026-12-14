@@ -10,6 +10,17 @@
     <!-- Widget -->
     <string name="widget_name">Kimlik &amp; İz Hızlı Alışkanlık</string>
     <string name="widget_description">Ana ekrandan tek dokunuşla günlük alışkanlıklarını işaretle ve takip et.</string>
+    <string name="widget_stage_name">Kimlik &amp; İz Evre ve Kalanlar</string>
+    <string name="widget_stage_description">Günlük kimlik evreni, birikim/tutarlılık ilerlemeni ve kalan alışkanlıklarını ana ekrandan takip et.</string>
+
+    <!-- App Shortcuts & Quick Settings Tile -->
+    <string name="tile_urge_label">Dürtü · Nefes</string>
+    <string name="shortcut_urge_short">Dürtü · Nefes</string>
+    <string name="shortcut_urge_long">Dürtü Geldi (10 sn Nefes)</string>
+    <string name="shortcut_awareness_short">Farkındalık</string>
+    <string name="shortcut_awareness_long">Hızlı Farkındalık (3 Soru)</string>
+    <string name="shortcut_routine_short">Rutin Başlat</string>
+    <string name="shortcut_routine_long">Rehberli Rutin Akışını Başlat</string>
 
     <!-- Onboarding -->
     <string name="onboarding_title_identity">Kim olmak istiyorsun?</string>

@@ -29,10 +29,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.BeachAccess
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.EmojiEvents
@@ -41,11 +43,13 @@ import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.SelfImprovement
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -105,6 +109,8 @@ import com.example.data.preferences.CardDesignStyle
 import com.example.ui.components.HabitIconBadge
 import com.example.ui.components.HabitIconPickerSection
 import com.example.ui.components.HabitMasteryBadge
+import com.example.ui.components.PauseHabitDialog
+import com.example.ui.components.WeekdaySchedulePicker
 import com.example.ui.components.resolveHabitMasteryPalette
 import com.example.ui.urge.UrgeDelaySheet
 import java.text.SimpleDateFormat
@@ -118,6 +124,8 @@ fun HabitDetailScreen(
     onNavigateBack: () -> Unit,
     onOpenAwarenessForHabit: (habitId: Long, isUrge: Boolean) -> Unit,
     onOpenInsights: () -> Unit = {},
+    personalManifesto: String = "",
+    onSavePersonalManifesto: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -126,6 +134,8 @@ fun HabitDetailScreen(
 
     var showEditSheet by remember { mutableStateOf(false) }
     var showArchiveDialog by remember { mutableStateOf(false) }
+    var showPermanentDeleteDialog by remember { mutableStateOf(false) }
+    var showPauseDialog by remember { mutableStateOf(false) }
     var showUrgeDelaySheet by remember { mutableStateOf(false) }
     var noteEditorTarget by remember { mutableStateOf<Pair<Long, String>?>(null) }
     var pastDayEditorEpochDay by remember { mutableStateOf<Long?>(null) }
@@ -191,6 +201,19 @@ fun HabitDetailScreen(
                 },
                 actions = {
                     if (detail != null) {
+                        if (!detail.habit.isArchived) {
+                            IconButton(
+                                onClick = { showPauseDialog = true },
+                                modifier = Modifier.testTag("habit_detail_pause_btn")
+                            ) {
+                                val paused = detail.habit.isPausedOnEpochDay(LocalDayHelper.todayEpochDay())
+                                Icon(
+                                    imageVector = Icons.Rounded.BeachAccess,
+                                    contentDescription = "Tatil / Ara Modu",
+                                    tint = if (paused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
                         IconButton(
                             onClick = { showEditSheet = true },
                             modifier = Modifier.testTag("habit_detail_edit_btn")
@@ -200,14 +223,40 @@ fun HabitDetailScreen(
                                 contentDescription = "Alışkanlığı ve nedenleri düzenle"
                             )
                         }
-                        IconButton(
-                            onClick = { showArchiveDialog = true },
-                            modifier = Modifier.testTag("habit_detail_archive_btn")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Archive,
-                                contentDescription = "Alışkanlığı arşivle"
-                            )
+                        if (detail.habit.isArchived) {
+                            IconButton(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    viewModel.restoreHabit()
+                                },
+                                modifier = Modifier.testTag("habit_detail_restore_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Restore,
+                                    contentDescription = "Alışkanlığı arşivden çıkar",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            IconButton(
+                                onClick = { showPermanentDeleteDialog = true },
+                                modifier = Modifier.testTag("habit_detail_delete_permanent_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.DeleteOutline,
+                                    contentDescription = "Alışkanlığı kalıcı olarak sil",
+                                    tint = MaterialTheme.colorScheme.error
+                                )
+                            }
+                        } else {
+                            IconButton(
+                                onClick = { showArchiveDialog = true },
+                                modifier = Modifier.testTag("habit_detail_archive_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Archive,
+                                    contentDescription = "Alışkanlığı arşivle"
+                                )
+                            }
                         }
                     }
                 },
@@ -256,6 +305,122 @@ fun HabitDetailScreen(
                     contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 40.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
+                    if (detail.habit.isArchived) {
+                        item(key = "archived_banner") {
+                            Surface(
+                                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
+                                shape = MaterialTheme.shapes.large,
+                                border = BorderStroke(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f)
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("habit_detail_archived_banner")
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Archive,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Bu alışkanlık arşivde",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                                        )
+                                        Text(
+                                            text = "Tüm geçmiş kayıtların ve istatistiklerin korunuyor.",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.82f)
+                                        )
+                                    }
+                                    FilledTonalButton(
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            viewModel.restoreHabit()
+                                        },
+                                        modifier = Modifier.testTag("habit_detail_banner_restore_btn")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Restore,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("Aktif Et")
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    val todayDay = LocalDayHelper.todayEpochDay()
+                    if (!detail.habit.isArchived && detail.habit.isPausedOnEpochDay(todayDay)) {
+                        item(key = "paused_banner") {
+                            val endLabel = detail.habit.pauseEndEpochDay?.let {
+                                "${LocalDayHelper.formatEpochDayShort(it)} tarihine kadar"
+                            } ?: "süresiz"
+                            Surface(
+                                color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.72f),
+                                shape = MaterialTheme.shapes.large,
+                                border = BorderStroke(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f)
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("habit_detail_paused_banner")
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.BeachAccess,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Tatil / Ara Modunda ($endLabel)",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onTertiaryContainer
+                                        )
+                                        Text(
+                                            text = "Bu günlerde puanın, tutarlılığın ve serin korunur.",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.82f)
+                                        )
+                                    }
+                                    FilledTonalButton(
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            viewModel.resumeHabit()
+                                        },
+                                        modifier = Modifier.testTag("habit_detail_resume_btn")
+                                    ) {
+                                        Text("Devam Et")
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     // 1. SEVIYE, GUC HALKASI & TEMEL KPI OZETI
                     item(key = "hero_kpis") {
                         HabitStrengthHeroCard(detail = detail)
@@ -505,7 +670,7 @@ fun HabitDetailScreen(
             onDismissRequest = { showArchiveDialog = false },
             title = { Text("Alışkanlığı Arşivle?") },
             text = {
-                Text("\"${detail.habit.title}\" aktif bugünkü listeden kaldırılır. Geçmiş verilerin veritabanında korunur.")
+                Text("\"${detail.habit.title}\" aktif bugünkü listeden kaldırılır. Geçmiş verilerin korunur ve Arşivlenen Alışkanlıklar bölümünden istediğin zaman tekrar görüp aktif edebilirsin.")
             },
             confirmButton = {
                 Button(
@@ -525,6 +690,60 @@ fun HabitDetailScreen(
         )
     }
 
+    if (showPermanentDeleteDialog && detail != null) {
+        AlertDialog(
+            onDismissRequest = { showPermanentDeleteDialog = false },
+            icon = {
+                Icon(
+                    imageVector = Icons.Rounded.DeleteOutline,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error
+                )
+            },
+            title = { Text("Kalıcı Olarak Silinsin mi?") },
+            text = {
+                Text("\"${detail.habit.title}\" ve bu alışkanlığa ait tüm geçmiş kayıtlar kalıcı olarak silinir. Bu işlem geri alınamaz.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showPermanentDeleteDialog = false
+                        viewModel.deleteHabitPermanently(onNavigateBack)
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    ),
+                    modifier = Modifier.testTag("habit_detail_confirm_delete_permanent_btn")
+                ) {
+                    Text("Kalıcı Sil")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPermanentDeleteDialog = false }) {
+                    Text("Vazgeç")
+                }
+            }
+        )
+    }
+
+    if (showPauseDialog && detail != null) {
+        PauseHabitDialog(
+            habit = detail.habit,
+            onPauseDays = { days ->
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                showPauseDialog = false
+                viewModel.pauseHabit(days)
+            },
+            onResume = {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                showPauseDialog = false
+                viewModel.resumeHabit()
+            },
+            onDismiss = { showPauseDialog = false }
+        )
+    }
+
     if (showUrgeDelaySheet && detail != null) {
         UrgeDelaySheet(
             habitTitle = detail.habit.title,
@@ -541,7 +760,9 @@ fun HabitDetailScreen(
             onLogUrgeAwareness = {
                 showUrgeDelaySheet = false
                 onOpenAwarenessForHabit(detail.habit.id, true)
-            }
+            },
+            personalManifesto = personalManifesto,
+            onSavePersonalManifesto = onSavePersonalManifesto
         )
     }
 }
@@ -1836,7 +2057,12 @@ private fun HabitEditBottomSheet(
     var microReward by remember { mutableStateOf(habit.microRewardText) }
     var targetValStr by remember { mutableStateOf(habit.targetValue?.let { LocalDayHelper.formatDecimalCompact(it) }.orEmpty()) }
     var targetUnit by remember { mutableStateOf(habit.targetUnit) }
-    var freqPerWeek by remember { mutableIntStateOf(habit.frequencyPerWeek.coerceIn(1, 7)) }
+    var activeDaysMask by remember {
+        mutableIntStateOf(
+            habit.activeDaysMask.takeIf { (it and com.example.data.local.entity.HabitEntity.ALL_DAYS_MASK) != 0 }
+                ?: com.example.data.local.entity.HabitEntity.ALL_DAYS_MASK
+        )
+    }
     var selectedIconKey by remember { mutableStateOf(habit.iconKey) }
 
     ModalBottomSheet(
@@ -1916,25 +2142,10 @@ private fun HabitEditBottomSheet(
                 )
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Haftalık Hedef Sıklık: $freqPerWeek gün / hafta", style = MaterialTheme.typography.labelLarge)
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    FilledTonalButton(
-                        onClick = { freqPerWeek = (freqPerWeek - 1).coerceAtLeast(1) },
-                        contentPadding = PaddingValues(0.dp),
-                        modifier = Modifier.size(38.dp)
-                    ) { Icon(Icons.Rounded.Remove, contentDescription = "Azalt") }
-                    FilledTonalButton(
-                        onClick = { freqPerWeek = (freqPerWeek + 1).coerceAtMost(7) },
-                        contentPadding = PaddingValues(0.dp),
-                        modifier = Modifier.size(38.dp)
-                    ) { Icon(Icons.Rounded.Add, contentDescription = "Artır") }
-                }
-            }
+            WeekdaySchedulePicker(
+                activeDaysMask = activeDaysMask,
+                onMaskChanged = { activeDaysMask = it }
+            )
 
             OutlinedTextField(
                 value = cueLocation,
@@ -2004,8 +2215,9 @@ private fun HabitEditBottomSheet(
                                 microRewardText = microReward,
                                 targetValue = targetValStr.replace(",", ".").toDoubleOrNull(),
                                 targetUnit = targetUnit,
-                                frequencyPerWeek = freqPerWeek,
-                                iconKey = selectedIconKey
+                                frequencyPerWeek = Integer.bitCount(activeDaysMask and com.example.data.local.entity.HabitEntity.ALL_DAYS_MASK).coerceIn(1, 7),
+                                iconKey = selectedIconKey,
+                                activeDaysMask = activeDaysMask
                             )
                         )
                     },

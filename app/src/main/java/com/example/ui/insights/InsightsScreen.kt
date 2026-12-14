@@ -164,6 +164,20 @@ fun InsightsScreen(
                         )
                     }
 
+                    // 1B. YILLIK KIMLIK IZ HARITASI
+                    if (summary.yearlyHeatmap.isNotEmpty()) {
+                        item(key = "yearly_heatmap") {
+                            YearlyIdentityHeatmapCard(days = summary.yearlyHeatmap)
+                        }
+                    }
+
+                    // 1C. AYLIK OZET & PAYLASILABILIR KART
+                    if (summary.monthlySummaries.isNotEmpty()) {
+                        item(key = "monthly_summary_card") {
+                            MonthlySummarySectionCard(summaries = summary.monthlySummaries)
+                        }
+                    }
+
                     // 2. GELECEK HAFTANIN 1 ODAK CUMLESI
                     item(key = "weekly_focus_editor") {
                         WeeklyFocusReviewCard(
@@ -192,7 +206,14 @@ fun InsightsScreen(
                         }
                     }
 
-                    // 4. ALISKANLIKLAR ARASI KORELASYON & TETIKLEYICILER
+                    // 4. CAPRAZ ANALIZLER (RUH HALI, UYKU, FARKINDALIK GRAFIKLERI)
+                    item(key = "cross_metric_analytics") {
+                        CrossMetricCorrelationCard(
+                            crossMetrics = summary.crossMetrics
+                        )
+                    }
+
+                    // 5. ALISKANLIKLAR ARASI KORELASYON & TETIKLEYICILER
                     item(key = "correlations") {
                         CorrelationsSectionCard(
                             correlations = summary.correlations

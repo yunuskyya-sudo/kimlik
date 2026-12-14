@@ -64,6 +64,8 @@ import com.example.data.preferences.CardDesignStyle
 import com.example.domain.model.HabitDashboardItem
 import com.example.domain.model.LocalDayHelper
 import com.example.ui.components.HabitIconBadge
+import com.example.ui.components.HabitMasteryBadge
+import com.example.ui.components.resolveHabitMasteryPalette
 import kotlinx.coroutines.delay
 
 /**
@@ -74,7 +76,8 @@ import kotlinx.coroutines.delay
 fun DirectInputListHeader(
     completedCount: Int,
     totalCount: Int,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenRoutines: (() -> Unit)? = null
 ) {
     Row(
         modifier = modifier
@@ -83,13 +86,32 @@ fun DirectInputListHeader(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = "ALIŞKANLIK ($completedCount/$totalCount)",
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 0.8.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = "ALIŞKANLIK ($completedCount/$totalCount)",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.8.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (onOpenRoutines != null) {
+                Text(
+                    text = "▶ Rutin",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f))
+                        .clickable(onClick = onOpenRoutines)
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                        .testTag("today_quick_routine_pill")
+                )
+            }
+        }
         Text(
             text = "BUGÜNKÜ GİRDİ",
             style = MaterialTheme.typography.labelSmall,
@@ -127,48 +149,50 @@ fun DirectInputHabitRow(
         item.todayStatus == HabitLogStatus.TWO_MINUTE
     val isNoToday = item.todayStatus == HabitLogStatus.SKIPPED
 
+    val todayEpochDay = remember { LocalDayHelper.todayEpochDay() }
+    val mastery = item.mastery
+    val masteryPalette = resolveHabitMasteryPalette(
+        tier = mastery.tier,
+        isBad = isBad,
+        isNoToday = isNoToday,
+        cardStyle = cardStyle,
+        isYesToday = isYesToday
+    )
+
     val accentColor by animateColorAsState(
         targetValue = when {
-            isYesToday && isBad -> MaterialTheme.colorScheme.secondary
-            isYesToday -> MaterialTheme.colorScheme.primary
             isNoToday -> MaterialTheme.colorScheme.error
-            else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+            else -> masteryPalette.accentBarColor
         },
         label = "direct_accent"
     )
 
     val containerColor by animateColorAsState(
-        targetValue = when {
-            isNoToday -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.16f)
-            isYesToday && isBad -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.16f)
-            isYesToday -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.14f)
-            cardStyle == CardDesignStyle.TONAL_LAYERED -> MaterialTheme.colorScheme.surfaceContainerLow
-            else -> MaterialTheme.colorScheme.surfaceContainerLowest
-        },
+        targetValue = masteryPalette.containerColor,
         label = "direct_container"
     )
 
     val borderStroke = when {
         isHighlighted -> BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
-        isNoToday -> BorderStroke(1.1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.42f))
-        isYesToday && isBad -> BorderStroke(1.1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.38f))
-        isYesToday -> BorderStroke(1.1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.38f))
-        cardStyle == CardDesignStyle.CRISP_OUTLINED -> BorderStroke(1.1.dp, MaterialTheme.colorScheme.outline)
-        else -> BorderStroke(0.9.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f))
+        else -> BorderStroke(masteryPalette.borderWidthDp.dp, masteryPalette.borderColor)
     }
 
-    val todayEpochDay = remember { LocalDayHelper.todayEpochDay() }
-    val mastery = item.mastery
     val subtitleText = remember(item.habit, item.activeStreakDays, item.totalAvoidanceDays, mastery, todayEpochDay) {
         val parts = mutableListOf<String>()
-        if (item.habit.isWeekdaysOnly) {
-            if (item.habit.isScheduledOnEpochDay(todayEpochDay)) {
-                parts += "Hafta içi"
-            } else {
-                parts += "Hafta içi • Dinlenme"
+        when {
+            item.habit.isPausedOnEpochDay(todayEpochDay) -> {
+                parts += "Ara Modunda"
+            }
+            item.habit.activeDaysMask != com.example.data.local.entity.HabitEntity.ALL_DAYS_MASK -> {
+                val scheduleLabel = item.habit.formattedScheduleLabel()
+                if (item.habit.isScheduledWeekdayOnly(todayEpochDay)) {
+                    parts += scheduleLabel
+                } else {
+                    parts += "$scheduleLabel • Dinlenme"
+                }
             }
         }
-        parts += "${mastery.tier.title} · ${mastery.accumulatedDaysRounded}g"
+        parts += "${mastery.accumulatedDaysRounded}g"
         if (mastery.peakTier.level > mastery.tier.level) {
             parts += "Zirve: ${mastery.peakTier.title}"
         }
@@ -192,7 +216,7 @@ fun DirectInputHabitRow(
         colors = CardDefaults.cardColors(containerColor = containerColor),
         border = borderStroke,
         elevation = CardDefaults.cardElevation(
-            defaultElevation = if (cardStyle == CardDesignStyle.SOFT_ELEVATED) 1.dp else 0.dp
+            defaultElevation = if (cardStyle == CardDesignStyle.SOFT_ELEVATED) 1.5.dp else 0.dp
         )
     ) {
         Row(
@@ -203,20 +227,14 @@ fun DirectInputHabitRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             // Sol bolge: durum cubugu + ikon + net aliskanlik adi
-            // Tek dokunus: binary aliskanlikta aninda isaretle, sayisalda hizli modal; uzun basinca detay!
+            // Tek dokunus: not / 2 dk / hizli duzenleme modali; uzun basinca detay; sagdaki kapsul ise aninda 1-dokunus girdi!
             val haptic = LocalHapticFeedback.current
             Row(
                 modifier = Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(12.dp))
                     .combinedClickable(
-                        onClick = {
-                            if (isNumeric) {
-                                onOpenQuickModal()
-                            } else {
-                                onCompletePrimary()
-                            }
-                        },
+                        onClick = onOpenQuickModal,
                         onLongClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             onOpenDetail()
@@ -229,8 +247,8 @@ fun DirectInputHabitRow(
             ) {
                 Box(
                     modifier = Modifier
-                        .width(3.5.dp)
-                        .height(34.dp)
+                        .width(4.dp)
+                        .height(38.dp)
                         .clip(RoundedCornerShape(4.dp))
                         .background(accentColor)
                 )
@@ -246,7 +264,7 @@ fun DirectInputHabitRow(
 
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -256,7 +274,7 @@ fun DirectInputHabitRow(
                             text = item.habit.title,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = masteryPalette.titleColor,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
@@ -265,20 +283,31 @@ fun DirectInputHabitRow(
                             Icon(
                                 imageVector = Icons.Rounded.EditNote,
                                 contentDescription = "Bugün not var",
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = masteryPalette.badgeFg,
                                 modifier = Modifier.size(14.dp)
                             )
                         }
                     }
 
-                    if (subtitleText.isNotBlank()) {
-                        Text(
-                            text = subtitleText,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        HabitMasteryBadge(
+                            mastery = mastery,
+                            badgeBg = masteryPalette.badgeBg,
+                            badgeFg = masteryPalette.badgeFg,
+                            showMeter = false
                         )
+                        if (subtitleText.isNotBlank()) {
+                            Text(
+                                text = subtitleText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = masteryPalette.subtitleColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }

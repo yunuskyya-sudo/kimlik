@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="shortcut_urge_breath"
+        android:enabled="true"
+        android:icon="@drawable/ic_tile_urge"
+        android:shortcutShortLabel="@string/shortcut_urge_short"
+        android:shortcutLongLabel="@string/shortcut_urge_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.aistudio.kimlikiz.vktmpr"
+            android:targetClass="com.example.MainActivity">
+            <extra
+                android:name="extra_deep_link_dest"
+                android:value="urge_breath" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="shortcut_awareness"
+        android:enabled="true"
+        android:icon="@drawable/ic_tile_urge"
+        android:shortcutShortLabel="@string/shortcut_awareness_short"
+        android:shortcutLongLabel="@string/shortcut_awareness_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.aistudio.kimlikiz.vktmpr"
+            android:targetClass="com.example.MainActivity">
+            <extra
+                android:name="extra_deep_link_dest"
+                android:value="awareness" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="shortcut_routine"
+        android:enabled="true"
+        android:icon="@drawable/ic_tile_urge"
+        android:shortcutShortLabel="@string/shortcut_routine_short"
+        android:shortcutLongLabel="@string/shortcut_routine_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.aistudio.kimlikiz.vktmpr"
+            android:targetClass="com.example.MainActivity">
+            <extra
+                android:name="extra_deep_link_dest"
+                android:value="routine" />
+        </intent>
+    </shortcut>
+</shortcuts>

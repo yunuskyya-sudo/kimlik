@@ -61,6 +61,9 @@ interface HabitRepository {
     suspend fun archiveHabit(habitId: Long)
     fun observeArchivedHabits(): Flow<List<HabitEntity>>
     suspend fun restoreHabit(habitId: Long)
+    suspend fun pauseHabit(habitId: Long, startEpochDay: Long, endEpochDay: Long?)
+    suspend fun resumeHabit(habitId: Long)
+    suspend fun deleteHabitPermanently(habitId: Long)
 }
 
 interface AwarenessRepository {

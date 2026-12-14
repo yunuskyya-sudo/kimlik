@@ -5,33 +5,33 @@ import androidx.compose.ui.graphics.Color
 // Global WCAG AA/AAA Standard Palette: Cool Neutral Slate & Cobalt Sapphire
 // Inspired by international software design standards (Apple HIG, Linear, Stripe, Tailwind Slate)
 
-// Light Mode Tokens (Eye-resting neutral slate surfaces, crisp typography, zero harsh saturation)
-val GlobalPrimaryLight = Color(0xFF2563EB)          // Royal Cobalt Blue 600
+// Light Mode Tokens (Crisp architectural slate-blue canvas, pure white elevated cards, unmistakable cobalt identity)
+val GlobalPrimaryLight = Color(0xFF1D4ED8)          // Vivid Royal Cobalt 700
 val OnGlobalPrimaryLight = Color(0xFFFFFFFF)
-val GlobalContainerLight = Color(0xFFDBEAFE)        // Blue 100
-val OnGlobalContainerLight = Color(0xFF1E3A8A)      // Blue 900
+val GlobalContainerLight = Color(0xFFC7DDFD)        // Rich Cobalt Tint
+val OnGlobalContainerLight = Color(0xFF172554)      // Deep Navy 950
 
-val GlobalSecondaryLight = Color(0xFF475569)        // Slate 600
+val GlobalSecondaryLight = Color(0xFF334155)        // Slate 700
 val OnGlobalSecondaryLight = Color(0xFFFFFFFF)
-val GlobalSecondaryContainerLight = Color(0xFFE2E8F0) // Slate 200
-val OnGlobalSecondaryContainerLight = Color(0xFF1E293B)
+val GlobalSecondaryContainerLight = Color(0xFFD8E3F0) // Tinted Slate Container
+val OnGlobalSecondaryContainerLight = Color(0xFF0F172A)
 
-val GlobalTertiaryLight = Color(0xFF0F766E)         // Muted Deep Teal 700 (subtle accent only)
+val GlobalTertiaryLight = Color(0xFF0F766E)         // Deep Teal 700
 val OnGlobalTertiaryLight = Color(0xFFFFFFFF)
-val GlobalTertiaryContainerLight = Color(0xFFCCFBF1)
+val GlobalTertiaryContainerLight = Color(0xFF99F6E4)
 val OnGlobalTertiaryContainerLight = Color(0xFF134E4A)
 
-val GlobalBgLight = Color(0xFFF8FAFC)               // Slate 50
+val GlobalBgLight = Color(0xFFEEF3FA)               // Crisp Cool Sapphire-Mist Canvas
 val GlobalInkLight = Color(0xFF0F172A)              // Slate 900
-val GlobalSurfaceLowestLight = Color(0xFFFFFFFF)    // Pure Crisp White cards
-val GlobalSurfaceLowLight = Color(0xFFF1F5F9)       // Slate 100
-val GlobalSurfaceMedLight = Color(0xFFE2E8F0)       // Slate 200
-val GlobalSurfaceHighLight = Color(0xFFCBD5E1)      // Slate 300
-val GlobalMutedInkLight = Color(0xFF475569)         // Slate 600 (WCAG AAA on white)
-val GlobalOutlineLight = Color(0xFFCBD5E1)          // Slate 300
-val GlobalOutlineVariantLight = Color(0xFFE2E8F0)   // Slate 200
+val GlobalSurfaceLowestLight = Color(0xFFFFFFFF)    // Pure Crisp White elevated cards
+val GlobalSurfaceLowLight = Color(0xFFE3ECF8)       // Soft Sapphire Surface Low
+val GlobalSurfaceMedLight = Color(0xFFD4E2F4)       // Stepped Sapphire Surface
+val GlobalSurfaceHighLight = Color(0xFFC2D5EE)      // Distinct Interactive Surface
+val GlobalMutedInkLight = Color(0xFF42526B)         // High-contrast Muted Slate
+val GlobalOutlineLight = Color(0xFF9DB4D4)          // Clear Tinted Outline
+val GlobalOutlineVariantLight = Color(0xFFC9D8EC)   // Crisp Subtle Divider
 val GlobalErrorLight = Color(0xFFDC2626)            // Red 600
-val GlobalErrorContainerLight = Color(0xFFFEE2E2)   // Red 100
+val GlobalErrorContainerLight = Color(0xFFFECACA)   // Red 200
 
 // Dark Mode Tokens (Deep Slate 950/900 — zero pure-black halation, soft luminous blue accents)
 val GlobalPrimaryDark = Color(0xFF60A5FA)           // Blue 400

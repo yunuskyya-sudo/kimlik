@@ -773,7 +773,7 @@ private fun HabitMasteryLegendCard() {
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "Her alışkanlığın kendi birikimi ve son dönem oranına göre kart rengi açıktan koyuya derinleşir.",
+                    text = "Her alışkanlığın kendi birikimi ve son dönem oranına göre modern seviye rengi ve rozeti kademeli olarak yükselir.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -800,7 +800,7 @@ private fun HabitMasteryLegendCard() {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = palette.containerColor,
-                        border = BorderStroke(1.dp, palette.borderColor),
+                        border = BorderStroke(palette.borderWidthDp.dp, palette.borderColor),
                         modifier = Modifier.weight(1f)
                     ) {
                         Column(
@@ -808,13 +808,20 @@ private fun HabitMasteryLegendCard() {
                                 .fillMaxWidth()
                                 .padding(vertical = 8.dp, horizontal = 3.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(22.dp)
+                                    .height(3.5.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(palette.accentBarColor)
+                            )
                             Text(
                                 text = "Sv.${tier.level}",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = palette.titleColor
+                                color = palette.badgeFg
                             )
                             Text(
                                 text = tier.title,

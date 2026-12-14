@@ -599,9 +599,10 @@ object UnifiedExcelManager {
         database: KimlikIzDatabase
     ): Result<ExcelImportSummary> = withContext(Dispatchers.IO) {
         runCatching {
-            val text = context.contentResolver.openInputStream(uri)?.use { input ->
-                input.bufferedReader(Charsets.UTF_8).readText()
+            val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
+                input.readBytes()
             } ?: error("Dosya okunamadı")
+            val text = NotesExcelManager.decodeCsvBytes(bytes)
             importFromCsvText(database = database, csvText = text)
         }
     }
