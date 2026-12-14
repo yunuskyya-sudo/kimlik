@@ -38,7 +38,13 @@ enum class AppColorPalette(
     MIDNIGHT_INDIGO("Gece İndigosu", "Odaklı derin indigo ve göz yormayan slate"),
     NORDIC_MONO("Kuzey Monokrom", "Yalın galeri beyazı, kömür ve nötr gri"),
     OCEAN_STEEL("Okyanus Çeliği", "Serin çelik mavi ve ferah buz grisi"),
-    WARM_STONE("Sıcak Taş & Kehribar", "Yumuşak doğal taş ve dengeli kehribar");
+    WARM_STONE("Sıcak Taş & Kehribar", "Yumuşak doğal taş ve dengeli kehribar"),
+    EMERALD_FOREST("Zümrüt Orman", "Canlı zümrüt yeşili, adaçayı ve doğal ferahlık"),
+    ROYAL_AMETHYST("Kraliyet Ametist", "Zengin ametist moru ve yumuşak lavanta ışığı"),
+    SUNSET_TERRACOTTA("Gün Batımı Bakır", "Sıcak terakota turuncusu ve kum beji atmosfer"),
+    AEGEAN_TURQUOISE("Ege Turkuazı", "Berrak deniz turkuazı ve ferah mint dengesi"),
+    BERRY_PLUM("Böğürtlen & Gül", "Enerjik mürdüm, gül pembesi ve derin erik"),
+    OBSIDIAN_GOLD("Obsidyen & Altın", "Gece antrasiti ve asil altın parıltısı");
 
     companion object {
         fun fromStoredName(raw: String?): AppColorPalette {

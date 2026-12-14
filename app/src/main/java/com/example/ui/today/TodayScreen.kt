@@ -19,10 +19,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
@@ -47,10 +47,10 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -135,7 +135,7 @@ fun TodayScreen(
                     .weight(1f)
                     .fillMaxWidth()
                     .widthIn(max = 640.dp),
-                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 96.dp),
+                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 84.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 // Sade Editorial Ust Baslik
@@ -179,27 +179,6 @@ fun TodayScreen(
                         showFullDayBadge = state.showFullDayBadgeToday,
                         onOpenRoadmap = { showRankRoadmap = true }
                     )
-                }
-
-                if (state.identities.size > 1 && !isReorderMode) {
-                    item(key = "identity_filters") {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            item {
-                                FilterChip(
-                                    selected = state.selectedIdentityFilterId == null,
-                                    onClick = { viewModel.selectIdentityFilter(null) },
-                                    label = { Text("Tümü") }
-                                )
-                            }
-                            items(state.identities, key = { it.id }) { identity ->
-                                FilterChip(
-                                    selected = state.selectedIdentityFilterId == identity.id,
-                                    onClick = { viewModel.selectIdentityFilter(identity.id) },
-                                    label = { Text(identity.title) }
-                                )
-                            }
-                        }
-                    }
                 }
 
                 if (state.habits.isEmpty()) {
@@ -446,30 +425,28 @@ fun TodayScreen(
                 .padding(top = 12.dp, start = 20.dp, end = 20.dp)
         )
 
-        // Sade ve odaklı tek birincil aksiyon (Yeni Alışkanlık)
-        ExtendedFloatingActionButton(
+        // Kompakt ve erisilebilir Yeni Aliskanlik butonu
+        FloatingActionButton(
             onClick = onOpenHabitWizard,
-            icon = {
-                Icon(
-                    imageVector = Icons.Rounded.Add,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp)
-                )
-            },
-            text = {
-                Text(
-                    text = stringResource(R.string.today_add_habit),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            },
+            shape = RoundedCornerShape(14.dp),
             containerColor = MaterialTheme.colorScheme.primary,
             contentColor = MaterialTheme.colorScheme.onPrimary,
+            elevation = FloatingActionButtonDefaults.elevation(
+                defaultElevation = 3.dp,
+                pressedElevation = 6.dp
+            ),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(horizontal = 18.dp, vertical = 16.dp)
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+                .size(48.dp)
                 .testTag("today_add_habit_button")
-        )
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Add,
+                contentDescription = stringResource(R.string.today_add_habit),
+                modifier = Modifier.size(22.dp)
+            )
+        }
     }
 
     val quickCheckInTarget = remember(quickCheckInHabitId, state.allActiveHabits) {

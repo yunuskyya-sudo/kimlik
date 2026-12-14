@@ -58,7 +58,7 @@ import com.example.ui.theme.palettePreviewSwatches
 /**
  * Profesyonel Gorunum ve Tema Studyosu:
  * Bugun aliskanlik gorunumunu (Kart / Kompakt Liste / Vitrin Izgara),
- * 5 kurumsal tema paletini, kart yuzey stilini ve acik/koyu modu anlik onizlemeyle gunceller.
+ * 12 farklı renk tema paletini, kart yüzey stilini ve açık/koyu modu anlık önizlemeyle günceller.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
