@@ -481,7 +481,7 @@ class HabitQuickCheckInAndReorderRobolectricTest {
     }
 
     @Test
-    fun `unified Excel manager imports sample template and exports all habits notes and awareness`() = runBlocking {
+    fun `unified Excel manager imports sample template and exports habits notes and reflections`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val db = Room.inMemoryDatabaseBuilder(context, KimlikIzDatabase::class.java)
             .allowMainThreadQueries()
@@ -490,66 +490,47 @@ class HabitQuickCheckInAndReorderRobolectricTest {
             val templateCsv = com.example.domain.export.UnifiedExcelManager.buildSampleExcelTemplateCsv(context)
             val summary = com.example.domain.export.UnifiedExcelManager.importFromCsvText(db, templateCsv)
 
-            assertEquals(13, summary.habitsImported)
-            // 90 gun (12.09.2026 - 10.12.2026) x 13 aliskanlik = en az 1170 kayit (bos gunler dolu)
-            assertTrue("Expected gap-filled logs >= 1170, got ${summary.logsImported}", summary.logsImported >= 1170)
-            assertEquals(23, summary.notesImported)
-            assertEquals(4, summary.awarenessImported)
+            assertEquals(3, summary.habitsImported)
+            assertTrue("Expected at least 1 habit log, got ${summary.logsImported}", summary.logsImported >= 1)
+            assertEquals(1, summary.notesImported)
+            assertEquals(1, db.awarenessDao().getAllReflectionsOnce().size)
+            assertTrue("Expected awareness entry imported", summary.awarenessImported >= 1)
 
-            // Bos gun (15.11.2026) kontrolu: Sigara 30 adet (SKIPPED), Oyun Full oynandi (SKIPPED)
-            val gapEpochDay = LocalDayHelper.parseIsoDateToEpochDay("2026-11-15")!!
-            val sigaraHabit = db.habitDao().findActiveHabitByTitle("Sigarayı azaltıyorum")!!
-            val oyunHabit = db.habitDao().findActiveHabitByTitle("Oyun oynamayı bırakıyorum")!!
-            val gapSigaraLog = db.habitDao().getLogForDate(sigaraHabit.id, gapEpochDay)!!
-            val gapOyunLog = db.habitDao().getLogForDate(oyunHabit.id, gapEpochDay)!!
-            assertEquals(30.0, gapSigaraLog.measuredValue ?: 0.0, 0.01)
-            assertEquals(HabitLogStatus.SKIPPED, gapSigaraLog.status)
-            assertEquals(HabitLogStatus.SKIPPED, gapOyunLog.status)
-            assertTrue(gapOyunLog.note.contains("Full oynandı"))
-
-            // Gercek kayitli gun (09.12.2026) korunmus mu?
-            val realEpochDay = LocalDayHelper.parseIsoDateToEpochDay("2026-12-09")!!
-            val realSigaraLog = db.habitDao().getLogForDate(sigaraHabit.id, realEpochDay)!!
-            assertEquals(22.0, realSigaraLog.measuredValue ?: 0.0, 0.01)
+            val readingHabit = db.habitDao().findActiveHabitByTitle("Kitap Okumak")
+            org.junit.Assert.assertNotNull(readingHabit)
 
             val exportedCsv = com.example.domain.export.UnifiedExcelManager.buildAllDataCsv(db)
-            assertTrue(exportedCsv.contains("Sigarayı azaltıyorum"))
-            assertTrue(exportedCsv.contains("KİTAP OKUMAK"))
-            assertTrue(exportedCsv.contains("Hızlı Kriz ve Saha Kontrol Listesi (5 Soru)"))
-            assertTrue(exportedCsv.contains("Haftalık raporu hazırlıyorum"))
+            assertTrue(exportedCsv.contains("Sabah Yürüyüşü"))
+            assertTrue(exportedCsv.contains("Kitap Okumak"))
+            assertTrue(exportedCsv.contains("2 Dakika Kuralı"))
+            assertTrue(exportedCsv.contains("Gün Sonu Yansıması"))
         } finally {
             db.close()
         }
     }
 
     @Test
-    fun `first-step login screen creates account and invokes callback`() {
-        var createdUser = ""
-        var createdPass = ""
+    fun `PIN lock screen verifies 4-6 digit PIN without username field and invokes onLoginSuccess`() {
+        var unlocked = false
+        val pinHash = UserPreferencesStore.hashPassword("pin_lock", "2468")
 
         composeTestRule.setContent {
             MaterialTheme {
                 com.example.ui.security.AppLoginScreen(
                     savedUsername = "",
                     savedPasswordHash = "",
-                    onLoginSuccess = {},
-                    onCreateAccountAndLogin = { u, p ->
-                        createdUser = u
-                        createdPass = p
-                    }
+                    lockPinHash = pinHash,
+                    onLoginSuccess = { unlocked = true }
                 )
             }
         }
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithTag("login_username_input").performTextInput("ali")
-        composeTestRule.onNodeWithTag("login_password_input").performTextInput("123456")
-        composeTestRule.onNodeWithTag("login_confirm_password_input").performTextInput("123456")
+        composeTestRule.onNodeWithTag("login_pin_input").performTextInput("2468")
         composeTestRule.onNodeWithTag("login_submit_btn").performScrollTo().performClick()
         composeTestRule.waitForIdle()
 
-        assertEquals("ali", createdUser)
-        assertEquals("123456", createdPass)
+        assertEquals(true, unlocked)
     }
 
     @Test
@@ -664,15 +645,20 @@ class HabitQuickCheckInAndReorderRobolectricTest {
     }
 
     @Test
-    fun `default yunuskyya account is provisioned with PBKDF2 verifier and rejects invalid password`() = runBlocking {
+    fun `clean slate defaults lock disabled and PBKDF2 PIN hash round-trip works`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val store = UserPreferencesStore(context)
         val prefs = store.preferencesFlow.first()
 
-        assertEquals(true, prefs.loginEnabled)
-        assertEquals("yunuskyya", prefs.loginUsername)
-        assertTrue(prefs.loginPasswordHash.startsWith("pbkdf2_v2:120000:"))
-        assertEquals(false, UserPreferencesStore.verifyPassword("yunuskyya", "wrong-pass", prefs.loginPasswordHash))
+        assertEquals(false, prefs.loginEnabled)
+        assertEquals("", prefs.loginUsername)
+
+        store.setupPinLock("1357")
+        val updated = store.preferencesFlow.first()
+        assertEquals(true, updated.loginEnabled)
+        assertTrue(updated.lockPinHash.startsWith("pbkdf2_v2:120000:"))
+        assertTrue(UserPreferencesStore.verifyPin("1357", updated.lockPinHash))
+        assertEquals(false, UserPreferencesStore.verifyPin("9999", updated.lockPinHash))
 
         // Verify PBKDF2 round-trip with synthetic credentials
         val syntheticHash = UserPreferencesStore.hashPassword("TestUser", "Synthetic#Pass99")

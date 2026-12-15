@@ -91,7 +91,6 @@ data class UserPreferences(
     val autoBackupEnabled: Boolean = true,
     val lastBackupAtMillis: Long = 0L,
     val initialSampleHandled: Boolean = false,
-    val personalHabitsImported: Boolean = false,
     val handbookNotesSeeded: Boolean = false,
     val sampleGoalsSeeded: Boolean = false,
     val sampleHabitsAutoSeededV2: Boolean = false,
@@ -109,8 +108,14 @@ data class UserPreferences(
     val loginEnabled: Boolean = false,
     val loginUsername: String = "",
     val loginPasswordHash: String = "",
-    val isLoggedIn: Boolean = false,
+    val lockPinHash: String = "",
+    val isLegacyPasswordLock: Boolean = false,
+    val legacyLockPromptDismissed: Boolean = false,
+    val isLoggedIn: Boolean = true,
     val biometricUnlockEnabled: Boolean = false,
+    val advancedFeaturesEnabled: Boolean = false,
+    val notifiedRootHabitIds: Set<Long> = emptySet(),
+    val overSevenSuggestionDismissed: Boolean = false,
     val personalManifesto: String = "",
     val habitSortOrderIds: List<Long> = emptyList(),
     val persistentRepeatNotificationsEnabled: Boolean = true,
@@ -141,7 +146,6 @@ class UserPreferencesStore(private val context: Context) {
         val AUTO_BACKUP_ENABLED = booleanPreferencesKey("auto_backup_enabled")
         val LAST_BACKUP_AT = longPreferencesKey("last_backup_at")
         val INITIAL_SAMPLE_HANDLED = booleanPreferencesKey("initial_sample_handled")
-        val PERSONAL_HABITS_IMPORTED = booleanPreferencesKey("personal_habits_imported")
         val HANDBOOK_NOTES_SEEDED = booleanPreferencesKey("handbook_notes_seeded")
         val SAMPLE_GOALS_SEEDED = booleanPreferencesKey("sample_goals_seeded")
         val SAMPLE_HABITS_AUTO_SEEDED_V2 = booleanPreferencesKey("sample_habits_auto_seeded_v2")
@@ -159,9 +163,14 @@ class UserPreferencesStore(private val context: Context) {
         val LOGIN_ENABLED = booleanPreferencesKey("login_enabled")
         val LOGIN_USERNAME = stringPreferencesKey("login_username")
         val LOGIN_PASSWORD_HASH = stringPreferencesKey("login_password_hash")
+        val LOCK_PIN_HASH = stringPreferencesKey("lock_pin_hash")
+        val LEGACY_LOCK_PROMPT_DISMISSED = booleanPreferencesKey("legacy_lock_prompt_dismissed")
         val LOGIN_ACCOUNT_CLEARED = booleanPreferencesKey("login_account_cleared")
         val IS_LOGGED_IN = booleanPreferencesKey("is_logged_in")
         val BIOMETRIC_UNLOCK_ENABLED = booleanPreferencesKey("biometric_unlock_enabled")
+        val ADVANCED_FEATURES_ENABLED = booleanPreferencesKey("advanced_features_enabled")
+        val NOTIFIED_ROOT_HABIT_IDS = stringPreferencesKey("notified_root_habit_ids")
+        val OVER_SEVEN_SUGGESTION_DISMISSED = booleanPreferencesKey("over_seven_suggestion_dismissed")
         val PERSONAL_MANIFESTO = stringPreferencesKey("personal_manifesto")
         val HABIT_SORT_ORDER_IDS = stringPreferencesKey("habit_sort_order_ids")
         val PERSISTENT_REPEAT_NOTIFICATIONS = booleanPreferencesKey("persistent_repeat_notifications")
@@ -200,7 +209,6 @@ class UserPreferencesStore(private val context: Context) {
             autoBackupEnabled = prefs[Keys.AUTO_BACKUP_ENABLED] ?: true,
             lastBackupAtMillis = prefs[Keys.LAST_BACKUP_AT] ?: 0L,
             initialSampleHandled = prefs[Keys.INITIAL_SAMPLE_HANDLED] ?: false,
-            personalHabitsImported = prefs[Keys.PERSONAL_HABITS_IMPORTED] ?: false,
             handbookNotesSeeded = prefs[Keys.HANDBOOK_NOTES_SEEDED] ?: false,
             sampleGoalsSeeded = prefs[Keys.SAMPLE_GOALS_SEEDED] ?: false,
             sampleHabitsAutoSeededV2 = prefs[Keys.SAMPLE_HABITS_AUTO_SEEDED_V2] ?: false,
@@ -218,23 +226,43 @@ class UserPreferencesStore(private val context: Context) {
                 .toSet(),
             transition1730Enabled = prefs[Keys.TRANSITION_1730_ENABLED] ?: false,
             transition2230Enabled = prefs[Keys.TRANSITION_2230_ENABLED] ?: false,
-            loginEnabled = when {
-                !prefs[Keys.LOGIN_PASSWORD_HASH].isNullOrBlank() -> prefs[Keys.LOGIN_ENABLED] ?: true
-                prefs[Keys.LOGIN_ACCOUNT_CLEARED] == true -> false
-                else -> true
+            loginEnabled = run {
+                val explicit = prefs[Keys.LOGIN_ENABLED]
+                val hasPin = !prefs[Keys.LOCK_PIN_HASH].isNullOrBlank()
+                val hasLegacyPass = !prefs[Keys.LOGIN_PASSWORD_HASH].isNullOrBlank()
+                val bio = prefs[Keys.BIOMETRIC_UNLOCK_ENABLED] ?: false
+                when {
+                    explicit != null -> explicit
+                    hasPin || bio || (hasLegacyPass && prefs[Keys.LOGIN_ACCOUNT_CLEARED] != true) -> true
+                    else -> false
+                }
             },
-            loginUsername = when {
-                !prefs[Keys.LOGIN_PASSWORD_HASH].isNullOrBlank() -> prefs[Keys.LOGIN_USERNAME] ?: ""
-                prefs[Keys.LOGIN_ACCOUNT_CLEARED] == true -> ""
-                else -> DEFAULT_LOGIN_USERNAME
+            loginUsername = prefs[Keys.LOGIN_USERNAME] ?: "",
+            loginPasswordHash = prefs[Keys.LOGIN_PASSWORD_HASH] ?: "",
+            lockPinHash = prefs[Keys.LOCK_PIN_HASH] ?: "",
+            isLegacyPasswordLock = run {
+                val legacyPass = !prefs[Keys.LOGIN_PASSWORD_HASH].isNullOrBlank()
+                val hasPin = !prefs[Keys.LOCK_PIN_HASH].isNullOrBlank()
+                val bio = prefs[Keys.BIOMETRIC_UNLOCK_ENABLED] ?: false
+                val explicitEnabled = prefs[Keys.LOGIN_ENABLED] ?: (legacyPass && prefs[Keys.LOGIN_ACCOUNT_CLEARED] != true)
+                explicitEnabled && legacyPass && !hasPin && !bio
             },
-            loginPasswordHash = when {
-                !prefs[Keys.LOGIN_PASSWORD_HASH].isNullOrBlank() -> prefs[Keys.LOGIN_PASSWORD_HASH].orEmpty()
-                prefs[Keys.LOGIN_ACCOUNT_CLEARED] == true -> ""
-                else -> DEFAULT_LOGIN_VERIFIER
+            legacyLockPromptDismissed = prefs[Keys.LEGACY_LOCK_PROMPT_DISMISSED] ?: false,
+            isLoggedIn = run {
+                val hasPin = !prefs[Keys.LOCK_PIN_HASH].isNullOrBlank()
+                val hasLegacyPass = !prefs[Keys.LOGIN_PASSWORD_HASH].isNullOrBlank()
+                val bio = prefs[Keys.BIOMETRIC_UNLOCK_ENABLED] ?: false
+                val lockEnabled = prefs[Keys.LOGIN_ENABLED]
+                    ?: (hasPin || bio || (hasLegacyPass && prefs[Keys.LOGIN_ACCOUNT_CLEARED] != true))
+                if (!lockEnabled) true else (prefs[Keys.IS_LOGGED_IN] ?: false)
             },
-            isLoggedIn = prefs[Keys.IS_LOGGED_IN] ?: false,
             biometricUnlockEnabled = prefs[Keys.BIOMETRIC_UNLOCK_ENABLED] ?: false,
+            advancedFeaturesEnabled = prefs[Keys.ADVANCED_FEATURES_ENABLED] ?: false,
+            notifiedRootHabitIds = (prefs[Keys.NOTIFIED_ROOT_HABIT_IDS] ?: "")
+                .split(",")
+                .mapNotNull { it.trim().toLongOrNull() }
+                .toSet(),
+            overSevenSuggestionDismissed = prefs[Keys.OVER_SEVEN_SUGGESTION_DISMISSED] ?: false,
             personalManifesto = prefs[Keys.PERSONAL_MANIFESTO] ?: "",
             habitSortOrderIds = (prefs[Keys.HABIT_SORT_ORDER_IDS] ?: "")
                 .split(",")
@@ -310,10 +338,6 @@ class UserPreferencesStore(private val context: Context) {
 
     suspend fun setInitialSampleHandled(handled: Boolean) {
         context.userPreferencesDataStore.edit { it[Keys.INITIAL_SAMPLE_HANDLED] = handled }
-    }
-
-    suspend fun setPersonalHabitsImported(imported: Boolean) {
-        context.userPreferencesDataStore.edit { it[Keys.PERSONAL_HABITS_IMPORTED] = imported }
     }
 
     suspend fun setHandbookNotesSeeded(seeded: Boolean) {
@@ -400,6 +424,35 @@ class UserPreferencesStore(private val context: Context) {
         context.userPreferencesDataStore.edit { it[Keys.TRANSITION_2230_ENABLED] = enabled }
     }
 
+    suspend fun setAdvancedFeaturesEnabled(enabled: Boolean) {
+        context.userPreferencesDataStore.edit { it[Keys.ADVANCED_FEATURES_ENABLED] = enabled }
+    }
+
+    suspend fun setupPinLock(pin: String) {
+        val cleanPin = pin.trim()
+        require(cleanPin.length in 4..6 && cleanPin.all { it.isDigit() }) {
+            "PIN 4 ile 6 haneli rakamlardan oluşmalıdır."
+        }
+        val hash = hashPassword("pin_lock", cleanPin)
+        context.userPreferencesDataStore.edit {
+            it[Keys.LOCK_PIN_HASH] = hash
+            it[Keys.LOGIN_ENABLED] = true
+            it[Keys.LOGIN_USERNAME] = ""
+            it[Keys.LOGIN_PASSWORD_HASH] = ""
+            it[Keys.LOGIN_ACCOUNT_CLEARED] = false
+            it[Keys.IS_LOGGED_IN] = true
+        }
+    }
+
+    suspend fun enableBiometricLockOnly() {
+        context.userPreferencesDataStore.edit {
+            it[Keys.LOGIN_ENABLED] = true
+            it[Keys.BIOMETRIC_UNLOCK_ENABLED] = true
+            it[Keys.LOGIN_ACCOUNT_CLEARED] = false
+            it[Keys.IS_LOGGED_IN] = true
+        }
+    }
+
     suspend fun setupLoginAccount(username: String, password: String) {
         val cleanUser = username.trim()
         val hash = hashPassword(cleanUser, password)
@@ -414,11 +467,6 @@ class UserPreferencesStore(private val context: Context) {
 
     suspend fun setLoggedIn(loggedIn: Boolean) {
         context.userPreferencesDataStore.edit {
-            if (loggedIn && it[Keys.LOGIN_PASSWORD_HASH].isNullOrBlank() && it[Keys.LOGIN_ACCOUNT_CLEARED] != true) {
-                it[Keys.LOGIN_USERNAME] = DEFAULT_LOGIN_USERNAME
-                it[Keys.LOGIN_PASSWORD_HASH] = DEFAULT_LOGIN_VERIFIER
-                it[Keys.LOGIN_ENABLED] = true
-            }
             it[Keys.IS_LOGGED_IN] = loggedIn
         }
     }
@@ -440,9 +488,34 @@ class UserPreferencesStore(private val context: Context) {
             it[Keys.LOGIN_ENABLED] = false
             it[Keys.LOGIN_USERNAME] = ""
             it[Keys.LOGIN_PASSWORD_HASH] = ""
+            it[Keys.LOCK_PIN_HASH] = ""
             it[Keys.LOGIN_ACCOUNT_CLEARED] = true
-            it[Keys.IS_LOGGED_IN] = false
+            it[Keys.IS_LOGGED_IN] = true
             it[Keys.BIOMETRIC_UNLOCK_ENABLED] = false
+            it[Keys.LEGACY_LOCK_PROMPT_DISMISSED] = true
+        }
+    }
+
+    suspend fun dismissLegacyLockPrompt() {
+        context.userPreferencesDataStore.edit {
+            it[Keys.LEGACY_LOCK_PROMPT_DISMISSED] = true
+        }
+    }
+
+    suspend fun markRootHabitNotified(habitId: Long) {
+        context.userPreferencesDataStore.edit { prefs ->
+            val current = (prefs[Keys.NOTIFIED_ROOT_HABIT_IDS] ?: "")
+                .split(",")
+                .mapNotNull { it.trim().toLongOrNull() }
+                .toMutableSet()
+            current.add(habitId)
+            prefs[Keys.NOTIFIED_ROOT_HABIT_IDS] = current.sorted().joinToString(",")
+        }
+    }
+
+    suspend fun dismissOverSevenSuggestion() {
+        context.userPreferencesDataStore.edit {
+            it[Keys.OVER_SEVEN_SUGGESTION_DISMISSED] = true
         }
     }
 
@@ -559,11 +632,13 @@ class UserPreferencesStore(private val context: Context) {
     }
 
     companion object {
-        const val DEFAULT_LOGIN_USERNAME = "yunuskyya"
         private const val PBKDF2_PREFIX = "pbkdf2_v2"
         private const val PBKDF2_ITERATIONS = 120_000
-        private const val DEFAULT_LOGIN_VERIFIER =
-            "pbkdf2_v2:120000:9e427d408e1a7534aaee47ec0c4fc8d1:dcee937d8e31fc076f8ef2f75417d7eb53c7d42de2965ce7f62d1d2c03261655"
+
+        fun verifyPin(pin: String, storedHash: String): Boolean {
+            if (storedHash.isBlank()) return false
+            return verifyPassword("pin_lock", pin.trim(), storedHash)
+        }
 
         fun hashPassword(username: String, password: String): String {
             val normalizedUser = username.trim().lowercase()

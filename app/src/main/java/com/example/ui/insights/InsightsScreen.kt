@@ -83,6 +83,7 @@ fun InsightsScreen(
     viewModel: InsightsViewModel,
     onNavigateBack: () -> Unit,
     onOpenHabitDetail: (Long) -> Unit,
+    advancedFeaturesEnabled: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -164,8 +165,8 @@ fun InsightsScreen(
                         )
                     }
 
-                    // 1B. YILLIK KIMLIK IZ HARITASI
-                    if (summary.yearlyHeatmap.isNotEmpty()) {
+                    // 1B. YILLIK KIMLIK IZ HARITASI (Gelismis)
+                    if (advancedFeaturesEnabled && summary.yearlyHeatmap.isNotEmpty()) {
                         item(key = "yearly_heatmap") {
                             YearlyIdentityHeatmapCard(days = summary.yearlyHeatmap)
                         }
@@ -206,11 +207,13 @@ fun InsightsScreen(
                         }
                     }
 
-                    // 4. CAPRAZ ANALIZLER (RUH HALI, UYKU, FARKINDALIK GRAFIKLERI)
-                    item(key = "cross_metric_analytics") {
-                        CrossMetricCorrelationCard(
-                            crossMetrics = summary.crossMetrics
-                        )
+                    // 4. CAPRAZ ANALIZLER (RUH HALI, UYKU, FARKINDALIK GRAFIKLERI - Gelismis)
+                    if (advancedFeaturesEnabled) {
+                        item(key = "cross_metric_analytics") {
+                            CrossMetricCorrelationCard(
+                                crossMetrics = summary.crossMetrics
+                            )
+                        }
                     }
 
                     // 5. ALISKANLIKLAR ARASI KORELASYON & TETIKLEYICILER

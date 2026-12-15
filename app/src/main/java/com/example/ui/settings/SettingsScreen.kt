@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteForever
@@ -45,6 +46,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -99,6 +101,7 @@ fun SettingsScreen(
     onOpenAllDataHub: () -> Unit = {},
     onOpenInsights: () -> Unit = {},
     onOpenWeeklySummary: () -> Unit = {},
+    onNavigateBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
@@ -110,6 +113,8 @@ fun SettingsScreen(
     val reflections by viewModel.allReflections.collectAsStateWithLifecycle()
     val archivedHabits by viewModel.archivedHabits.collectAsStateWithLifecycle()
     val localImportFiles by viewModel.localImportFiles.collectAsStateWithLifecycle()
+    val localBackups by viewModel.localBackups.collectAsStateWithLifecycle()
+    val importMergeMode by viewModel.importMergeMode.collectAsStateWithLifecycle()
     val isBackupBusy by viewModel.isBackupBusy.collectAsStateWithLifecycle()
     val statusMsg by viewModel.statusMessage.collectAsStateWithLifecycle()
 
@@ -181,6 +186,7 @@ fun SettingsScreen(
 
     val launchSafeSaveTemplate: () -> Unit = {
         val saveErr = runCatching {
+            com.example.ui.security.AppLockTimeoutPolicy.markExternalFlowLaunching()
             saveTemplateLauncher.launch(
                 com.example.domain.export.UnifiedExcelManager.suggestedTemplateFileName()
             )
@@ -222,6 +228,17 @@ fun SettingsScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    if (onNavigateBack != null) {
+                        IconButton(
+                            onClick = onNavigateBack,
+                            modifier = Modifier.testTag("settings_back_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Geri dön"
+                            )
+                        }
+                    }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = stringResource(R.string.settings_title),
@@ -271,11 +288,7 @@ fun SettingsScreen(
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
-                                text = if (prefs.loginEnabled && prefs.loginUsername.isNotBlank()) {
-                                    "@${prefs.loginUsername}"
-                                } else {
-                                    "Giriş Kur"
-                                },
+                                text = if (prefs.loginEnabled) "Kilit Açık" else "Kilit Kapalı",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
@@ -328,6 +341,13 @@ fun SettingsScreen(
                             onSelectCardStyle = viewModel::setCardDesignStyle
                         )
                     }
+
+                    item(key = "advanced_features_toggle") {
+                        AdvancedFeaturesCard(
+                            enabled = prefs.advancedFeaturesEnabled,
+                            onToggle = viewModel::setAdvancedFeaturesEnabled
+                        )
+                    }
                 }
 
                 SettingsSectionTab.ACCOUNT -> {
@@ -350,7 +370,13 @@ fun SettingsScreen(
                             onDisableLoginAccount = viewModel::disableLoginAccount,
                             onToggleScreenPrivacy = viewModel::setScreenPrivacy,
                             biometricUnlockEnabled = prefs.biometricUnlockEnabled,
-                            onToggleBiometricUnlock = viewModel::setBiometricUnlockEnabled
+                            onToggleBiometricUnlock = viewModel::setBiometricUnlockEnabled,
+                            isLegacyPasswordLock = prefs.isLegacyPasswordLock,
+                            legacyLockPromptDismissed = prefs.legacyLockPromptDismissed,
+                            lockPinHash = prefs.lockPinHash,
+                            onSetupPinLock = viewModel::setupPinLock,
+                            onEnableBiometricLockOnly = viewModel::enableBiometricLockOnly,
+                            onDismissLegacyPrompt = viewModel::dismissLegacyLockPrompt
                         )
                     }
                 }
@@ -420,31 +446,51 @@ fun SettingsScreen(
                 }
 
                 SettingsSectionTab.DATA -> {
-                    item(key = "unified_data_viewer") {
-                        UnifiedDataHubCard(
-                            habitLogsCount = habitLogs.size,
-                            notesCount = personalNotes.size + reflections.size,
-                            awarenessCount = awarenessEntries.size,
-                            onOpenAllDataHub = onOpenAllDataHub,
-                            onOpenInsights = onOpenInsights
+                    item(key = "phone_backup_card") {
+                        PhoneBackupCard(
+                            autoBackupEnabled = prefs.autoBackupEnabled,
+                            lastBackupAtMillis = prefs.lastBackupAtMillis,
+                            localBackups = localBackups,
+                            isBusy = isBackupBusy,
+                            onToggleAutoBackup = viewModel::setAutoBackupEnabled,
+                            onCreateLocalBackupNow = viewModel::createLocalPhoneBackupNow,
+                            onExportToUri = viewModel::exportBackupToPhoneUri,
+                            onRestoreFromUri = viewModel::restoreFromPhoneUri,
+                            onRestoreFromLocal = viewModel::restoreFromLocalBackup,
+                            onDeleteLocal = viewModel::deleteLocalBackup,
+                            onShareError = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
                         )
                     }
 
-                    item(key = "single_data_export") {
-                        SingleDataExportCard(
+                    item(key = "archive_device_migration") {
+                        ArchiveDeviceMigrationCard(
                             totalRecords = habitLogs.size + personalNotes.size + reflections.size + awarenessEntries.size,
                             isBusy = isBackupBusy,
-                            onExportAll = { viewModel.exportAllDataToExcel(context) }
+                            mergeMode = importMergeMode,
+                            onExportAll = { viewModel.exportAllDataToExcel(context) },
+                            onOpenImportHub = openImportHub,
+                            onPickSaveTemplate = launchSafeSaveTemplate
                         )
                     }
 
-                    item(key = "excel_import") {
-                        ExcelImportCard(
-                            isBusy = isBackupBusy,
-                            onOpenImportHub = openImportHub,
-                            onImportBundledNow = viewModel::importBundledPreviousDataNow,
-                            onPickSaveTemplate = launchSafeSaveTemplate
+                    item(key = "sample_data_management") {
+                        SampleDataManagementCard(
+                            onLoadSampleData = viewModel::loadSampleDataNow,
+                            onRemoveSampleData = viewModel::removeSampleDataNow,
+                            onClearAllData = viewModel::clearAllUserDataNow
                         )
+                    }
+
+                    if (prefs.advancedFeaturesEnabled) {
+                        item(key = "unified_data_viewer") {
+                            UnifiedDataHubCard(
+                                habitLogsCount = habitLogs.size,
+                                notesCount = personalNotes.size + reflections.size,
+                                awarenessCount = awarenessEntries.size,
+                                onOpenAllDataHub = onOpenAllDataHub,
+                                onOpenInsights = onOpenInsights
+                            )
+                        }
                     }
 
                     item(key = "archived_habits") {
@@ -506,12 +552,55 @@ fun SettingsScreen(
             isBusy = isBackupBusy,
             localFiles = localImportFiles,
             pickerUnavailableReason = pickerUnavailableReason,
+            mergeMode = importMergeMode,
+            onSelectMergeMode = viewModel::setImportMergeMode,
             onPickSystemFile = launchSafeImportPicker,
-            onImportBundledData = viewModel::importBundledPreviousDataNow,
             onImportRawText = viewModel::importRawPastedText,
             onImportLocalFile = viewModel::importLocalFile,
             onDismiss = { showImportHubSheet = false }
         )
+    }
+}
+
+@Composable
+private fun AdvancedFeaturesCard(
+    enabled: Boolean,
+    onToggle: (Boolean) -> Unit
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        shape = RoundedCornerShape(22.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("settings_advanced_features_card")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "Gelişmiş Özellikler",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = "Renk paletleri, kart düzenleri, Plan & Hedefler, yıllık ısı haritası, çapraz grafikler, arama ve odak sayacını gösterir. Kapatınca hiçbir veri silinmez.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Switch(
+                checked = enabled,
+                onCheckedChange = onToggle,
+                modifier = Modifier.testTag("settings_advanced_features_switch")
+            )
+        }
     }
 }
 
@@ -851,81 +940,21 @@ private fun UnifiedDataHubCard(
 }
 
 @Composable
-private fun SingleDataExportCard(
+private fun ArchiveDeviceMigrationCard(
     totalRecords: Int,
     isBusy: Boolean,
-    onExportAll: () -> Unit
-) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        shape = RoundedCornerShape(22.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Download,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    text = "Verileri Dışa Aktar",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-            Text(
-                text = "Alışkanlıklar, notlar ve farkındalık verilerinin tamamı tek Excel (CSV) dosyası olarak indirilir.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Button(
-                onClick = onExportAll,
-                enabled = !isBusy,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("settings_export_all_data_btn")
-            ) {
-                if (isBusy) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onPrimary
-                    )
-                } else {
-                    Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                }
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    if (totalRecords > 0) "Verileri İndir / Dışa Aktar ($totalRecords kayıt)"
-                    else "Verileri İndir / Dışa Aktar"
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ExcelImportCard(
-    isBusy: Boolean,
+    mergeMode: com.example.domain.export.ImportMergeMode,
+    onExportAll: () -> Unit,
     onOpenImportHub: () -> Unit,
-    onImportBundledNow: () -> Unit,
     onPickSaveTemplate: () -> Unit
 ) {
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         shape = RoundedCornerShape(22.dp),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("settings_archive_migration_card")
     ) {
         Column(
             modifier = Modifier.padding(18.dp),
@@ -938,19 +967,35 @@ private fun ExcelImportCard(
                 Icon(
                     imageVector = Icons.Rounded.UploadFile,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.secondary
+                    tint = MaterialTheme.colorScheme.primary
                 )
                 Text(
-                    text = "Excel / CSV / Yedek Yükle",
+                    text = "Arşiv / Cihaz Taşıma (CSV & JSON)",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold
                 )
             }
             Text(
-                text = "Dosyadan (.csv, .xlsx, .json), panodan yapıştırarak veya önceki sürüm verilerini tek dokunuşla doğrudan içeri aktarabilirsin.",
+                text = "Günlük kullanımda dosya gerekmez. Arşivlemek veya yeni cihaza geçmek için tüm verilerini CSV olarak dışa aktarabilir ya da içe aktarabilirsin.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+
+            Button(
+                onClick = onExportAll,
+                enabled = !isBusy,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_export_all_data_btn")
+            ) {
+                Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    if (totalRecords > 0) "Tüm Verileri CSV Dışa Aktar ($totalRecords kayıt)"
+                    else "Tüm Verileri CSV Dışa Aktar"
+                )
+            }
 
             FilledTonalButton(
                 onClick = onOpenImportHub,
@@ -960,29 +1005,14 @@ private fun ExcelImportCard(
                     .fillMaxWidth()
                     .testTag("settings_import_excel_btn")
             ) {
-                if (isBusy) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp
-                    )
+                val modeLabel = if (mergeMode == com.example.domain.export.ImportMergeMode.ADD_SKIP_EXISTING) {
+                    "Ekle (Atla)"
                 } else {
-                    Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                    "Değiştir (Yedekle)"
                 }
+                Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(if (isBusy) "Veriler Yükleniyor..." else "Veri Yükle (Dosya / Metin / Yedek)")
-            }
-
-            OutlinedButton(
-                onClick = onImportBundledNow,
-                enabled = !isBusy,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("settings_import_bundled_now_btn")
-            ) {
-                Icon(Icons.Rounded.TableChart, contentDescription = null, modifier = Modifier.size(17.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Önceki Sürüm Verilerini Şimdi Yükle")
+                Text(if (isBusy) "Veriler Yükleniyor..." else "CSV / JSON Veri Yükle · $modeLabel")
             }
 
             TextButton(
@@ -994,7 +1024,7 @@ private fun ExcelImportCard(
             ) {
                 Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Örnek Excel (CSV) Şablonunu İndir")
+                Text("Örnek CSV Şablonu İndir")
             }
         }
     }

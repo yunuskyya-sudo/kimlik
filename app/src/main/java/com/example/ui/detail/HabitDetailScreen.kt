@@ -126,6 +126,7 @@ fun HabitDetailScreen(
     onOpenInsights: () -> Unit = {},
     personalManifesto: String = "",
     onSavePersonalManifesto: ((String) -> Unit)? = null,
+    advancedFeaturesEnabled: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -574,15 +575,17 @@ fun HabitDetailScreen(
                         }
 
                         else -> {
-                            // SISTEM: Odak zamanlayici + Itici nedenler + 4 Yasa + Farkindalik kayitlari
-                            item(key = "focus_timer") {
-                                HabitFocusTimerCard(
-                                    habit = detail.habit,
-                                    onCompleteTimerSession = { elapsedMinutes ->
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        viewModel.logFocusTimerSession(elapsedMinutes)
-                                    }
-                                )
+                            // SISTEM: Odak zamanlayici (Gelismis) + Itici nedenler + 4 Yasa + Farkindalik kayitlari
+                            if (advancedFeaturesEnabled) {
+                                item(key = "focus_timer") {
+                                    HabitFocusTimerCard(
+                                        habit = detail.habit,
+                                        onCompleteTimerSession = { elapsedMinutes ->
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            viewModel.logFocusTimerSession(elapsedMinutes)
+                                        }
+                                    )
+                                }
                             }
 
                             item(key = "driving_reasons") {

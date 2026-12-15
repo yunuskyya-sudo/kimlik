@@ -4,6 +4,7 @@ object NavRoutes {
     const val ONBOARDING = "onboarding"
     const val TODAY = "today"
     const val PLAN_NOTES = "plan_notes"
+    const val ME = "me"
     const val INSIGHTS = "insights"
     const val AWARENESS = "awareness"
     const val HABIT_WIZARD = "habit_wizard"

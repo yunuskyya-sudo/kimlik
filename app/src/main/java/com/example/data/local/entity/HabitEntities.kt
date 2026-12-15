@@ -74,7 +74,8 @@ data class HabitEntity(
     val isArchived: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
     val pauseStartEpochDay: Long? = null, // Tatil/ara modu baslangic gunu (dahil)
-    val pauseEndEpochDay: Long? = null    // Tatil/ara modu bitis gunu (dahil; null = suresiz duraklatildi)
+    val pauseEndEpochDay: Long? = null,   // Tatil/ara modu bitis gunu (dahil; null = suresiz duraklatildi)
+    val queuePosition: Int? = null        // null = aktif aliskanlik, >= 1 = Siradaki bekleme listesi
 ) {
     val isWeekdaysOnly: Boolean
         get() = (activeDaysMask and ALL_DAYS_MASK) == WEEKDAYS_MASK

@@ -79,21 +79,6 @@ class AppContainer(private val application: Application) {
         return seeded
     }
 
-    suspend fun importBundledPersonalHabits(
-        removeGenericSamplesFirst: Boolean = true
-    ): Result<com.example.data.local.CsvImportResult> {
-        val result = com.example.data.local.PersonalHabitsCsvImporter.importBundledPersonalHabits(
-            context = application,
-            database = database,
-            removeGenericSamplesFirst = removeGenericSamplesFirst
-        )
-        if (result.isSuccess) {
-            preferencesStore.setPersonalHabitsImported(true)
-            preferencesStore.setInitialSampleHandled(true)
-        }
-        return result
-    }
-
     suspend fun removeOnlySampleData(): com.example.data.local.SampleDataSeeder.SampleRemovalResult {
         preferencesStore.setInitialSampleHandled(true)
         val result = com.example.data.local.SampleDataSeeder.removeOnlySampleData(database)
@@ -108,8 +93,19 @@ class AppContainer(private val application: Application) {
     }
 
     suspend fun importExcelFromUri(
-        uri: android.net.Uri
+        uri: android.net.Uri,
+        mergeMode: com.example.domain.export.ImportMergeMode = com.example.domain.export.ImportMergeMode.ADD_SKIP_EXISTING
     ): Result<com.example.domain.export.ExcelImportSummary> {
+        if (mergeMode == com.example.domain.export.ImportMergeMode.REPLACE_WITH_BACKUP) {
+            val backupRes = createLocalPhoneBackup(isAutomatic = false)
+            if (backupRes.isFailure) {
+                return Result.failure(
+                    backupRes.exceptionOrNull()
+                        ?: IllegalStateException("Değiştirme öncesi otomatik yedek oluşturulamadı.")
+                )
+            }
+        }
+
         val jsonHandled = runCatching {
             val bytes = com.example.domain.export.UnifiedExcelManager.readUriBytesSafely(application, uri)
             if (com.example.domain.export.UnifiedExcelManager.looksLikeJsonBackup(bytes)) {
@@ -135,7 +131,8 @@ class AppContainer(private val application: Application) {
         val result = jsonHandled ?: com.example.domain.export.UnifiedExcelManager.importFromUri(
             context = application,
             uri = uri,
-            database = database
+            database = database,
+            mergeMode = mergeMode
         )
         if (result.isSuccess) {
             runCatching { triggerWidgetUpdate() }
@@ -144,29 +141,22 @@ class AppContainer(private val application: Application) {
         return result
     }
 
-    suspend fun importBundledPreviousVersionData(): Result<com.example.domain.export.ExcelImportSummary> {
-        val result = runCatching {
-            val csvText = com.example.domain.export.UnifiedExcelManager.buildSampleExcelTemplateCsv(application)
-            com.example.domain.export.UnifiedExcelManager.importFromCsvText(
-                database = database,
-                csvText = csvText
-            )
-        }
-        if (result.isSuccess) {
-            preferencesStore.setPersonalHabitsImported(true)
-            preferencesStore.setInitialSampleHandled(true)
-            runCatching { triggerWidgetUpdate() }
-            runCatching { triggerReschedule() }
-        }
-        return result
-    }
-
     suspend fun importFromRawText(
-        rawText: String
+        rawText: String,
+        mergeMode: com.example.domain.export.ImportMergeMode = com.example.domain.export.ImportMergeMode.ADD_SKIP_EXISTING
     ): Result<com.example.domain.export.ExcelImportSummary> {
         val trimmed = rawText.removePrefix("\uFEFF").trim()
         if (trimmed.isBlank()) {
             return Result.failure(IllegalArgumentException("Yüklenecek veri metni boş."))
+        }
+        if (mergeMode == com.example.domain.export.ImportMergeMode.REPLACE_WITH_BACKUP) {
+            val backupRes = createLocalPhoneBackup(isAutomatic = false)
+            if (backupRes.isFailure) {
+                return Result.failure(
+                    backupRes.exceptionOrNull()
+                        ?: IllegalStateException("Değiştirme öncesi otomatik yedek oluşturulamadı.")
+                )
+            }
         }
         val bytes = trimmed.toByteArray(Charsets.UTF_8)
         val result = if (com.example.domain.export.UnifiedExcelManager.looksLikeJsonBackup(bytes)) {
@@ -187,7 +177,8 @@ class AppContainer(private val application: Application) {
             runCatching {
                 com.example.domain.export.UnifiedExcelManager.importFromCsvText(
                     database = database,
-                    csvText = trimmed
+                    csvText = trimmed,
+                    mergeMode = mergeMode
                 )
             }
         }
@@ -199,8 +190,18 @@ class AppContainer(private val application: Application) {
     }
 
     suspend fun importFromLocalFile(
-        file: java.io.File
+        file: java.io.File,
+        mergeMode: com.example.domain.export.ImportMergeMode = com.example.domain.export.ImportMergeMode.ADD_SKIP_EXISTING
     ): Result<com.example.domain.export.ExcelImportSummary> {
+        if (mergeMode == com.example.domain.export.ImportMergeMode.REPLACE_WITH_BACKUP) {
+            val backupRes = createLocalPhoneBackup(isAutomatic = false)
+            if (backupRes.isFailure) {
+                return Result.failure(
+                    backupRes.exceptionOrNull()
+                        ?: IllegalStateException("Değiştirme öncesi otomatik yedek oluşturulamadı.")
+                )
+            }
+        }
         val jsonHandled = runCatching {
             val bytes = file.readBytes()
             if (com.example.domain.export.UnifiedExcelManager.looksLikeJsonBackup(bytes)) {
@@ -224,7 +225,8 @@ class AppContainer(private val application: Application) {
 
         val result = jsonHandled ?: com.example.domain.export.UnifiedExcelManager.importFromFile(
             file = file,
-            database = database
+            database = database,
+            mergeMode = mergeMode
         )
         if (result.isSuccess) {
             runCatching { triggerWidgetUpdate() }
@@ -330,24 +332,6 @@ class KimlikIzApplication : Application() {
         appScope.launch {
             DefaultCatalogSeeder.seedIfNeeded(container.database)
             val prefs = container.preferencesStore.preferencesFlow.first()
-            if (!prefs.sampleHabitsAutoSeededV2) {
-                if (container.database.habitDao().countActiveHabits() == 0) {
-                    com.example.data.local.SampleDataSeeder.seedSampleData(
-                        database = container.database,
-                        onlyIfEmpty = false
-                    )
-                    container.preferencesStore.setInitialSampleHandled(true)
-                }
-                container.preferencesStore.setSampleHabitsAutoSeededV2(true)
-            }
-            if (!prefs.sampleGoalsSeeded) {
-                com.example.data.local.SampleGoalsSeeder.seedIfNeeded(container.database)
-                container.preferencesStore.setSampleGoalsSeeded(true)
-            }
-            if (!prefs.protocolContentSeededV1) {
-                com.example.data.local.ProtocolMigrationSeeder.seedIfNeeded(container.database)
-                container.preferencesStore.setProtocolContentSeededV1(true)
-            }
             if (prefs.autoBackupEnabled) {
                 com.example.domain.backup.AutoLocalBackupWorker.ensureDailyPeriodic(this@KimlikIzApplication)
             }

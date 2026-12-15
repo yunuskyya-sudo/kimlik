@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -29,10 +30,12 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.LocalFireDepartment
@@ -51,6 +54,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FloatingActionButton
@@ -61,10 +65,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -92,6 +98,7 @@ import com.example.domain.model.ChainCellState
 import com.example.domain.model.GoldilocksSuggestion
 import com.example.domain.model.HabitDashboardItem
 import com.example.domain.model.LocalDayHelper
+import com.example.domain.model.NowCardState
 import com.example.ui.components.HabitChainCalendar
 import com.example.ui.components.HabitIconBadge
 import com.example.ui.components.HabitIconCatalog
@@ -108,6 +115,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TodayScreen(
     viewModel: TodayViewModel,
@@ -125,11 +133,13 @@ fun TodayScreen(
     val rewardVaultEntries by viewModel.rewardVaultEntries.collectAsStateWithLifecycle()
     val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
+    val advanced = state.preferences.advancedFeaturesEnabled
     var showRankRoadmap by remember { mutableStateOf(false) }
     var showHabitAudit by remember { mutableStateOf(false) }
     var showMilestonesSheet by remember { mutableStateOf(false) }
     var showArchivedHabitsSheet by remember { mutableStateOf(false) }
     var showRoutineSheet by remember { mutableStateOf(false) }
+    var showPastDaysSheet by remember { mutableStateOf(false) }
     var numericDialogHabit by remember { mutableStateOf<HabitDashboardItem?>(null) }
     var quickCheckInHabitId by remember { mutableStateOf<Long?>(null) }
     var isReorderMode by remember { mutableStateOf(false) }
@@ -140,138 +150,241 @@ fun TodayScreen(
         }
     }
 
-    val todayFormatted = remember {
-        SimpleDateFormat("d MMMM, EEEE", Locale.forLanguageTag("tr-TR")).format(Date())
+    val headerDateLabel = remember(state.selectedDateEpochDay, state.todayEpochDay) {
+        if (state.selectedDateEpochDay == state.todayEpochDay) {
+            SimpleDateFormat("d MMMM, EEEE", Locale.forLanguageTag("tr-TR")).format(Date())
+        } else {
+            LocalDayHelper.formatEpochDayFull(state.selectedDateEpochDay)
+        }
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            LazyColumn(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .widthIn(max = 640.dp),
-                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 84.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val compactHero = maxHeight < 760.dp
+
+        Box(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Sade Editorial Ust Baslik
-                item(key = "editorial_header") {
-                    TodayEditorialHeader(
-                        dateLabel = todayFormatted,
-                        currentLayoutStyle = state.preferences.habitLayoutStyle,
-                        archivedCount = state.archivedHabits.size,
-                        canReorder = state.habits.size > 1,
-                        isReorderMode = isReorderMode,
-                        onOpenMilestones = { showMilestonesSheet = true },
-                        onOpenArchivedHabits = { showArchivedHabitsSheet = true },
-                        onOpenGlobalSearch = onOpenGlobalSearch,
-                        onOpenRoutines = { showRoutineSheet = true },
-                        onOpenInsights = onOpenInsights,
-                        onOpenUrge = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            viewModel.openGeneralUrgeDelay()
-                        },
-                        onSelectLayoutStyle = { style ->
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            viewModel.setHabitLayoutStyle(style)
-                        },
-                        onToggleReorder = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            isReorderMode = !isReorderMode
-                        }
-                    )
-                }
-
-                // Dusup yeniden yukselince gosterilen sade "Geri dondun" banner'i
-                state.comebackBannerStageTitle?.let { stageTitle ->
-                    item(key = "stage_comeback_banner") {
-                        StageComebackBanner(
-                            stageTitle = stageTitle,
-                            onDismiss = viewModel::dismissComebackBanner
-                        )
-                    }
-                }
-
-                // Tek odakli "Bir sonraki evre" karti (dokununca IdentityLevelPanelSheet acilir)
-                item(key = "identity_hero") {
-                    NextStageHeroCard(
-                        evolution = state.evolution,
-                        forecast = state.nextStageForecast,
-                        showFullDayBadge = state.showFullDayBadgeToday,
-                        onOpenRoadmap = { showRankRoadmap = true }
-                    )
-                }
-
-                if (state.habits.isEmpty()) {
-                    item(key = "empty_habits") {
-                        EmptyHabitsCard(
-                            onCreateHabit = onOpenHabitWizard,
-                            onLoadSampleData = viewModel::loadSampleData
-                        )
-                    }
-                } else if (isReorderMode) {
-                    item(key = "reorder_mode_banner") {
-                        Surface(
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                            shape = MaterialTheme.shapes.large,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
-                            modifier = Modifier.fillMaxWidth()
+                if (state.isEditingPastDay) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("today_past_day_banner")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 640.dp)
+                                .padding(horizontal = 18.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Row(
+                            Text(
+                                text = "${LocalDayHelper.formatEpochDayShort(state.selectedDateEpochDay)} düzenleniyor",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(
+                                onClick = { viewModel.returnToToday() },
+                                modifier = Modifier.testTag("today_return_to_today_btn")
+                            ) {
+                                Text("Bugüne dön", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .widthIn(max = 640.dp),
+                    contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 84.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    // Sade Editorial Ust Baslik
+                    item(key = "editorial_header") {
+                        TodayEditorialHeader(
+                            dateLabel = headerDateLabel,
+                            advancedFeaturesEnabled = advanced,
+                            isEditingPastDay = state.isEditingPastDay,
+                            currentLayoutStyle = state.preferences.habitLayoutStyle,
+                            archivedCount = state.archivedHabits.size,
+                            canReorder = state.habits.size > 1,
+                            isReorderMode = isReorderMode,
+                            onOpenPastDaysPicker = { showPastDaysSheet = true },
+                            onOpenMilestones = { showMilestonesSheet = true },
+                            onOpenArchivedHabits = { showArchivedHabitsSheet = true },
+                            onOpenGlobalSearch = onOpenGlobalSearch,
+                            onOpenRoutines = { showRoutineSheet = true },
+                            onOpenInsights = onOpenInsights,
+                            onOpenUrge = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                viewModel.openGeneralUrgeDelay()
+                            },
+                            onSelectLayoutStyle = { style ->
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                viewModel.setHabitLayoutStyle(style)
+                            },
+                            onToggleReorder = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                isReorderMode = !isReorderMode
+                            }
+                        )
+                    }
+
+                    // Dusup yeniden yukselince gosterilen sade "Geri dondun" banner'i
+                    state.comebackBannerStageTitle?.let { stageTitle ->
+                        item(key = "stage_comeback_banner") {
+                            StageComebackBanner(
+                                stageTitle = stageTitle,
+                                onDismiss = viewModel::dismissComebackBanner
+                            )
+                        }
+                    }
+
+                    // Asama 5: Kok kademesine ulasan ilk aliskanlik icin Siradaki terfi karti
+                    state.pendingRootPromotion?.let { prompt ->
+                        item(key = "root_promotion_card") {
+                            Card(
+                                shape = RoundedCornerShape(18.dp),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f)
+                                ),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.4f)),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    .testTag("root_promotion_card")
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.SwapVert,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Sıralama Modu",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = "Tutamaçtan sürükle veya oklarla yerini değiştir.",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                FilledTonalButton(
-                                    onClick = { isReorderMode = false },
-                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                                    modifier = Modifier.testTag("today_reorder_done_btn")
+                                Column(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Text("Bitti")
+                                    Text(
+                                        text = "${prompt.rootHabit.title} oturmaya başladı",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "Sıradaki alışkanlığı açmak ister misin: ${prompt.nextQueuedHabit.title}?",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Button(
+                                            onClick = { viewModel.acceptRootQueuePromotion() },
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                            modifier = Modifier.testTag("root_promotion_accept_btn")
+                                        ) {
+                                            Text("Onayla")
+                                        }
+                                        TextButton(
+                                            onClick = { viewModel.dismissRootQueuePromotion() },
+                                            modifier = Modifier.testTag("root_promotion_dismiss_btn")
+                                        ) {
+                                            Text("Sonra")
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
 
-                    itemsIndexed(
-                        items = state.habits,
-                        key = { _, item -> item.habit.id }
-                    ) { index, item ->
-                        ReorderableHabitRow(
-                            index = index,
-                            totalCount = state.habits.size,
-                            item = item,
-                            onMoveUp = { viewModel.moveHabitOrder(item.habit.id, -1) },
-                            onMoveDown = { viewModel.moveHabitOrder(item.habit.id, 1) },
-                            modifier = Modifier.animateItem()
+                    // Asama 4: "Simdi" karti (gecmis gun duzenlenmiyorsa ve insa aliskanligi varsa)
+                    if (!state.isEditingPastDay && state.nowCardState !is NowCardState.NoBuildHabits) {
+                        item(key = "now_habit_card") {
+                            NowHabitCard(
+                                nowCardState = state.nowCardState,
+                                todaySuccessPercent = state.evolution.todaySuccessPercent,
+                                onDone = viewModel::completeNowHabitFull,
+                                onTwoMinute = viewModel::completeNowHabitTwoMinute
+                            )
+                        }
+                    }
+
+                    // Tek odakli "Bir sonraki evre" karti (dokununca IdentityLevelPanelSheet acilir)
+                    item(key = "identity_hero") {
+                        NextStageHeroCard(
+                            evolution = state.evolution,
+                            forecast = state.nextStageForecast,
+                            showFullDayBadge = state.showFullDayBadgeToday,
+                            onOpenRoadmap = { showRankRoadmap = true },
+                            compact = compactHero
                         )
                     }
-                } else {
-                    when (state.preferences.habitLayoutStyle) {
+
+                    if (state.habits.isEmpty()) {
+                        item(key = "empty_habits") {
+                            EmptyHabitsCard(
+                                onCreateHabit = onOpenHabitWizard,
+                                onLoadSampleData = viewModel::loadSampleData
+                            )
+                        }
+                    } else if (isReorderMode) {
+                        item(key = "reorder_mode_banner") {
+                            Surface(
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                                shape = MaterialTheme.shapes.large,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.SwapVert,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Sıralama Modu",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = "Tutamaçtan sürükle veya oklarla yerini değiştir.",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    FilledTonalButton(
+                                        onClick = { isReorderMode = false },
+                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                                        modifier = Modifier.testTag("today_reorder_done_btn")
+                                    ) {
+                                        Text("Bitti")
+                                    }
+                                }
+                            }
+                        }
+
+                        itemsIndexed(
+                            items = state.habits,
+                            key = { _, item -> item.habit.id }
+                        ) { index, item ->
+                            ReorderableHabitRow(
+                                index = index,
+                                totalCount = state.habits.size,
+                                item = item,
+                                onMoveUp = { viewModel.moveHabitOrder(item.habit.id, -1) },
+                                onMoveDown = { viewModel.moveHabitOrder(item.habit.id, 1) },
+                                modifier = Modifier.animateItem()
+                            )
+                        }
+                    } else {
+                        val effectiveLayoutStyle = if (advanced) state.preferences.habitLayoutStyle else HabitLayoutStyle.DIRECT_INPUT
+                        when (effectiveLayoutStyle) {
                         HabitLayoutStyle.DIRECT_INPUT -> {
                             item(key = "direct_input_header") {
                                 DirectInputListHeader(
@@ -523,17 +636,18 @@ fun TodayScreen(
                 defaultElevation = 3.dp,
                 pressedElevation = 6.dp
             ),
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(horizontal = 16.dp, vertical = 14.dp)
-                .size(48.dp)
-                .testTag("today_add_habit_button")
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Add,
-                contentDescription = stringResource(R.string.today_add_habit),
-                modifier = Modifier.size(22.dp)
-            )
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                    .size(48.dp)
+                    .testTag("today_add_habit_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Add,
+                    contentDescription = stringResource(R.string.today_add_habit),
+                    modifier = Modifier.size(22.dp)
+                )
+            }
         }
     }
 
@@ -683,7 +797,7 @@ fun TodayScreen(
         )
     }
 
-    if (showHabitAudit) {
+    if (showHabitAudit && advanced) {
         HabitAuditSheet(
             allActiveHabits = state.allActiveHabits,
             onAddRecommended = { spec ->
@@ -743,15 +857,98 @@ fun TodayScreen(
             onSavePersonalManifesto = viewModel::setPersonalManifesto
         )
     }
+    if (showPastDaysSheet) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showPastDaysSheet = false },
+            sheetState = sheetState
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "Gün Seç (Son 14 Gün)",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "Geçmiş bir günü seçip alışkanlık kayıtlarını aynı listede düzenleyebilirsin.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(4.dp))
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    contentPadding = PaddingValues(bottom = 24.dp)
+                ) {
+                    items(state.selectableRecentDays, key = { it }) { day ->
+                        val isToday = day == state.todayEpochDay
+                        val isSelected = day == state.selectedDateEpochDay
+                        val label = when {
+                            isToday -> "Bugün · ${LocalDayHelper.formatEpochDayFull(day)}"
+                            day == state.todayEpochDay - 1L -> "Dün · ${LocalDayHelper.formatEpochDayFull(day)}"
+                            else -> LocalDayHelper.formatEpochDayFull(day)
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(
+                                1.dp,
+                                if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable {
+                                    viewModel.selectEditingDate(day)
+                                    showPastDaysSheet = false
+                                }
+                                .testTag("past_day_option_$day")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (isSelected || isToday) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                                )
+                                if (isSelected) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = "Seçili",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
 private fun TodayEditorialHeader(
     dateLabel: String,
+    advancedFeaturesEnabled: Boolean,
+    isEditingPastDay: Boolean,
     currentLayoutStyle: HabitLayoutStyle,
     archivedCount: Int,
     canReorder: Boolean,
     isReorderMode: Boolean,
+    onOpenPastDaysPicker: () -> Unit,
     onOpenMilestones: () -> Unit,
     onOpenArchivedHabits: () -> Unit,
     onOpenGlobalSearch: () -> Unit,
@@ -791,11 +988,35 @@ private fun TodayEditorialHeader(
                 )
             }
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = dateLabel,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onOpenPastDaysPicker)
+                        .padding(vertical = 2.dp)
+                        .testTag("today_date_picker_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.CalendarMonth,
+                        contentDescription = "Son 14 günden gün seç",
+                        tint = if (isEditingPastDay) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = dateLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (isEditingPastDay) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.ExpandMore,
+                        contentDescription = null,
+                        tint = if (isEditingPastDay) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
                 Text(
                     text = "Alışkanlıklar",
                     style = MaterialTheme.typography.headlineMedium,
@@ -811,30 +1032,32 @@ private fun TodayEditorialHeader(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            FilledTonalIconButton(
-                onClick = onOpenGlobalSearch,
-                modifier = Modifier
-                    .size(40.dp)
-                    .testTag("today_global_search_btn")
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Search,
-                    contentDescription = "Genel Arama",
-                    modifier = Modifier.size(19.dp)
-                )
-            }
+            if (advancedFeaturesEnabled) {
+                FilledTonalIconButton(
+                    onClick = onOpenGlobalSearch,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .testTag("today_global_search_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = "Genel Arama",
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
 
-            FilledTonalIconButton(
-                onClick = onOpenMilestones,
-                modifier = Modifier
-                    .size(40.dp)
-                    .testTag("today_milestones_btn")
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.EmojiEvents,
-                    contentDescription = "Kilometre Taşları ve Rozetler",
-                    modifier = Modifier.size(19.dp)
-                )
+                FilledTonalIconButton(
+                    onClick = onOpenMilestones,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .testTag("today_milestones_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.EmojiEvents,
+                        contentDescription = "Kilometre Taşları ve Rozetler",
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
             }
 
             FilledTonalButton(
@@ -881,44 +1104,46 @@ private fun TodayEditorialHeader(
                     expanded = showLayoutMenu,
                     onDismissRequest = { showLayoutMenu = false }
                 ) {
-                    HabitLayoutStyle.entries.forEach { style ->
-                        val selected = style == currentLayoutStyle
-                        DropdownMenuItem(
-                            text = {
-                                Column {
-                                    Text(
-                                        text = style.displayName,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = style.description,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            },
-                            trailingIcon = if (selected) {
-                                {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Check,
-                                        contentDescription = "Seçili",
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            } else null,
-                            onClick = {
-                                showLayoutMenu = false
-                                onSelectLayoutStyle(style)
-                            },
-                            modifier = Modifier.testTag("today_layout_item_${style.name.lowercase()}")
-                        )
+                    if (advancedFeaturesEnabled) {
+                        HabitLayoutStyle.entries.forEach { style ->
+                            val selected = style == currentLayoutStyle
+                            DropdownMenuItem(
+                                text = {
+                                    Column {
+                                        Text(
+                                            text = style.displayName,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = style.description,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                },
+                                trailingIcon = if (selected) {
+                                    {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = "Seçili",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                } else null,
+                                onClick = {
+                                    showLayoutMenu = false
+                                    onSelectLayoutStyle(style)
+                                },
+                                modifier = Modifier.testTag("today_layout_item_${style.name.lowercase()}")
+                            )
+                        }
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                     }
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                     DropdownMenuItem(
                         text = {
                             Column {
@@ -949,36 +1174,38 @@ private fun TodayEditorialHeader(
                         },
                         modifier = Modifier.testTag("today_menu_routines")
                     )
-                    DropdownMenuItem(
-                        text = {
-                            Column {
-                                Text(
-                                    text = "Yıllık İz Haritası & Analiz",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
+                    if (advancedFeaturesEnabled) {
+                        DropdownMenuItem(
+                            text = {
+                                Column {
+                                    Text(
+                                        text = "Yıllık İz Haritası & Analiz",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "52 hafta mozaik, aylık kart & korelasyon",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Insights,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
                                 )
-                                Text(
-                                    text = "52 hafta mozaik, aylık kart & korelasyon",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Rounded.Insights,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        },
-                        onClick = {
-                            showLayoutMenu = false
-                            onOpenInsights()
-                        },
-                        modifier = Modifier.testTag("today_menu_insights")
-                    )
+                            },
+                            onClick = {
+                                showLayoutMenu = false
+                                onOpenInsights()
+                            },
+                            modifier = Modifier.testTag("today_menu_insights")
+                        )
+                    }
                     DropdownMenuItem(
                         text = {
                             Column {
@@ -1822,7 +2049,7 @@ private fun EmptyHabitsCard(
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "İlk alışkanlığını oluştur, örnek verileri yükle veya Ayarlar > Veri sekmesinden Excel dosyanı aktar.",
+                text = "İlk alışkanlığını oluşturarak başla veya örnek verileri yükle.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

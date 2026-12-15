@@ -64,6 +64,9 @@ interface HabitRepository {
     suspend fun pauseHabit(habitId: Long, startEpochDay: Long, endEpochDay: Long?)
     suspend fun resumeHabit(habitId: Long)
     suspend fun deleteHabitPermanently(habitId: Long)
+    fun observeQueuedHabits(): Flow<List<HabitEntity>>
+    suspend fun activateQueuedHabit(habitId: Long)
+    suspend fun moveHabitsToQueue(habitIds: List<Long>)
 }
 
 interface AwarenessRepository {

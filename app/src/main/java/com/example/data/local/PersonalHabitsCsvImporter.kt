@@ -1,6 +1,5 @@
 package com.example.data.local
 
-import android.content.Context
 import androidx.room.withTransaction
 import com.example.data.local.entity.HabitEntity
 import com.example.data.local.entity.HabitLogEntity
@@ -236,23 +235,6 @@ object PersonalHabitsCsvImporter {
                 avoidanceBenefit = "",
                 commitmentNote = "",
                 microReward = "Tamamladıktan sonra kendine küçük bir tebessüm et"
-            )
-        }
-    }
-
-    suspend fun importBundledPersonalHabits(
-        context: Context,
-        database: KimlikIzDatabase,
-        removeGenericSamplesFirst: Boolean = true
-    ): Result<CsvImportResult> = withContext(Dispatchers.IO) {
-        runCatching {
-            val habitsCsv = context.assets.open("personal_habits.csv").bufferedReader(Charsets.UTF_8).readText()
-            val checkmarksCsv = context.assets.open("personal_checkmarks.csv").bufferedReader(Charsets.UTF_8).readText()
-            importFromCsvText(
-                database = database,
-                habitsCsvText = habitsCsv,
-                checkmarksCsvText = checkmarksCsv,
-                removeGenericSamplesFirst = removeGenericSamplesFirst
             )
         }
     }

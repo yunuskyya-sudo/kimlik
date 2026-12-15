@@ -51,11 +51,17 @@ interface PlanAndReviewDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertNote(note: PersonalNoteEntity): Long
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertNotesReplace(notes: List<PersonalNoteEntity>)
+
     @Query("UPDATE personal_notes SET isPinned = :pinned, updatedAt = :updatedAt WHERE id = :noteId")
     suspend fun setNotePinned(noteId: Long, pinned: Boolean, updatedAt: Long)
 
     @Query("DELETE FROM personal_notes WHERE id = :noteId")
     suspend fun deleteNote(noteId: Long)
+
+    @Query("DELETE FROM personal_notes")
+    suspend fun clearAllNotes()
 
     // --- Weekly Reviews ---
     @Query("SELECT * FROM weekly_reviews ORDER BY weekStartEpochDay DESC")

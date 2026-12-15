@@ -88,6 +88,7 @@ fun HabitWizardScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val identities by viewModel.identities.collectAsStateWithLifecycle()
+    val activeHabitCount by viewModel.activeHabitCount.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     var showAdvanced by remember { mutableStateOf(false) }
@@ -170,6 +171,32 @@ fun HabitWizardScreen(
                     .widthIn(max = 600.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                if (activeHabitCount >= com.example.data.repository.HabitRepositoryImpl.MAX_ACTIVE_HABITS) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.38f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("wizard_queue_full_banner")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "Sıradaki listesine eklenecek (${activeHabitCount}/7 aktif)",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Bir alışkanlığın Kök kademesine ulaşınca bu açılır.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        }
+                    }
+                }
                 // 1. Aliskanlik Turu: Iyi / Birakmak Istedigim
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                     SegmentedButton(

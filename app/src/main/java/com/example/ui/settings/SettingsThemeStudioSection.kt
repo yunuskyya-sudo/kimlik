@@ -75,10 +75,12 @@ fun SettingsThemeStudioSection(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // 1. Canli Gorunum Onizleme Karti
-        LiveThemePreviewCard(preferences = preferences)
+        if (preferences.advancedFeaturesEnabled) {
+            // 1. Canli Gorunum Onizleme Karti
+            LiveThemePreviewCard(preferences = preferences)
+        }
 
-        // 2. Isik Modu & Renk Paletleri (2 Sutunlu Profesyonel Izgara)
+        // 2. Isik Modu (varsayilan sade kart) ve gelismis modda renk paletleri
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
             shape = RoundedCornerShape(22.dp),
@@ -91,8 +93,12 @@ fun SettingsThemeStudioSection(
             ) {
                 SectionHeaderRow(
                     icon = Icons.Rounded.Palette,
-                    title = "Renk Atmosferi & Işık Modu",
-                    subtitle = "Global kontrast dengeli temalar tek dokunuşla uygulanır"
+                    title = if (preferences.advancedFeaturesEnabled) "Renk Atmosferi & Işık Modu" else "Görünüm · Işık Modu",
+                    subtitle = if (preferences.advancedFeaturesEnabled) {
+                        "Global kontrast dengeli temalar tek dokunuşla uygulanır"
+                    } else {
+                        "Sistem açık ve koyu temasına uyumlu tek sade palet"
+                    }
                 )
 
                 // Isik Modu (Sistem / Acik / Koyu)
@@ -121,135 +127,139 @@ fun SettingsThemeStudioSection(
                     }
                 }
 
-                // 2 Sutunlu Renk Paleti Izgarasi
-                val paletteRows = AppColorPalette.entries.chunked(2)
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    paletteRows.forEach { rowPalettes ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            rowPalettes.forEach { palette ->
-                                val selected = !preferences.dynamicColorEnabled && preferences.colorPalette == palette
-                                PaletteGridTile(
-                                    palette = palette,
-                                    selected = selected,
-                                    onClick = { onSelectPalette(palette) },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("settings_palette_${palette.name.lowercase()}")
-                                )
-                            }
-                            if (rowPalettes.size == 1) {
-                                Spacer(Modifier.weight(1f))
+                if (preferences.advancedFeaturesEnabled) {
+                    // 2 Sutunlu Renk Paleti Izgarasi
+                    val paletteRows = AppColorPalette.entries.chunked(2)
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        paletteRows.forEach { rowPalettes ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                rowPalettes.forEach { palette ->
+                                    val selected = !preferences.dynamicColorEnabled && preferences.colorPalette == palette
+                                    PaletteGridTile(
+                                        palette = palette,
+                                        selected = selected,
+                                        onClick = { onSelectPalette(palette) },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("settings_palette_${palette.name.lowercase()}")
+                                    )
+                                }
+                                if (rowPalettes.size == 1) {
+                                    Spacer(Modifier.weight(1f))
+                                }
                             }
                         }
                     }
-                }
 
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
 
-                // Dynamic Color
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Dynamic Color (Android 12+)", style = MaterialTheme.typography.titleSmall)
-                        Text(
-                            text = "Cihaz duvar kağıdına göre sistem renklerini otomatik uyarla.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                    // Dynamic Color
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Dynamic Color (Android 12+)", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                text = "Cihaz duvar kağıdına göre sistem renklerini otomatik uyarla.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Switch(
+                            checked = preferences.dynamicColorEnabled,
+                            onCheckedChange = onToggleDynamicColor,
+                            modifier = Modifier.testTag("settings_dynamic_color_switch")
                         )
                     }
-                    Spacer(Modifier.width(12.dp))
-                    Switch(
-                        checked = preferences.dynamicColorEnabled,
-                        onCheckedChange = onToggleDynamicColor,
-                        modifier = Modifier.testTag("settings_dynamic_color_switch")
-                    )
                 }
             }
         }
 
-        // 3. Aliskanlik Ekran Duzeni & Kart Yuzey Stili
-        Card(
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-            shape = RoundedCornerShape(22.dp),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+        if (preferences.advancedFeaturesEnabled) {
+            // 3. Aliskanlik Ekran Duzeni & Kart Yuzey Stili
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                shape = RoundedCornerShape(22.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                SectionHeaderRow(
-                    icon = Icons.Rounded.ViewQuilt,
-                    title = "Alışkanlık Ekran Düzeni",
-                    subtitle = "Bugün sekmesindeki kart yoğunluğunu ve yerleşimini seç"
-                )
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    SectionHeaderRow(
+                        icon = Icons.Rounded.ViewQuilt,
+                        title = "Alışkanlık Ekran Düzeni",
+                        subtitle = "Bugün sekmesindeki kart yoğunluğunu ve yerleşimini seç"
+                    )
 
-                val layoutItems = listOf(
-                    Triple(HabitLayoutStyle.DIRECT_INPUT, Icons.Rounded.EditNote, "Alışkanlık adı + girdi"),
-                    Triple(HabitLayoutStyle.QUICK_ENTRY, Icons.Rounded.Checklist, "Tek dokunuş hızlı giriş"),
-                    Triple(HabitLayoutStyle.EDITORIAL_CARD, Icons.Rounded.ViewAgenda, "28 gün zincir + bağlam"),
-                    Triple(HabitLayoutStyle.COMPACT_LIST, Icons.Rounded.ViewStream, "Sade tek satır odak"),
-                    Triple(HabitLayoutStyle.BENTO_GRID, Icons.Rounded.GridView, "2 sütun modern vitrin")
-                )
+                    val layoutItems = listOf(
+                        Triple(HabitLayoutStyle.DIRECT_INPUT, Icons.Rounded.EditNote, "Alışkanlık adı + girdi"),
+                        Triple(HabitLayoutStyle.QUICK_ENTRY, Icons.Rounded.Checklist, "Tek dokunuş hızlı giriş"),
+                        Triple(HabitLayoutStyle.EDITORIAL_CARD, Icons.Rounded.ViewAgenda, "28 gün zincir + bağlam"),
+                        Triple(HabitLayoutStyle.COMPACT_LIST, Icons.Rounded.ViewStream, "Sade tek satır odak"),
+                        Triple(HabitLayoutStyle.BENTO_GRID, Icons.Rounded.GridView, "2 sütun modern vitrin")
+                    )
 
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    layoutItems.chunked(2).forEach { rowItems ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            rowItems.forEach { (style, icon, shortDesc) ->
-                                LayoutPreviewTile(
-                                    title = style.displayName,
-                                    description = shortDesc,
-                                    icon = icon,
-                                    selected = preferences.habitLayoutStyle == style,
-                                    onClick = { onSelectLayout(style) },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("settings_layout_${style.name.lowercase()}")
-                                )
-                            }
-                            if (rowItems.size == 1) {
-                                Spacer(Modifier.weight(1f))
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        layoutItems.chunked(2).forEach { rowItems ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                rowItems.forEach { (style, icon, shortDesc) ->
+                                    LayoutPreviewTile(
+                                        title = style.displayName,
+                                        description = shortDesc,
+                                        icon = icon,
+                                        selected = preferences.habitLayoutStyle == style,
+                                        onClick = { onSelectLayout(style) },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("settings_layout_${style.name.lowercase()}")
+                                    )
+                                }
+                                if (rowItems.size == 1) {
+                                    Spacer(Modifier.weight(1f))
+                                }
                             }
                         }
                     }
-                }
 
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Style,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text("Kart Yüzey Stili", style = MaterialTheme.typography.titleSmall)
-                }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Style,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text("Kart Yüzey Stili", style = MaterialTheme.typography.titleSmall)
+                    }
 
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    CardDesignStyle.entries.forEachIndexed { index, style ->
-                        SegmentedButton(
-                            selected = preferences.cardDesignStyle == style,
-                            onClick = { onSelectCardStyle(style) },
-                            shape = SegmentedButtonDefaults.itemShape(
-                                index = index,
-                                count = CardDesignStyle.entries.size
-                            ),
-                            modifier = Modifier.testTag("settings_card_style_${style.name.lowercase()}")
-                        ) {
-                            Text(style.displayName, style = MaterialTheme.typography.labelMedium)
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        CardDesignStyle.entries.forEachIndexed { index, style ->
+                            SegmentedButton(
+                                selected = preferences.cardDesignStyle == style,
+                                onClick = { onSelectCardStyle(style) },
+                                shape = SegmentedButtonDefaults.itemShape(
+                                    index = index,
+                                    count = CardDesignStyle.entries.size
+                                ),
+                                modifier = Modifier.testTag("settings_card_style_${style.name.lowercase()}")
+                            ) {
+                                Text(style.displayName, style = MaterialTheme.typography.labelMedium)
+                            }
                         }
                     }
                 }

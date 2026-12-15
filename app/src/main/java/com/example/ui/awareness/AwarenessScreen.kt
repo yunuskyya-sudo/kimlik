@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.Check
@@ -103,6 +104,7 @@ fun AwarenessScreen(
     isUrgeContext: Boolean = false,
     personalManifesto: String = "",
     onSavePersonalManifesto: ((String) -> Unit)? = null,
+    onNavigateBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val activeTab by viewModel.activeTab.collectAsStateWithLifecycle()
@@ -142,6 +144,17 @@ fun AwarenessScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                if (onNavigateBack != null) {
+                    IconButton(
+                        onClick = onNavigateBack,
+                        modifier = Modifier.testTag("awareness_back_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Geri dön"
+                        )
+                    }
+                }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = stringResource(R.string.awareness_title),
@@ -161,6 +174,7 @@ fun AwarenessScreen(
                 if (journal.totalFilteredCount > 0) {
                     FilledTonalButton(
                         onClick = {
+                            com.example.ui.security.AppLockTimeoutPolicy.markExternalFlowLaunching()
                             val result = AwarenessExcelExporter.exportAndShareCsv(
                                 context = context,
                                 entries = journal.filteredEntries,

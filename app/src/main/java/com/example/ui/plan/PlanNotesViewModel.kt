@@ -11,14 +11,17 @@ import com.example.data.local.entity.GoalEntity
 import com.example.data.local.entity.HabitEntity
 import com.example.data.local.entity.PersonalNoteEntity
 import com.example.data.repository.PlanAndInsightsRepository
+import com.example.domain.model.AwarenessEntrySummary
 import com.example.domain.model.GoalProgressItem
 import com.example.domain.model.LocalDayHelper
+import com.example.domain.repository.AwarenessRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -37,8 +40,15 @@ enum class GoalTimeframeFilter(val label: String, val timeframe: GoalTimeframe?)
     YEARLY("Yıllık", GoalTimeframe.YEARLY)
 }
 
+enum class UnifiedNotesFilter(val label: String) {
+    ALL("Tümü"),
+    NOTES("Notlar"),
+    AWARENESS("Farkındalık")
+}
+
 data class PlanNotesUiState(
-    val activeTab: PlanNotesTab = PlanNotesTab.DAILY_PLAN,
+    val activeTab: PlanNotesTab = PlanNotesTab.NOTES,
+    val unifiedFilter: UnifiedNotesFilter = UnifiedNotesFilter.ALL,
     val selectedDayOffset: Int = 0, // -1 = Dun, 0 = Bugun, +1 = Yarin
     val selectedEpochDay: Long = LocalDayHelper.todayEpochDay(),
     val topPriorities: List<DailyPlanTaskEntity> = emptyList(),
@@ -50,6 +60,8 @@ data class PlanNotesUiState(
     val showCompletedGoals: Boolean = false,
     val allNotes: List<PersonalNoteEntity> = emptyList(),
     val filteredNotes: List<PersonalNoteEntity> = emptyList(),
+    val awarenessEntries: List<AwarenessEntrySummary> = emptyList(),
+    val filteredAwarenessEntries: List<AwarenessEntrySummary> = emptyList(),
     val noteSearchQuery: String = "",
     val selectedCategory: String = "Tümü",
     val cookieJarEntries: List<CookieJarEntryEntity> = emptyList(),
@@ -71,10 +83,12 @@ data class PlanNotesUiState(
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlanNotesViewModel(
-    private val repository: PlanAndInsightsRepository
+    private val repository: PlanAndInsightsRepository,
+    private val awarenessRepository: AwarenessRepository? = null
 ) : ViewModel() {
 
-    private val _activeTab = MutableStateFlow(PlanNotesTab.DAILY_PLAN)
+    private val _activeTab = MutableStateFlow(PlanNotesTab.NOTES)
+    private val _unifiedFilter = MutableStateFlow(UnifiedNotesFilter.ALL)
     private val _dayOffset = MutableStateFlow(0)
     private val _searchQuery = MutableStateFlow("")
     private val _selectedCategory = MutableStateFlow("Tümü")
@@ -86,14 +100,16 @@ class PlanNotesViewModel(
         repository.observeTasksForDay(LocalDayHelper.todayEpochDay() + offset.toLong())
     }
 
+    private val awarenessEntriesFlow = awarenessRepository?.observeAllEntries() ?: flowOf(emptyList())
+
     private val filtersFlow = combine(
-        _activeTab,
+        combine(_activeTab, _unifiedFilter) { tab, uf -> tab to uf },
         _dayOffset,
         _searchQuery,
         _selectedCategory,
         _feedback
-    ) { tab, offset, query, cat, fb ->
-        FilterBundle(tab, offset, query, cat, fb)
+    ) { tabPair, offset, query, cat, fb ->
+        FilterBundle(tabPair.first, tabPair.second, offset, query, cat, fb)
     }
 
     private val goalsBundleFlow = combine(
@@ -118,13 +134,19 @@ class PlanNotesViewModel(
         )
     }
 
+    private val notesAndAwarenessFlow = combine(
+        repository.observeAllNotes(),
+        awarenessEntriesFlow
+    ) { notes, awareness -> notes to awareness }
+
     val uiState: StateFlow<PlanNotesUiState> = combine(
         filtersFlow,
         tasksForSelectedDay,
-        repository.observeAllNotes(),
+        notesAndAwarenessFlow,
         goalsBundleFlow,
         protocolDataFlow
-    ) { filters, tasks, notes, goalsBundle, protocol ->
+    ) { filters, tasks, notesPair, goalsBundle, protocol ->
+        val (notes, awarenessEntries) = notesPair
         val epochDay = LocalDayHelper.todayEpochDay() + filters.dayOffset.toLong()
         val top3 = tasks.filter { it.isTopPriority }
         val others = tasks.filter { !it.isTopPriority }
@@ -139,6 +161,15 @@ class PlanNotesViewModel(
             catMatch && queryMatch
         }
 
+        val filteredAwareness = awarenessEntries.filter { entry ->
+            queryLower.isEmpty() ||
+                entry.activityLabel.lowercase().contains(queryLower) ||
+                entry.thoughtLabel.lowercase().contains(queryLower) ||
+                entry.emotionNote.lowercase().contains(queryLower) ||
+                entry.thoughtNote.lowercase().contains(queryLower) ||
+                entry.emotions.any { it.name.lowercase().contains(queryLower) }
+        }
+
         val filteredGoals = goalsBundle.goals.filter { item ->
             val statusMatches = if (goalsBundle.showCompleted) item.goal.isCompleted else !item.goal.isCompleted
             val timeframeMatches = goalsBundle.timeframeFilter.timeframe == null ||
@@ -148,6 +179,7 @@ class PlanNotesViewModel(
 
         PlanNotesUiState(
             activeTab = filters.tab,
+            unifiedFilter = filters.unifiedFilter,
             selectedDayOffset = filters.dayOffset,
             selectedEpochDay = epochDay,
             topPriorities = top3,
@@ -159,6 +191,8 @@ class PlanNotesViewModel(
             showCompletedGoals = goalsBundle.showCompleted,
             allNotes = notes,
             filteredNotes = filtered,
+            awarenessEntries = awarenessEntries,
+            filteredAwarenessEntries = filteredAwareness,
             noteSearchQuery = filters.searchQuery,
             selectedCategory = filters.category,
             cookieJarEntries = protocol.cookieJarEntries,
@@ -174,6 +208,7 @@ class PlanNotesViewModel(
 
     private data class FilterBundle(
         val tab: PlanNotesTab,
+        val unifiedFilter: UnifiedNotesFilter,
         val dayOffset: Int,
         val searchQuery: String,
         val category: String,
@@ -195,6 +230,17 @@ class PlanNotesViewModel(
 
     fun selectTab(tab: PlanNotesTab) {
         _activeTab.value = tab
+    }
+
+    fun selectUnifiedNotesFilter(filter: UnifiedNotesFilter) {
+        _unifiedFilter.value = filter
+    }
+
+    fun deleteAwarenessEntry(entryId: Long) {
+        viewModelScope.launch {
+            awarenessRepository?.deleteAwarenessEntry(entryId)
+            _feedback.value = "Farkındalık kaydı silindi."
+        }
     }
 
     fun selectDayOffset(offset: Int) {
@@ -486,11 +532,12 @@ class PlanNotesViewModel(
     }
 
     class Factory(
-        private val repository: PlanAndInsightsRepository
+        private val repository: PlanAndInsightsRepository,
+        private val awarenessRepository: AwarenessRepository? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return PlanNotesViewModel(repository) as T
+            return PlanNotesViewModel(repository, awarenessRepository) as T
         }
     }
 }

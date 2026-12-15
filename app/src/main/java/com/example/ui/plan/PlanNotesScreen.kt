@@ -116,9 +116,12 @@ private val NOTE_CATEGORIES = listOf(
 @Composable
 fun PlanNotesScreen(
     viewModel: PlanNotesViewModel,
+    advancedFeaturesEnabled: Boolean = false,
+    onOpenAwareness: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val effectiveTab = if (advancedFeaturesEnabled) state.activeTab else PlanNotesTab.NOTES
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
@@ -167,7 +170,7 @@ fun PlanNotesScreen(
         modifier = modifier.fillMaxSize(),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
-            when (state.activeTab) {
+            when (effectiveTab) {
                 PlanNotesTab.NOTES -> {
                     FloatingActionButton(
                         onClick = {
@@ -220,12 +223,12 @@ fun PlanNotesScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Çevrimdışı Çalışma Alanın",
+                            text = if (advancedFeaturesEnabled) "Çevrimdışı Çalışma Alanın" else "Notlar ve Farkındalık",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            text = "Plan & Not",
+                            text = if (advancedFeaturesEnabled) "Plan & Not" else "Notlar",
                             style = MaterialTheme.typography.headlineLarge,
                             color = MaterialTheme.colorScheme.onBackground
                         )
@@ -235,10 +238,14 @@ fun PlanNotesScreen(
                         color = MaterialTheme.colorScheme.surfaceContainerHigh
                     ) {
                         Text(
-                            text = when (state.activeTab) {
-                                PlanNotesTab.DAILY_PLAN -> "${state.completedTasksCount}/${state.totalTasksCount} Görev · ${state.completedBlocksCount}/5 Blok"
-                                PlanNotesTab.GOALS -> "${state.activeGoalsCount} Aktif Hedef"
-                                PlanNotesTab.NOTES -> "${state.allNotes.size} Not"
+                            text = if (advancedFeaturesEnabled) {
+                                when (effectiveTab) {
+                                    PlanNotesTab.DAILY_PLAN -> "${state.completedTasksCount}/${state.totalTasksCount} Görev · ${state.completedBlocksCount}/5 Blok"
+                                    PlanNotesTab.GOALS -> "${state.activeGoalsCount} Aktif Hedef"
+                                    PlanNotesTab.NOTES -> "${state.allNotes.size} Not"
+                                }
+                            } else {
+                                "${state.allNotes.size} Not · ${state.awarenessEntries.size} Kayıt"
                             },
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
@@ -247,58 +254,60 @@ fun PlanNotesScreen(
                     }
                 }
 
-                SingleChoiceSegmentedButtonRow(
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    SegmentedButton(
-                        selected = state.activeTab == PlanNotesTab.DAILY_PLAN,
-                        onClick = { viewModel.selectTab(PlanNotesTab.DAILY_PLAN) },
-                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
-                        icon = {},
-                        modifier = Modifier.testTag("tab_daily_plan")
+                if (advancedFeaturesEnabled) {
+                    SingleChoiceSegmentedButtonRow(
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = "Plan",
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    SegmentedButton(
-                        selected = state.activeTab == PlanNotesTab.GOALS,
-                        onClick = { viewModel.selectTab(PlanNotesTab.GOALS) },
-                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
-                        icon = {},
-                        modifier = Modifier.testTag("tab_goals")
-                    ) {
-                        Text(
-                            text = "Hedefler",
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    SegmentedButton(
-                        selected = state.activeTab == PlanNotesTab.NOTES,
-                        onClick = { viewModel.selectTab(PlanNotesTab.NOTES) },
-                        shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
-                        icon = {},
-                        modifier = Modifier.testTag("tab_personal_notes")
-                    ) {
-                        Text(
-                            text = "Notlar",
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        SegmentedButton(
+                            selected = state.activeTab == PlanNotesTab.DAILY_PLAN,
+                            onClick = { viewModel.selectTab(PlanNotesTab.DAILY_PLAN) },
+                            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
+                            icon = {},
+                            modifier = Modifier.testTag("tab_daily_plan")
+                        ) {
+                            Text(
+                                text = "Plan",
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        SegmentedButton(
+                            selected = state.activeTab == PlanNotesTab.GOALS,
+                            onClick = { viewModel.selectTab(PlanNotesTab.GOALS) },
+                            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
+                            icon = {},
+                            modifier = Modifier.testTag("tab_goals")
+                        ) {
+                            Text(
+                                text = "Hedefler",
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        SegmentedButton(
+                            selected = state.activeTab == PlanNotesTab.NOTES,
+                            onClick = { viewModel.selectTab(PlanNotesTab.NOTES) },
+                            shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
+                            icon = {},
+                            modifier = Modifier.testTag("tab_personal_notes")
+                        ) {
+                            Text(
+                                text = "Notlar",
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }
 
-            when (state.activeTab) {
+            when (effectiveTab) {
                 PlanNotesTab.DAILY_PLAN -> {
                     DailyPlanContent(
                         state = state,
@@ -359,6 +368,10 @@ fun PlanNotesScreen(
                 PlanNotesTab.NOTES -> {
                     PersonalNotesContent(
                         state = state,
+                        advancedFeaturesEnabled = advancedFeaturesEnabled,
+                        onSelectUnifiedFilter = viewModel::selectUnifiedNotesFilter,
+                        onOpenAwareness = onOpenAwareness,
+                        onDeleteAwareness = viewModel::deleteAwarenessEntry,
                         onSearchChanged = viewModel::updateSearchQuery,
                         onSelectCategory = viewModel::selectCategory,
                         onOpenNote = { note ->
@@ -371,6 +384,7 @@ fun PlanNotesScreen(
                         onTogglePin = viewModel::toggleNotePinned,
                         onDeleteNote = viewModel::deleteNote,
                         onExportNotesExcel = {
+                            com.example.ui.security.AppLockTimeoutPolicy.markExternalFlowLaunching()
                             val saveErr = runCatching {
                                 exportNotesCsvLauncher.launch(
                                     com.example.domain.export.NotesExcelManager.suggestedFileName()
@@ -386,6 +400,7 @@ fun PlanNotesScreen(
                             }
                         },
                         onImportNotesExcel = {
+                            com.example.ui.security.AppLockTimeoutPolicy.markExternalFlowLaunching()
                             val errorMsg = com.example.ui.settings.SafeFilePickerHelper.launchThreeStepPicker(
                                 openDocumentLauncher = { importNotesDocumentLauncher.launch(arrayOf("*/*")) },
                                 getContentLauncher = { importNotesGetContentLauncher.launch("*/*") },
@@ -402,6 +417,7 @@ fun PlanNotesScreen(
                             }
                         },
                         onShareNotesExcel = {
+                            com.example.ui.security.AppLockTimeoutPolicy.markExternalFlowLaunching()
                             viewModel.shareNotesExcel(context)
                         }
                     )
@@ -905,6 +921,10 @@ private fun PlanTaskRow(
 @Composable
 private fun PersonalNotesContent(
     state: PlanNotesUiState,
+    advancedFeaturesEnabled: Boolean,
+    onSelectUnifiedFilter: (UnifiedNotesFilter) -> Unit,
+    onOpenAwareness: () -> Unit,
+    onDeleteAwareness: (Long) -> Unit,
     onSearchChanged: (String) -> Unit,
     onSelectCategory: (String) -> Unit,
     onOpenNote: (PersonalNoteEntity) -> Unit,
@@ -916,6 +936,8 @@ private fun PersonalNotesContent(
     onShareNotesExcel: () -> Unit
 ) {
     val dateFormatter = remember { SimpleDateFormat("d MMM, HH:mm", Locale("tr", "TR")) }
+    val showNotesSection = advancedFeaturesEnabled || state.unifiedFilter != UnifiedNotesFilter.AWARENESS
+    val showAwarenessSection = !advancedFeaturesEnabled && state.unifiedFilter != UnifiedNotesFilter.NOTES
 
     LazyColumn(
         modifier = Modifier
@@ -924,20 +946,63 @@ private fun PersonalNotesContent(
         contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item(key = "notes_excel_bar") {
-            NotesExcelActionBar(
-                notesCount = state.allNotes.size,
-                onExportExcel = onExportNotesExcel,
-                onImportExcel = onImportNotesExcel,
-                onShareExcel = onShareNotesExcel
-            )
+        if (advancedFeaturesEnabled) {
+            item(key = "notes_excel_bar") {
+                NotesExcelActionBar(
+                    notesCount = state.allNotes.size,
+                    onExportExcel = onExportNotesExcel,
+                    onImportExcel = onImportNotesExcel,
+                    onShareExcel = onShareNotesExcel
+                )
+            }
+        } else {
+            item(key = "unified_notes_filter_row") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        UnifiedNotesFilter.entries.forEachIndexed { idx, filter ->
+                            SegmentedButton(
+                                selected = state.unifiedFilter == filter,
+                                onClick = { onSelectUnifiedFilter(filter) },
+                                shape = SegmentedButtonDefaults.itemShape(
+                                    index = idx,
+                                    count = UnifiedNotesFilter.entries.size
+                                ),
+                                icon = {},
+                                modifier = Modifier.testTag("unified_notes_filter_${filter.name.lowercase()}")
+                            ) {
+                                Text(
+                                    text = filter.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                    FilledTonalButton(
+                        onClick = onOpenAwareness,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("notes_add_awareness_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text("Farkındalık Kaydı Ekle (3 Soru)")
+                    }
+                }
+            }
         }
 
         item(key = "notes_search") {
             OutlinedTextField(
                 value = state.noteSearchQuery,
                 onValueChange = onSearchChanged,
-                placeholder = { Text("Notlarda ara...") },
+                placeholder = { Text(if (advancedFeaturesEnabled) "Notlarda ara..." else "Notlar ve farkındalıkta ara...") },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                 trailingIcon = {
                     if (state.noteSearchQuery.isNotEmpty()) {
@@ -953,67 +1018,205 @@ private fun PersonalNotesContent(
             )
         }
 
-        item(key = "notes_categories") {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val cats = listOf("Tümü") + NOTE_CATEGORIES
-                items(cats, key = { it }) { cat ->
-                    FilterChip(
-                        selected = state.selectedCategory == cat,
-                        onClick = { onSelectCategory(cat) },
-                        label = { Text(cat) }
+        if (showNotesSection) {
+            item(key = "notes_categories") {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val cats = listOf("Tümü") + NOTE_CATEGORIES
+                    items(cats, key = { it }) { cat ->
+                        FilterChip(
+                            selected = state.selectedCategory == cat,
+                            onClick = { onSelectCategory(cat) },
+                            label = { Text(cat) }
+                        )
+                    }
+                }
+            }
+
+            if (state.filteredNotes.isEmpty() && (!showAwarenessSection || state.unifiedFilter == UnifiedNotesFilter.NOTES)) {
+                item(key = "empty_notes") {
+                    Card(
+                        shape = MaterialTheme.shapes.large,
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Description,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(36.dp)
+                            )
+                            Text(
+                                text = if (state.allNotes.isEmpty()) "Henüz notun yok" else "Aramaya uygun not bulunamadı",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "Kitap alıntılarını, fikirlerini, çalışma özetlerini veya kişisel planlarını tamamen çevrimdışı sakla.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (state.allNotes.isEmpty()) {
+                                Button(onClick = onCreateNote, modifier = Modifier.testTag("empty_create_note_btn")) {
+                                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("İlk Notunu Yaz")
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                items(state.filteredNotes, key = { "note_${it.id}" }) { note ->
+                    PersonalNoteCard(
+                        note = note,
+                        updatedLabel = dateFormatter.format(Date(note.updatedAt)),
+                        onClick = { onOpenNote(note) },
+                        onTogglePin = { onTogglePin(note) },
+                        onDelete = { onDeleteNote(note.id) }
                     )
                 }
             }
         }
 
-        if (state.filteredNotes.isEmpty()) {
-            item(key = "empty_notes") {
-                Card(
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+        if (showAwarenessSection) {
+            if (state.filteredAwarenessEntries.isEmpty() && state.unifiedFilter == UnifiedNotesFilter.AWARENESS) {
+                item(key = "empty_awareness_entries") {
+                    Card(
+                        shape = MaterialTheme.shapes.large,
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Description,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(36.dp)
-                        )
-                        Text(
-                            text = if (state.allNotes.isEmpty()) "Henüz notun yok" else "Aramaya uygun not bulunamadı",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = "Kitap alıntılarını, fikirlerini, çalışma özetlerini veya kişisel planlarını tamamen çevrimdışı sakla.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        if (state.allNotes.isEmpty()) {
-                            Button(onClick = onCreateNote, modifier = Modifier.testTag("empty_create_note_btn")) {
-                                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("İlk Notunu Yaz")
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.EventNote,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(36.dp)
+                            )
+                            Text(
+                                text = "Henüz farkındalık kaydın yok",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "Gün içinde ne yaptığını, hissettiğini ve aklından geçen düşünceyi tek dokunuşla kaydet.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Button(onClick = onOpenAwareness) {
+                                Text("İlk Kaydı Ekle")
                             }
                         }
                     }
                 }
+            } else {
+                items(state.filteredAwarenessEntries, key = { "awareness_${it.id}" }) { entry ->
+                    AwarenessUnifiedCard(
+                        entry = entry,
+                        dateLabel = dateFormatter.format(Date(entry.createdAt)),
+                        onDelete = { onDeleteAwareness(entry.id) }
+                    )
+                }
             }
-        } else {
-            items(state.filteredNotes, key = { it.id }) { note ->
-                PersonalNoteCard(
-                    note = note,
-                    updatedLabel = dateFormatter.format(Date(note.updatedAt)),
-                    onClick = { onOpenNote(note) },
-                    onTogglePin = { onTogglePin(note) },
-                    onDelete = { onDeleteNote(note.id) }
+        }
+    }
+}
+
+@Composable
+private fun AwarenessUnifiedCard(
+    entry: com.example.domain.model.AwarenessEntrySummary,
+    dateLabel: String,
+    onDelete: () -> Unit
+) {
+    Card(
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("awareness_unified_card_${entry.id}")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = if (entry.isUrgeTriggered) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.secondaryContainer
+                ) {
+                    Text(
+                        text = if (entry.isUrgeTriggered) "Dürtü & Farkındalık" else "Farkındalık",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (entry.isUrgeTriggered) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = dateLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    IconButton(
+                        onClick = onDelete,
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = "Kaydı sil",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+
+            if (entry.activityLabel.isNotBlank()) {
+                Text(
+                    text = entry.activityLabel,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            if (entry.emotions.isNotEmpty()) {
+                Text(
+                    text = entry.emotions.joinToString(", ") { "${it.name} (${it.intensity}/5)" },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            if (entry.thoughtLabel.isNotBlank()) {
+                Text(
+                    text = entry.thoughtLabel,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (!entry.linkedHabitTitle.isNullOrBlank()) {
+                Text(
+                    text = "Bağlı alışkanlık: ${entry.linkedHabitTitle}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }

@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.HabitType
 import com.example.data.local.entity.IdentityEntity
+import com.example.data.repository.HabitRepositoryImpl
 import com.example.domain.model.CreateHabitDraft
 import com.example.domain.model.TwoMinuteConverter
 import com.example.domain.repository.HabitRepository
@@ -12,6 +13,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -57,6 +59,13 @@ class HabitWizardViewModel(
 
     val identities: StateFlow<List<IdentityEntity>> = habitRepository.observeIdentities()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val activeHabitCount: StateFlow<Int> = habitRepository.observeDashboardHabits()
+        .map { it.size }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    val isQueueFull: Boolean
+        get() = activeHabitCount.value >= HabitRepositoryImpl.MAX_ACTIVE_HABITS
 
     private val _uiState = MutableStateFlow(HabitWizardUiState())
     val uiState: StateFlow<HabitWizardUiState> = _uiState.asStateFlow()
@@ -153,6 +162,10 @@ class HabitWizardViewModel(
     }
 
     fun saveHabit(onSaved: () -> Unit) {
+        saveHabitWithResult { _ -> onSaved() }
+    }
+
+    fun saveHabitWithResult(onSaved: (wasQueued: Boolean) -> Unit) {
         val state = _uiState.value
         if (state.title.isBlank()) {
             _uiState.update { it.copy(validationError = "Alışkanlık adı boş bırakılamaz.") }
@@ -168,7 +181,7 @@ class HabitWizardViewModel(
             null
         }
         viewModelScope.launch {
-            habitRepository.createHabit(
+            val createdId = habitRepository.createHabit(
                 CreateHabitDraft(
                     identityId = resolvedIdentityId,
                     type = state.type,
@@ -195,8 +208,10 @@ class HabitWizardViewModel(
                     activeDaysMask = state.activeDaysMask
                 )
             )
+            val created = habitRepository.getHabitById(createdId)
+            val wasQueued = created?.queuePosition != null
             _uiState.update { it.copy(isSaving = false) }
-            onSaved()
+            onSaved(wasQueued)
         }
     }
 

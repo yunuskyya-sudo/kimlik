@@ -78,7 +78,8 @@ fun RewardVaultTabContent(
     rewardEntries: List<RewardVaultEntryEntity>,
     onUpsertReward: (sourceKey: String, title: String, rewardText: String, category: String, isClaimed: Boolean, memoryNote: String) -> Unit,
     onUpdateReward: (entry: RewardVaultEntryEntity, rewardText: String, memoryNote: String, isClaimed: Boolean) -> Unit,
-    onDeleteReward: (Long) -> Unit
+    onDeleteReward: (Long) -> Unit,
+    inline: Boolean = false
 ) {
     val persistedByKey = remember(rewardEntries) { rewardEntries.associateBy { it.sourceKey } }
 
@@ -125,15 +126,29 @@ fun RewardVaultTabContent(
     var editingItem by remember { mutableStateOf<DisplayRewardItem?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .testTag("reward_vault_list"),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        item {
+    val onToggleItemClaimed: (DisplayRewardItem) -> Unit = { item ->
+        val nextClaimed = !item.isClaimed
+        if (item.persisted != null) {
+            onUpdateReward(item.persisted, item.rewardText, item.memoryNote, nextClaimed)
+        } else {
+            onUpsertReward(
+                item.sourceKey,
+                item.title,
+                item.rewardText,
+                item.category,
+                nextClaimed,
+                item.memoryNote
+            )
+        }
+    }
+
+    if (inline) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("reward_vault_list"),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -150,34 +165,58 @@ fun RewardVaultTabContent(
                     Text("Ekle")
                 }
             }
-        }
-
-        items(allItems, key = { it.sourceKey }) { item ->
-            RewardVaultCard(
-                item = item,
-                onToggleClaimed = {
-                    val nextClaimed = !item.isClaimed
-                    if (item.persisted != null) {
-                        onUpdateReward(item.persisted, item.rewardText, item.memoryNote, nextClaimed)
-                    } else {
-                        onUpsertReward(
-                            item.sourceKey,
-                            item.title,
-                            item.rewardText,
-                            item.category,
-                            nextClaimed,
-                            item.memoryNote
-                        )
+            allItems.forEach { item ->
+                RewardVaultCard(
+                    item = item,
+                    onToggleClaimed = { onToggleItemClaimed(item) },
+                    onEdit = { editingItem = item },
+                    onDelete = item.persisted?.takeIf { item.isCustom }?.let { entry ->
+                        { onDeleteReward(entry.id) }
                     }
-                },
-                onEdit = { editingItem = item },
-                onDelete = item.persisted?.takeIf { item.isCustom }?.let { entry ->
-                    { onDeleteReward(entry.id) }
-                }
-            )
+                )
+            }
         }
+    } else {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .testTag("reward_vault_list"),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    VaultStatPill(label = "Alındı", value = "$claimedCount", highlight = true, modifier = Modifier.weight(1f))
+                    VaultStatPill(label = "Bekliyor", value = "$pendingCount", highlight = false, modifier = Modifier.weight(1f))
+                    FilledTonalButton(
+                        onClick = { showAddDialog = true },
+                        modifier = Modifier.testTag("reward_vault_add_btn")
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Ekle")
+                    }
+                }
+            }
 
-        item { Spacer(Modifier.height(16.dp)) }
+            items(allItems, key = { it.sourceKey }) { item ->
+                RewardVaultCard(
+                    item = item,
+                    onToggleClaimed = { onToggleItemClaimed(item) },
+                    onEdit = { editingItem = item },
+                    onDelete = item.persisted?.takeIf { item.isCustom }?.let { entry ->
+                        { onDeleteReward(entry.id) }
+                    }
+                )
+            }
+
+            item { Spacer(Modifier.height(16.dp)) }
+        }
     }
 
     editingItem?.let { target ->

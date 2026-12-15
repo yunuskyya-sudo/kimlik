@@ -40,14 +40,26 @@ interface HabitDao {
     suspend fun findIdentityByTitle(title: String): IdentityEntity?
 
     // --- Habits ---
-    @Query("SELECT COUNT(*) FROM habits WHERE isArchived = 0")
+    @Query("SELECT COUNT(*) FROM habits WHERE isArchived = 0 AND queuePosition IS NULL")
     suspend fun countActiveHabits(): Int
 
     @Query("SELECT * FROM habits WHERE title = :title AND isArchived = 0 LIMIT 1")
     suspend fun findActiveHabitByTitle(title: String): HabitEntity?
 
-    @Query("SELECT * FROM habits WHERE isArchived = 0 ORDER BY createdAt ASC")
+    @Query("SELECT * FROM habits WHERE isArchived = 0 AND queuePosition IS NULL ORDER BY createdAt ASC")
     fun observeActiveHabits(): Flow<List<HabitEntity>>
+
+    @Query("SELECT * FROM habits WHERE isArchived = 0 AND queuePosition IS NOT NULL ORDER BY queuePosition ASC, createdAt ASC")
+    fun observeQueuedHabits(): Flow<List<HabitEntity>>
+
+    @Query("SELECT COALESCE(MAX(queuePosition), 0) FROM habits WHERE isArchived = 0 AND queuePosition IS NOT NULL")
+    suspend fun getMaxQueuePosition(): Int
+
+    @Query("UPDATE habits SET queuePosition = NULL, createdAt = :activatedAt WHERE id = :habitId")
+    suspend fun activateQueuedHabit(habitId: Long, activatedAt: Long)
+
+    @Query("UPDATE habits SET queuePosition = :queuePosition WHERE id = :habitId")
+    suspend fun setHabitQueuePosition(habitId: Long, queuePosition: Int?)
 
     @Query("SELECT * FROM habits WHERE isArchived = 1 ORDER BY createdAt DESC")
     fun observeArchivedHabits(): Flow<List<HabitEntity>>
@@ -67,7 +79,7 @@ interface HabitDao {
     @Query("UPDATE habits SET currentStageIndex = :stageIndex WHERE id = :habitId")
     suspend fun updateHabitStageIndex(habitId: Long, stageIndex: Int)
 
-    @Query("UPDATE habits SET isArchived = 1 WHERE id = :habitId")
+    @Query("UPDATE habits SET isArchived = 1, queuePosition = NULL WHERE id = :habitId")
     suspend fun archiveHabit(habitId: Long)
 
     @Query("UPDATE habits SET isArchived = 0 WHERE id = :habitId")

@@ -27,7 +27,7 @@ import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Pin
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -64,15 +64,17 @@ import androidx.compose.ui.unit.dp
 import com.example.data.preferences.UserPreferencesStore
 
 /**
- * %100 cevrimdisi, ilk acilista zorunlu kalici yerel giris ekrani.
- * - Ilk acilista (henuz hesap yoksa) kullanici adi ve sifre belirleyerek dogrudan giris yapilir.
- * - Hesap varsa kullanici adi ve sifre ile giris yapilir.
- * - Giris yapildiktan sonra Ayarlar'dan "Cikis Yap" denmedikce oturum kalici olarak acik kalir.
+ * Asama 3: Istege bagli uygulama kilidi ekrani.
+ * - Yeni kurulumlarda gosterilmez (yalnizca Ayarlar > Gizlilik'ten acildiginda veya eski kullanicida kilit varsa).
+ * - Kullanici adi alani olmadan 4-6 haneli PIN ve/veya Biyometrik kilit destekler.
+ * - Eski sifre ile gelen kullanicilar icin yalnizca migration uyumlulugu olarak kullanici adi/sifre modu calisir.
  */
 @Composable
 fun AppLoginScreen(
     savedUsername: String,
     savedPasswordHash: String,
+    lockPinHash: String = "",
+    isLegacyPasswordLock: Boolean = false,
     onLoginSuccess: () -> Unit,
     onCreateAccountAndLogin: (username: String, password: String) -> Unit = { _, _ -> },
     biometricUnlockEnabled: Boolean = false,
@@ -81,12 +83,14 @@ fun AppLoginScreen(
     onRequestBiometricUnlock: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val isFirstSetup = savedPasswordHash.isBlank()
-    val canUseBiometric = !isFirstSetup && biometricUnlockEnabled && biometricAvailable && onRequestBiometricUnlock != null
+    val isPinMode = lockPinHash.isNotBlank()
+    val isLegacyMode = !isPinMode && (isLegacyPasswordLock || savedPasswordHash.isNotBlank())
+    val isBiometricOnlyMode = !isPinMode && !isLegacyMode
+    val canUseBiometric = biometricUnlockEnabled && biometricAvailable && onRequestBiometricUnlock != null
+
     var username by remember(savedUsername) { mutableStateOf(savedUsername) }
-    var password by remember { mutableStateOf("") }
-    var confirmPassword by remember { mutableStateOf("") }
-    var passwordVisible by remember { mutableStateOf(false) }
+    var secretInput by remember { mutableStateOf("") }
+    var secretVisible by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var autoPromptedBiometric by remember { mutableStateOf(false) }
 
@@ -106,33 +110,39 @@ fun AppLoginScreen(
     val primaryGlow = MaterialTheme.colorScheme.primary
     val tertiaryGlow = MaterialTheme.colorScheme.tertiary
 
-    fun attemptSubmit() {
-        val cleanUser = username.trim()
-        if (isFirstSetup) {
-            when {
-                cleanUser.length < 2 -> errorMessage = "Kullanıcı adı en az 2 karakter olmalı."
-                password.length < 4 -> errorMessage = "Şifre en az 4 karakter olmalı."
-                password != confirmPassword -> errorMessage = "Şifreler eşleşmiyor."
-                else -> {
+    fun attemptUnlock() {
+        when {
+            isPinMode -> {
+                if (secretInput.length !in 4..6) {
+                    errorMessage = "4–6 haneli PIN kodunu gir."
+                    return
+                }
+                if (UserPreferencesStore.verifyPin(secretInput, lockPinHash)) {
                     errorMessage = null
-                    onCreateAccountAndLogin(cleanUser, password)
+                    onLoginSuccess()
+                } else {
+                    errorMessage = "PIN hatalı."
                 }
             }
-            return
-        }
-
-        if (cleanUser.isEmpty() || password.isEmpty()) {
-            errorMessage = "Kullanıcı adı ve şifre alanlarını doldur."
-            return
-        }
-        val expectedUser = savedUsername.trim()
-        val userMatches = cleanUser.equals(expectedUser, ignoreCase = true)
-        val passMatches = UserPreferencesStore.verifyPassword(expectedUser, password, savedPasswordHash)
-        if (userMatches && passMatches) {
-            errorMessage = null
-            onLoginSuccess()
-        } else {
-            errorMessage = "Kullanıcı adı veya şifre hatalı."
+            isLegacyMode -> {
+                val cleanUser = username.trim()
+                val expectedUser = savedUsername.trim()
+                val userMatches = expectedUser.isBlank() || cleanUser.equals(expectedUser, ignoreCase = true)
+                val passMatches = UserPreferencesStore.verifyPassword(expectedUser, secretInput, savedPasswordHash)
+                if (userMatches && passMatches) {
+                    errorMessage = null
+                    onLoginSuccess()
+                } else {
+                    errorMessage = "Şifre hatalı."
+                }
+            }
+            else -> {
+                if (canUseBiometric) {
+                    onRequestBiometricUnlock?.invoke()
+                } else {
+                    onLoginSuccess()
+                }
+            }
         }
     }
 
@@ -199,10 +209,10 @@ fun AppLoginScreen(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = if (isFirstSetup) {
-                            "Başlamak için yerel giriş bilgilerini oluştur. Giriş yaptıktan sonra çıkış yapmadıkça oturumun açık kalır."
-                        } else {
-                            "Devam etmek için giriş yap. Çıkış yapmadığın sürece oturumun açık kalır."
+                        text = when {
+                            isPinMode -> "Devam etmek için 4–6 haneli PIN kodunu gir."
+                            isLegacyMode -> "Devam etmek için mevcut şifreni gir."
+                            else -> "Devam etmek için biyometrik kilidi aç."
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -222,76 +232,64 @@ fun AppLoginScreen(
                         modifier = Modifier.padding(20.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        OutlinedTextField(
-                            value = username,
-                            onValueChange = {
-                                username = it
-                                errorMessage = null
-                            },
-                            label = { Text("Kullanıcı Adı") },
-                            leadingIcon = {
-                                Icon(Icons.Rounded.Person, contentDescription = null)
-                            },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("login_username_input")
-                        )
-
-                        OutlinedTextField(
-                            value = password,
-                            onValueChange = {
-                                password = it
-                                errorMessage = null
-                            },
-                            label = { Text(if (isFirstSetup) "Şifre (en az 4 karakter)" else "Şifre") },
-                            leadingIcon = {
-                                Icon(Icons.Rounded.Lock, contentDescription = null)
-                            },
-                            trailingIcon = {
-                                IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                                    Icon(
-                                        imageVector = if (passwordVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                        contentDescription = if (passwordVisible) "Şifreyi gizle" else "Şifreyi göster"
-                                    )
-                                }
-                            },
-                            singleLine = true,
-                            visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Password,
-                                imeAction = if (isFirstSetup) ImeAction.Next else ImeAction.Done
-                            ),
-                            keyboardActions = KeyboardActions(
-                                onDone = { if (!isFirstSetup) attemptSubmit() }
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("login_password_input")
-                        )
-
-                        if (isFirstSetup) {
+                        if (isLegacyMode && savedUsername.isNotBlank()) {
                             OutlinedTextField(
-                                value = confirmPassword,
+                                value = username,
                                 onValueChange = {
-                                    confirmPassword = it
+                                    username = it
                                     errorMessage = null
                                 },
-                                label = { Text("Şifre (Tekrar)") },
+                                label = { Text("Kullanıcı Adı") },
                                 leadingIcon = {
-                                    Icon(Icons.Rounded.Lock, contentDescription = null)
+                                    Icon(Icons.Rounded.Person, contentDescription = null)
                                 },
                                 singleLine = true,
-                                visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                                keyboardOptions = KeyboardOptions(
-                                    keyboardType = KeyboardType.Password,
-                                    imeAction = ImeAction.Done
-                                ),
-                                keyboardActions = KeyboardActions(onDone = { attemptSubmit() }),
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .testTag("login_confirm_password_input")
+                                    .testTag("login_username_input")
+                            )
+                        }
+
+                        if (!isBiometricOnlyMode) {
+                            OutlinedTextField(
+                                value = secretInput,
+                                onValueChange = { next ->
+                                    if (isPinMode) {
+                                        val digits = next.filter { it.isDigit() }.take(6)
+                                        secretInput = digits
+                                    } else {
+                                        secretInput = next
+                                    }
+                                    errorMessage = null
+                                },
+                                label = { Text(if (isPinMode) "PIN (4–6 hane)" else "Şifre") },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = if (isPinMode) Icons.Rounded.Pin else Icons.Rounded.Lock,
+                                        contentDescription = null
+                                    )
+                                },
+                                trailingIcon = {
+                                    IconButton(onClick = { secretVisible = !secretVisible }) {
+                                        Icon(
+                                            imageVector = if (secretVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                            contentDescription = if (secretVisible) "Gizle" else "Göster"
+                                        )
+                                    }
+                                },
+                                singleLine = true,
+                                visualTransformation = if (secretVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = if (isPinMode) KeyboardType.NumberPassword else KeyboardType.Password,
+                                    imeAction = ImeAction.Done
+                                ),
+                                keyboardActions = KeyboardActions(
+                                    onDone = { attemptUnlock() }
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag(if (isPinMode) "login_pin_input" else "login_password_input")
                             )
                         }
 
@@ -305,25 +303,27 @@ fun AppLoginScreen(
 
                         Spacer(Modifier.height(4.dp))
 
-                        Button(
-                            onClick = ::attemptSubmit,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(52.dp)
-                                .testTag("login_submit_btn")
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.Login,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = if (isFirstSetup) "Giriş Yap ve Başla" else "Giriş Yap",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                        if (!isBiometricOnlyMode) {
+                            Button(
+                                onClick = ::attemptUnlock,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(52.dp)
+                                    .testTag("login_submit_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.Login,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = "Kilidi Aç",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
                         }
 
                         if (canUseBiometric) {
@@ -345,7 +345,7 @@ fun AppLoginScreen(
                                 )
                                 Spacer(Modifier.width(8.dp))
                                 Text(
-                                    text = "Parmak İzi / Yüz ile Hızlı Giriş",
+                                    text = "Parmak İzi / Yüz ile Aç",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Medium
                                 )
@@ -360,7 +360,7 @@ fun AppLoginScreen(
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 ) {
                     Text(
-                        text = "%100 Çevrimdışı • Kalıcı Yerel Oturum",
+                        text = "%100 Çevrimdışı • Yerel Uygulama Kilidi",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
@@ -372,55 +372,51 @@ fun AppLoginScreen(
 }
 
 @Composable
-fun CreateLoginAccountDialog(
+fun SetupPinLockDialog(
     onDismiss: () -> Unit,
-    onCreate: (username: String, password: String) -> Unit
+    onSetPin: (pin: String) -> Unit
 ) {
-    var username by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var confirmPassword by remember { mutableStateOf("") }
+    var pin by remember { mutableStateOf("") }
+    var confirmPin by remember { mutableStateOf("") }
     var errorText by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Giriş Hesabı Oluştur") },
+        title = { Text("4–6 Haneli PIN Belirle") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Yerel kullanıcı adı ve şifreni belirle. Oluşturduktan sonra oturumun otomatik açılır ve çıkış yapmadıkça tekrar sorulmaz.",
+                    text = "Uygulama 5 dakikadan uzun arka planda kalırsa bu PIN istenir.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 OutlinedTextField(
-                    value = username,
-                    onValueChange = { username = it; errorText = null },
-                    label = { Text("Kullanıcı Adı") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("create_login_username_input")
-                )
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it; errorText = null },
-                    label = { Text("Şifre (en az 4 karakter)") },
+                    value = pin,
+                    onValueChange = {
+                        pin = it.filter { ch -> ch.isDigit() }.take(6)
+                        errorText = null
+                    },
+                    label = { Text("PIN (4–6 hane)") },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("create_login_password_input")
+                        .testTag("setup_pin_input")
                 )
                 OutlinedTextField(
-                    value = confirmPassword,
-                    onValueChange = { confirmPassword = it; errorText = null },
-                    label = { Text("Şifre (Tekrar)") },
+                    value = confirmPin,
+                    onValueChange = {
+                        confirmPin = it.filter { ch -> ch.isDigit() }.take(6)
+                        errorText = null
+                    },
+                    label = { Text("PIN (Tekrar)") },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("create_login_confirm_input")
+                        .testTag("setup_pin_confirm_input")
                 )
                 if (errorText != null) {
                     Text(
@@ -434,22 +430,31 @@ fun CreateLoginAccountDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    val cleanUser = username.trim()
                     when {
-                        cleanUser.length < 2 -> errorText = "Kullanıcı adı en az 2 karakter olmalı."
-                        password.length < 4 -> errorText = "Şifre en az 4 karakter olmalı."
-                        password != confirmPassword -> errorText = "Şifreler eşleşmiyor."
-                        else -> onCreate(cleanUser, password)
+                        pin.length !in 4..6 -> errorText = "PIN 4 ile 6 rakam arasında olmalı."
+                        pin != confirmPin -> errorText = "PIN kodları eşleşmiyor."
+                        else -> onSetPin(pin)
                     }
                 },
-                modifier = Modifier.testTag("create_login_confirm_btn")
+                modifier = Modifier.testTag("setup_pin_confirm_btn")
             ) {
-                Text("Oluştur & Giriş Yap")
+                Text("Kaydet")
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Vazgeç") }
         }
+    )
+}
+
+@Composable
+fun CreateLoginAccountDialog(
+    onDismiss: () -> Unit,
+    onCreate: (username: String, password: String) -> Unit
+) {
+    SetupPinLockDialog(
+        onDismiss = onDismiss,
+        onSetPin = { pin -> onCreate("", pin) }
     )
 }
 
@@ -531,31 +536,66 @@ fun ChangePasswordDialog(
 fun DisableLoginVerifyDialog(
     savedUsername: String,
     savedPasswordHash: String,
+    lockPinHash: String = "",
     onDismiss: () -> Unit,
     onConfirmedDisable: () -> Unit
 ) {
-    var password by remember { mutableStateOf("") }
+    val isPin = lockPinHash.isNotBlank()
+    val hasLegacy = savedPasswordHash.isNotBlank()
+    var secret by remember { mutableStateOf("") }
     var errorText by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Giriş Korumasını Kaldır") },
+        title = { Text("Uygulama Kilidini Kapat") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = "Giriş ekranını devre dışı bırakmak için mevcut şifreni doğrula.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it; errorText = null },
-                    label = { Text("Mevcut Şifre") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    modifier = Modifier.fillMaxWidth()
-                )
+                when {
+                    isPin -> {
+                        Text(
+                            text = "Kilidi kapatmak için mevcut PIN kodunu gir.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        OutlinedTextField(
+                            value = secret,
+                            onValueChange = {
+                                secret = it.filter { ch -> ch.isDigit() }.take(6)
+                                errorText = null
+                            },
+                            label = { Text("Mevcut PIN") },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("disable_lock_pin_input")
+                        )
+                    }
+                    hasLegacy -> {
+                        Text(
+                            text = "Kilidi kapatmak için mevcut şifreni gir.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        OutlinedTextField(
+                            value = secret,
+                            onValueChange = { secret = it; errorText = null },
+                            label = { Text("Mevcut Şifre") },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    else -> {
+                        Text(
+                            text = "Biyometrik uygulama kilidi kapatılsın mı?",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
                 if (errorText != null) {
                     Text(
                         text = errorText!!,
@@ -568,14 +608,20 @@ fun DisableLoginVerifyDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    if (UserPreferencesStore.verifyPassword(savedUsername, password, savedPasswordHash)) {
+                    val ok = when {
+                        isPin -> UserPreferencesStore.verifyPin(secret, lockPinHash)
+                        hasLegacy -> UserPreferencesStore.verifyPassword(savedUsername, secret, savedPasswordHash)
+                        else -> true
+                    }
+                    if (ok) {
                         onConfirmedDisable()
                     } else {
-                        errorText = "Şifre hatalı."
+                        errorText = if (isPin) "PIN hatalı." else "Şifre hatalı."
                     }
-                }
+                },
+                modifier = Modifier.testTag("disable_lock_confirm_btn")
             ) {
-                Text("Kaldır")
+                Text("Kapat")
             }
         },
         dismissButton = {

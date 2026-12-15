@@ -2,8 +2,9 @@
     <string name="app_name">Kimlik &amp; İz</string>
 
     <!-- Navigation -->
-    <string name="nav_today">Alışkanlık</string>
-    <string name="nav_plan_notes">Plan &amp; Not</string>
+    <string name="nav_today">Bugün</string>
+    <string name="nav_plan_notes">Notlar</string>
+    <string name="nav_me">Ben</string>
     <string name="nav_awareness">Farkındalık</string>
     <string name="nav_settings">Ayarlar</string>
 

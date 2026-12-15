@@ -40,6 +40,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -88,14 +91,17 @@ object SafeFilePickerHelper {
         chooserLauncher: () -> Unit,
         sourceName: String
     ): String? {
+        com.example.ui.security.AppLockTimeoutPolicy.markExternalFlowLaunching()
         val err1 = runCatching { openDocumentLauncher() }.exceptionOrNull()
         if (err1 == null) return null
         Log.e(LOG_TAG, "[$sourceName] OpenDocument basarisiz: ${err1.javaClass.simpleName}: ${err1.message}", err1)
 
+        com.example.ui.security.AppLockTimeoutPolicy.markExternalFlowLaunching()
         val err2 = runCatching { getContentLauncher() }.exceptionOrNull()
         if (err2 == null) return null
         Log.e(LOG_TAG, "[$sourceName] GetContent basarisiz: ${err2.javaClass.simpleName}: ${err2.message}", err2)
 
+        com.example.ui.security.AppLockTimeoutPolicy.markExternalFlowLaunching()
         val err3 = runCatching { chooserLauncher() }.exceptionOrNull()
         if (err3 == null) return null
         Log.e(LOG_TAG, "[$sourceName] Chooser basarisiz: ${err3.javaClass.simpleName}: ${err3.message}", err3)
@@ -116,8 +122,9 @@ fun DataImportHubSheet(
     isBusy: Boolean,
     localFiles: List<LocalImportableFile>,
     pickerUnavailableReason: String?,
+    mergeMode: com.example.domain.export.ImportMergeMode = com.example.domain.export.ImportMergeMode.ADD_SKIP_EXISTING,
+    onSelectMergeMode: (com.example.domain.export.ImportMergeMode) -> Unit = {},
     onPickSystemFile: () -> Unit,
-    onImportBundledData: () -> Unit,
     onImportRawText: (String) -> Unit,
     onImportLocalFile: (File) -> Unit,
     onDismiss: () -> Unit
@@ -126,6 +133,15 @@ fun DataImportHubSheet(
     val context = LocalContext.current
     var pastedText by remember { mutableStateOf("") }
     var pasteHint by remember { mutableStateOf<String?>(null) }
+    var pendingReplaceAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+
+    fun runWithReplaceConfirmation(action: () -> Unit) {
+        if (mergeMode == com.example.domain.export.ImportMergeMode.REPLACE_WITH_BACKUP) {
+            pendingReplaceAction = action
+        } else {
+            action()
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -151,12 +167,12 @@ fun DataImportHubSheet(
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Veri Yükleme Merkezi",
+                        text = "Arşiv / Cihaz Taşıma · Veri Yükle",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Dosyadan, panodan veya önceki sürüm verilerinden yükle",
+                        text = "CSV, Excel veya JSON yedeğini dosyadan ya da metinden aktar",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -189,12 +205,58 @@ fun DataImportHubSheet(
                                 color = MaterialTheme.colorScheme.onSecondaryContainer
                             )
                             Text(
-                                text = "Aşağıdaki seçeneklerden önceki verilerini tek dokunuşla yükleyebilir, CSV/JSON içeriğini yapıştırabilir veya Dosyalarım / WhatsApp içinden dosyaya dokunup \"Paylaş → Kimlik & İz\" diyerek doğrudan aktarabilirsin.",
+                                text = "Aşağıdan CSV/JSON içeriğini yapıştırabilir veya Dosyalarım / WhatsApp içinden dosyaya dokunup \"Paylaş → Kimlik & İz\" diyerek doğrudan aktarabilirsin.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer
                             )
                         }
                     }
+                }
+            }
+
+            // Islem Modu: Ekle vs Degistir (Asama 1: cogaltmasiz iceri aktarma)
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "İçe Aktarma Modu",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        SegmentedButton(
+                            selected = mergeMode == com.example.domain.export.ImportMergeMode.ADD_SKIP_EXISTING,
+                            onClick = { onSelectMergeMode(com.example.domain.export.ImportMergeMode.ADD_SKIP_EXISTING) },
+                            shape = SegmentedButtonDefaults.itemShape(0, 2),
+                            modifier = Modifier.testTag("import_mode_add_btn")
+                        ) {
+                            Text("Ekle (Atla)", maxLines = 1)
+                        }
+                        SegmentedButton(
+                            selected = mergeMode == com.example.domain.export.ImportMergeMode.REPLACE_WITH_BACKUP,
+                            onClick = { onSelectMergeMode(com.example.domain.export.ImportMergeMode.REPLACE_WITH_BACKUP) },
+                            shape = SegmentedButtonDefaults.itemShape(1, 2),
+                            modifier = Modifier.testTag("import_mode_replace_btn")
+                        ) {
+                            Text("Değiştir (Yedekle)", maxLines = 1)
+                        }
+                    }
+                    Text(
+                        text = if (mergeMode == com.example.domain.export.ImportMergeMode.ADD_SKIP_EXISTING) {
+                            "Var olan (alışkanlık, tarih) kayıtları atlanır; yalnızca yeni kayıtlar eklenir."
+                        } else {
+                            "Önce otomatik telefon yedeği alınır, mevcut veriler sıfırlanır ve dosya yüklenir."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
 
@@ -215,12 +277,12 @@ fun DataImportHubSheet(
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        text = ".csv, .xlsx (Excel) veya .json yedek dosyasını seç. Dosya seçici açılmazsa Dosyalarım/WhatsApp içinden dosyaya dokunup \"Paylaş → Kimlik & İz\" seçeneğini de kullanabilirsin.",
+                        text = ".csv, .xlsx (Excel) veya .json yedek dosyasını seç. Dosya seçici açılmazsa Dosyalarım/WhatsApp içinden \"Paylaş → Kimlik & İz\" seçeneğini de kullanabilirsin.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Button(
-                        onClick = onPickSystemFile,
+                        onClick = { runWithReplaceConfirmation(onPickSystemFile) },
                         enabled = !isBusy,
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
@@ -242,46 +304,7 @@ fun DataImportHubSheet(
                 }
             }
 
-            // 2. Onceki Surum Verilerini Tek Dokunusla Yukle (Dosya secici gerekmez!)
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                shape = RoundedCornerShape(18.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = "2. Önceki Sürüm Verilerini Doğrudan Yükle",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = "Uygulama içinde hazır bulunan 13 alışkanlık, tüm geçmiş, 22 strateji notu ve farkındalık kayıtlarını dosya seçmeden tek dokunuşla yükle.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    FilledTonalButton(
-                        onClick = {
-                            onImportBundledData()
-                            onDismiss()
-                        },
-                        enabled = !isBusy,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("import_hub_bundled_data_btn")
-                    ) {
-                        Icon(Icons.Rounded.History, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Önceki Sürüm Verilerini Tek Dokunuşla Yükle")
-                    }
-                }
-            }
-
-            // 3. Panodan / Metin Yapıştırıp Yükle (Dosya secicisiz 100% calisir)
+            // 2. Panodan / Metin Yapistirip Yukle (Dosya secicisiz 100% calisir)
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                 shape = RoundedCornerShape(18.dp),
@@ -298,7 +321,7 @@ fun DataImportHubSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "3. Panodan / Metin Yapıştır",
+                            text = "2. Panodan / Metin Yapıştır",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -349,8 +372,10 @@ fun DataImportHubSheet(
 
                     OutlinedButton(
                         onClick = {
-                            onImportRawText(pastedText)
-                            onDismiss()
+                            runWithReplaceConfirmation {
+                                onImportRawText(pastedText)
+                                onDismiss()
+                            }
                         },
                         enabled = !isBusy && pastedText.isNotBlank(),
                         shape = RoundedCornerShape(14.dp),
@@ -365,7 +390,7 @@ fun DataImportHubSheet(
                 }
             }
 
-            // 4. Uygulama Ici Kayitli Dosyalar
+            // 3. Uygulama Ici Kayitli Dosyalar
             if (localFiles.isNotEmpty()) {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
@@ -378,7 +403,7 @@ fun DataImportHubSheet(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "4. Uygulama İçi Kayıtlı Dosyalar (${localFiles.size})",
+                            text = "3. Uygulama İçi Kayıtlı Dosyalar (${localFiles.size})",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -390,8 +415,10 @@ fun DataImportHubSheet(
                                     .fillMaxWidth()
                                     .heightIn(min = 48.dp)
                                     .clickable(enabled = !isBusy) {
-                                        onImportLocalFile(item.file)
-                                        onDismiss()
+                                        runWithReplaceConfirmation {
+                                            onImportLocalFile(item.file)
+                                            onDismiss()
+                                        }
                                     }
                                     .padding(vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -431,6 +458,34 @@ fun DataImportHubSheet(
 
             Spacer(Modifier.height(12.dp))
         }
+    }
+
+    pendingReplaceAction?.let { action ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { pendingReplaceAction = null },
+            title = { Text("Mevcut Veriler Değiştirilsin mi?") },
+            text = {
+                Text(
+                    "Değiştir modunda önce otomatik yedek alınır, mevcut alışkanlık ve kayıtların temizlenir, ardından seçilen dosya yüklenir."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        pendingReplaceAction = null
+                        action()
+                    },
+                    modifier = Modifier.testTag("confirm_replace_import_btn")
+                ) {
+                    Text("Yedekle & Değiştir")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingReplaceAction = null }) {
+                    Text("Vazgeç")
+                }
+            }
+        )
     }
 }
 

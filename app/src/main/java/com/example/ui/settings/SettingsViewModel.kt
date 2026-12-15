@@ -74,12 +74,19 @@ class SettingsViewModel(
     private val _isBackupBusy = MutableStateFlow(false)
     val isBackupBusy: StateFlow<Boolean> = _isBackupBusy.asStateFlow()
 
+    private val _importMergeMode = MutableStateFlow(com.example.domain.export.ImportMergeMode.ADD_SKIP_EXISTING)
+    val importMergeMode: StateFlow<com.example.domain.export.ImportMergeMode> = _importMergeMode.asStateFlow()
+
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
 
     init {
         refreshLocalBackups()
         refreshLocalImportFiles()
+    }
+
+    fun setImportMergeMode(mode: com.example.domain.export.ImportMergeMode) {
+        _importMergeMode.value = mode
     }
 
     fun refreshLocalBackups() {
@@ -116,6 +123,17 @@ class SettingsViewModel(
 
     fun setScreenPrivacy(enabled: Boolean) {
         viewModelScope.launch { preferencesStore.setScreenPrivacyEnabled(enabled) }
+    }
+
+    fun setAdvancedFeaturesEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesStore.setAdvancedFeaturesEnabled(enabled)
+            _statusMessage.value = if (enabled) {
+                "Gelişmiş özellikler açıldı. Eski görünümler ve araçlar erişilebilir."
+            } else {
+                "Sade odak modu aktif. Verilerin korunur."
+            }
+        }
     }
 
     fun setTransition1730Enabled(enabled: Boolean) {
@@ -291,16 +309,21 @@ class SettingsViewModel(
         }
     }
 
-    fun importExcelFromUri(uri: Uri) {
+    fun importExcelFromUri(
+        uri: Uri,
+        mergeMode: com.example.domain.export.ImportMergeMode = _importMergeMode.value
+    ) {
         viewModelScope.launch {
             _isBackupBusy.value = true
             try {
-                val res = container.importExcelFromUri(uri)
+                val res = container.importExcelFromUri(uri, mergeMode)
                 res.onSuccess { summary ->
+                    refreshLocalBackups()
+                    refreshLocalImportFiles()
                     _statusMessage.value = if (summary.totalImported > 0) {
                         "Veriler yüklendi: ${summary.habitsImported} alışkanlık, ${summary.logsImported} kayıt, ${summary.notesImported} not, ${summary.awarenessImported} farkındalık."
                     } else {
-                        "Dosyada içe aktarılacak yeni satır bulunamadı."
+                        "Yeni eklenecek kayıt bulunamadı (mevcutlar korundu)."
                     }
                 }.onFailure {
                     _statusMessage.value = "Dosya okunamadı: ${it.localizedMessage ?: "Geçersiz CSV/XLSX/JSON dosyası"}"
@@ -315,36 +338,21 @@ class SettingsViewModel(
         }
     }
 
-    fun importBundledPreviousDataNow() {
+    fun importRawPastedText(
+        rawText: String,
+        mergeMode: com.example.domain.export.ImportMergeMode = _importMergeMode.value
+    ) {
         viewModelScope.launch {
             _isBackupBusy.value = true
             try {
-                val res = container.importBundledPreviousVersionData()
+                val res = container.importFromRawText(rawText, mergeMode)
                 res.onSuccess { summary ->
-                    _statusMessage.value = "Önceki sürüm verileri yüklendi: ${summary.habitsImported} alışkanlık, ${summary.logsImported} kayıt, ${summary.notesImported} not, ${summary.awarenessImported} farkındalık."
-                }.onFailure {
-                    _statusMessage.value = "Önceki sürüm verileri yüklenemedi: ${it.localizedMessage ?: "Bilinmeyen hata"}"
-                }
-            } catch (ce: kotlinx.coroutines.CancellationException) {
-                throw ce
-            } catch (t: Throwable) {
-                _statusMessage.value = "Önceki sürüm verileri yüklenemedi: ${t.localizedMessage ?: "Beklenmeyen hata"}"
-            } finally {
-                _isBackupBusy.value = false
-            }
-        }
-    }
-
-    fun importRawPastedText(rawText: String) {
-        viewModelScope.launch {
-            _isBackupBusy.value = true
-            try {
-                val res = container.importFromRawText(rawText)
-                res.onSuccess { summary ->
+                    refreshLocalBackups()
+                    refreshLocalImportFiles()
                     _statusMessage.value = if (summary.totalImported > 0) {
                         "Metinden veriler yüklendi: ${summary.habitsImported} alışkanlık, ${summary.logsImported} kayıt, ${summary.notesImported} not, ${summary.awarenessImported} farkındalık."
                     } else {
-                        "Yapıştırılan metinde içe aktarılacak yeni satır bulunamadı."
+                        "Yapıştırılan metinde yeni eklenecek kayıt bulunamadı."
                     }
                 }.onFailure {
                     _statusMessage.value = "Metin okunamadı: ${it.localizedMessage ?: "CSV veya JSON biçimini kontrol et."}"
@@ -359,16 +367,21 @@ class SettingsViewModel(
         }
     }
 
-    fun importLocalFile(file: java.io.File) {
+    fun importLocalFile(
+        file: java.io.File,
+        mergeMode: com.example.domain.export.ImportMergeMode = _importMergeMode.value
+    ) {
         viewModelScope.launch {
             _isBackupBusy.value = true
             try {
-                val res = container.importFromLocalFile(file)
+                val res = container.importFromLocalFile(file, mergeMode)
                 res.onSuccess { summary ->
+                    refreshLocalBackups()
+                    refreshLocalImportFiles()
                     _statusMessage.value = if (summary.totalImported > 0) {
                         "${file.name} yüklendi: ${summary.habitsImported} alışkanlık, ${summary.logsImported} kayıt, ${summary.notesImported} not, ${summary.awarenessImported} farkındalık."
                     } else {
-                        "${file.name} dosyasında içe aktarılacak yeni satır bulunamadı."
+                        "${file.name} dosyasında yeni eklenecek kayıt bulunamadı."
                     }
                 }.onFailure {
                     _statusMessage.value = "${file.name} okunamadı: ${it.localizedMessage ?: "Geçersiz dosya"}"
@@ -383,10 +396,35 @@ class SettingsViewModel(
         }
     }
 
+    fun setupPinLock(pin: String) {
+        viewModelScope.launch {
+            runCatching { preferencesStore.setupPinLock(pin) }
+                .onSuccess {
+                    _statusMessage.value = "PIN kilidi aktif edildi."
+                }
+                .onFailure {
+                    _statusMessage.value = it.localizedMessage ?: "Geçerli 4-6 haneli PIN gir."
+                }
+        }
+    }
+
+    fun enableBiometricLockOnly() {
+        viewModelScope.launch {
+            preferencesStore.enableBiometricLockOnly()
+            _statusMessage.value = "Parmak izi / yüz tanıma kilidi açıldı."
+        }
+    }
+
+    fun dismissLegacyLockPrompt() {
+        viewModelScope.launch {
+            preferencesStore.dismissLegacyLockPrompt()
+        }
+    }
+
     fun setupLoginAccount(username: String, password: String) {
         viewModelScope.launch {
             preferencesStore.setupLoginAccount(username, password)
-            _statusMessage.value = "@${username.trim()} için giriş oluşturuldu. Çıkış yapmadıkça oturumun açık kalır."
+            _statusMessage.value = "Uygulama şifresi oluşturuldu."
         }
     }
 
@@ -409,7 +447,7 @@ class SettingsViewModel(
     fun disableLoginAccount() {
         viewModelScope.launch {
             preferencesStore.disableLoginAccount()
-            _statusMessage.value = "Giriş koruması kaldırıldı."
+            _statusMessage.value = "Uygulama kilidi kapatıldı."
         }
     }
 
@@ -417,9 +455,9 @@ class SettingsViewModel(
         viewModelScope.launch {
             preferencesStore.setBiometricUnlockEnabled(enabled)
             _statusMessage.value = if (enabled) {
-                "Parmak izi / yüz tanıma ile hızlı giriş aktif edildi."
+                "Parmak izi / yüz tanıma kilidi aktif edildi."
             } else {
-                "Biyometrik hızlı giriş kapatıldı."
+                "Biyometrik kilit kapatıldı."
             }
         }
     }
@@ -573,20 +611,6 @@ class SettingsViewModel(
                 .sorted()
                 .joinToString(",")
             current.copy(fixedMinutesCsv = updated)
-        }
-    }
-
-    fun importPersonalHabitsNow() {
-        viewModelScope.launch {
-            _isBackupBusy.value = true
-            val res = container.importBundledPersonalHabits(removeGenericSamplesFirst = true)
-            _isBackupBusy.value = false
-            res.onSuccess { imported ->
-                _statusMessage.value =
-                    "Kişisel ${imported.habitsImported} alışkanlığın ve ${imported.logsImported} günlük geçmiş kaydın yüklendi."
-            }.onFailure {
-                _statusMessage.value = "Kişisel veriler yüklenemedi: ${it.localizedMessage ?: "Bilinmeyen hata"}"
-            }
         }
     }
 

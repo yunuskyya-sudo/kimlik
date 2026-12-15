@@ -89,7 +89,7 @@ private val LEVEL_REWARD_PRESETS = listOf(
     "Uzun süredir hedeflediğim özel alım"
 )
 
-private enum class LevelPanelTab(val label: String, val tag: String) {
+internal enum class LevelPanelTab(val label: String, val tag: String) {
     LEVELS("Seviyeler", "level_panel_tab_levels"),
     BALANCE("4 Sütun", "level_panel_tab_balance"),
     REWARD("Ödül & Kurallar", "level_panel_tab_reward")
@@ -219,7 +219,7 @@ fun IdentityRankRoadmapSheet(
 }
 
 @Composable
-private fun LevelHeroSummaryCard(
+internal fun LevelHeroSummaryCard(
     evolution: IdentityEvolutionSnapshot
 ) {
     val currentStage = evolution.currentStage
@@ -526,7 +526,7 @@ private fun HeroMiniMetric(
 }
 
 @Composable
-private fun LevelsRoadmapTabContent(
+internal fun LevelsRoadmapTabContent(
     evolution: IdentityEvolutionSnapshot
 ) {
     val stages = IdentityEvolutionEngine.stages
@@ -847,9 +847,10 @@ private fun HabitMasteryLegendCard() {
 }
 
 @Composable
-private fun FourPillarsTabContent(
+internal fun FourPillarsTabContent(
     evolution: IdentityEvolutionSnapshot,
-    onOpenHabitAudit: () -> Unit
+    onOpenHabitAudit: () -> Unit,
+    showAuditButton: Boolean = true
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(
@@ -931,17 +932,19 @@ private fun FourPillarsTabContent(
             }
         }
 
-        FilledTonalButton(
-            onClick = onOpenHabitAudit,
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("roadmap_open_habit_audit_btn")
-        ) {
-            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Text("Alışkanlık Denetimi (Ekle / Sadeleştir)", style = MaterialTheme.typography.labelLarge)
+        if (showAuditButton) {
+            FilledTonalButton(
+                onClick = onOpenHabitAudit,
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("roadmap_open_habit_audit_btn")
+            ) {
+                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Alışkanlık Denetimi (Ekle / Sadeleştir)", style = MaterialTheme.typography.labelLarge)
+            }
         }
     }
 }
@@ -1021,7 +1024,7 @@ private fun PillarDetailTile(
 }
 
 @Composable
-private fun RewardAndRulesTabContent(
+internal fun RewardAndRulesTabContent(
     evolution: IdentityEvolutionSnapshot,
     rewardInput: String,
     onRewardInputChange: (String) -> Unit,

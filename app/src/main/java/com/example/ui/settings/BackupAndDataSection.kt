@@ -162,7 +162,7 @@ fun PhoneBackupCard(
                             style = MaterialTheme.typography.titleSmall
                         )
                         Text(
-                            text = "Günde bir kez otomatik olarak telefona yerel yedek alır (son 10 yedek tutulur).",
+                            text = "Her gece 03:00'te şarjdayken yerel JSON yedeği alır (son 7 yedek tutulur).",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -196,6 +196,7 @@ fun PhoneBackupCard(
                 FilledTonalButton(
                     onClick = {
                         val saveErr = runCatching {
+                            com.example.ui.security.AppLockTimeoutPolicy.markExternalFlowLaunching()
                             saveDocumentLauncher.launch(LocalPhoneBackupManager.suggestedFileName())
                         }.exceptionOrNull()
                         if (saveErr != null) {
@@ -263,7 +264,7 @@ fun PhoneBackupCard(
                 }
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    localBackups.take(5).forEach { backup ->
+                    localBackups.take(7).forEach { backup ->
                         LocalBackupRow(
                             info = backup,
                             enabled = !isBusy,
@@ -431,7 +432,6 @@ private fun LocalBackupRow(
 
 @Composable
 fun SampleDataManagementCard(
-    onImportPersonalHabits: () -> Unit,
     onLoadSampleData: () -> Unit,
     onRemoveSampleData: () -> Unit,
     onClearAllData: () -> Unit
@@ -449,25 +449,14 @@ fun SampleDataManagementCard(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
-                text = "Kişisel Alışkanlık Verileri & Temiz Başlangıç",
+                text = "Örnek Veriler & Temiz Başlangıç",
                 style = MaterialTheme.typography.titleMedium
             )
             Text(
-                text = "Mevcut 13 alışkanlığını ve 90 günlük tüm geçmiş verilerini tek dokunuşla yeniden yükleyebilir veya verileri yönetebilirsin.",
+                text = "Uygulamayı hızlıca denemek için örnek veri ekleyebilir veya tüm verileri temizleyip sıfırdan başlayabilirsin.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-
-            Button(
-                onClick = onImportPersonalHabits,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("settings_import_personal_habits_btn")
-            ) {
-                Icon(Icons.Rounded.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Kişisel 13 Alışkanlığımı & 90g Geçmişi Yükle")
-            }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),

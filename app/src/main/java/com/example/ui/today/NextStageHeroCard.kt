@@ -60,7 +60,8 @@ fun NextStageHeroCard(
     forecast: NextStageForecast,
     showFullDayBadge: Boolean,
     onOpenRoadmap: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
 ) {
     val currentStage = evolution.currentStage
     val nextStage = evolution.nextStage
@@ -95,6 +96,60 @@ fun NextStageHeroCard(
             .clickable(onClick = onOpenRoadmap)
             .testTag("next_stage_hero_card")
     ) {
+        if (compact) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(heroGradient)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer
+                    ) {
+                        Text(
+                            text = "Evre ${currentStage.romanNumeral}",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = nextStage?.let { "Sonraki: ${it.title}" } ?: currentStage.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = forecast.etaHeadline,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("next_stage_eta_text")
+                        )
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
+                DailyProgressRing(
+                    progress = animatedRing,
+                    percent = todayPercent,
+                    modifier = Modifier.testTag("today_daily_ring")
+                )
+            }
+            return@Card
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()

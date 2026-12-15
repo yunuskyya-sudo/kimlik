@@ -27,14 +27,15 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `main activity launches and renders login screen without crashing`() {
+  fun `main activity launches directly to Today screen without login gate on fresh install`() {
     composeTestRule.waitUntil(timeoutMillis = 5_000L) {
       runCatching {
-        composeTestRule.onNodeWithTag("app_login_screen").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("nav_today").assertIsDisplayed()
         true
       }.getOrDefault(false)
     }
-    composeTestRule.onNodeWithTag("login_submit_btn").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("nav_plan_notes").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("nav_me").assertIsDisplayed()
   }
 
   @Test

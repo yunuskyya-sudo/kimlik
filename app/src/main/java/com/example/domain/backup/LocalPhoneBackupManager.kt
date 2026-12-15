@@ -22,6 +22,7 @@ import com.example.data.local.entity.HabitLogEntity
 import com.example.data.local.entity.HabitStackEntity
 import com.example.data.local.entity.HabitStageEntity
 import com.example.data.local.entity.IdentityEntity
+import com.example.data.local.entity.PersonalNoteEntity
 import com.example.data.local.entity.ReflectionNoteEntity
 import com.example.data.local.entity.ReminderScheduleEntity
 import com.example.data.local.entity.ScorecardItemEntity
@@ -62,14 +63,14 @@ data class RestoreSummary(
 
 /**
  * %100 cihaz-ici, sifir depolama izni gerektiren yerel telefon yedekleme ve geri yukleme motoru.
- * - Uygulama-ozel yedek klasorunde (externalFilesDir/backups) son 10 yedegi saklar.
+ * - Uygulama-ozel yedek klasorunde (externalFilesDir/backups) son 7 yedegi saklar.
  * - Android SAF (CreateDocument / OpenDocument) ile kullanicinin telefonundaki Indirilenler / Belgeler
  *   klasorune dogrudan JSON yedek kaydedip geri yukleyebilir.
  */
 object LocalPhoneBackupManager {
 
     private const val SCHEMA_VERSION = 1
-    private const val MAX_LOCAL_BACKUPS = 10
+    const val MAX_LOCAL_BACKUPS = 7
 
     fun getBackupDirectory(context: Context): File {
         val base = context.getExternalFilesDir("backups") ?: File(context.filesDir, "backups")
@@ -91,9 +92,15 @@ object LocalPhoneBackupManager {
         runCatching {
             val now = System.currentTimeMillis()
             val payload = buildBackupJson(database, preferencesStore, now, isAutomatic)
-            val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date(now))
+            val stamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date(now))
             val prefix = if (isAutomatic) "oto" else "manuel"
-            val file = File(getBackupDirectory(context), "kimlikiz_${prefix}_$stamp.json")
+            val dir = getBackupDirectory(context)
+            var file = File(dir, "kimlikiz_${prefix}_$stamp.json")
+            var seq = 1
+            while (file.exists()) {
+                file = File(dir, "kimlikiz_${prefix}_${stamp}_$seq.json")
+                seq++
+            }
             file.writeText(payload.toString(2), Charsets.UTF_8)
             preferencesStore.setLastBackupAtMillis(now)
             pruneOldBackups(context)
@@ -121,7 +128,7 @@ object LocalPhoneBackupManager {
     suspend fun listLocalBackups(context: Context): List<LocalBackupInfo> = withContext(Dispatchers.IO) {
         val dir = getBackupDirectory(context)
         dir.listFiles { f -> f.isFile && f.name.endsWith(".json") }
-            ?.sortedByDescending { it.lastModified() }
+            ?.sortedWith(compareByDescending<File> { it.lastModified() }.thenByDescending { it.name })
             ?.mapNotNull { file -> runCatching { parseBackupInfo(file) }.getOrNull() }
             ?: emptyList()
     }
@@ -179,7 +186,7 @@ object LocalPhoneBackupManager {
     private fun pruneOldBackups(context: Context) {
         val dir = getBackupDirectory(context)
         val files = dir.listFiles { f -> f.isFile && f.name.endsWith(".json") }
-            ?.sortedByDescending { it.lastModified() }
+            ?.sortedWith(compareByDescending<File> { it.lastModified() }.thenByDescending { it.name })
             ?: return
         if (files.size > MAX_LOCAL_BACKUPS) {
             files.drop(MAX_LOCAL_BACKUPS).forEach { it.delete() }
@@ -275,8 +282,10 @@ object LocalPhoneBackupManager {
                     put("activeDaysMask", item.activeDaysMask)
                     put("drivingReasons", item.drivingReasons)
                     put("obstaclePlan", item.obstaclePlan)
+                    put("iconKey", item.iconKey)
                     put("isArchived", item.isArchived)
                     put("createdAt", item.createdAt)
+                    put("queuePosition", item.queuePosition ?: JSONObject.NULL)
                 })
             }
         })
@@ -453,6 +462,20 @@ object LocalPhoneBackupManager {
             }
         })
 
+        root.put("personal_notes", JSONArray().apply {
+            database.planAndReviewDao().getAllNotesOnce().forEach { item ->
+                put(JSONObject().apply {
+                    put("id", item.id)
+                    put("title", item.title)
+                    put("content", item.content)
+                    put("category", item.category)
+                    put("isPinned", item.isPinned)
+                    put("updatedAt", item.updatedAt)
+                    put("createdAt", item.createdAt)
+                })
+            }
+        })
+
         return root
     }
 
@@ -517,8 +540,10 @@ object LocalPhoneBackupManager {
                 activeDaysMask = o.optInt("activeDaysMask", HabitEntity.ALL_DAYS_MASK),
                 drivingReasons = o.optString("drivingReasons", ""),
                 obstaclePlan = o.optString("obstaclePlan", ""),
+                iconKey = o.optString("iconKey", ""),
                 isArchived = o.optBoolean("isArchived", false),
-                createdAt = o.optLong("createdAt", System.currentTimeMillis())
+                createdAt = o.optLong("createdAt", System.currentTimeMillis()),
+                queuePosition = o.optNullableInt("queuePosition")
             )
         }
         val stacks = root.optJSONArray("habit_stacks").toList { o ->
@@ -654,6 +679,17 @@ object LocalPhoneBackupManager {
                 isEnabled = o.optBoolean("isEnabled", false)
             )
         }
+        val personalNotes = root.optJSONArray("personal_notes").toList { o ->
+            PersonalNoteEntity(
+                id = o.getLong("id"),
+                title = o.optString("title", ""),
+                content = o.optString("content", ""),
+                category = o.optString("category", "Genel"),
+                isPinned = o.optBoolean("isPinned", false),
+                updatedAt = o.optLong("updatedAt", System.currentTimeMillis()),
+                createdAt = o.optLong("createdAt", System.currentTimeMillis())
+            )
+        }
 
         // Yabanci anahtar (FK) butunlugunu koru: bozuk veya eski yedeklerde
         // kopuk referanslarin SQLiteConstraintException ile uygulamayi cokertmesini onle
@@ -695,6 +731,7 @@ object LocalPhoneBackupManager {
         val habitDao = database.habitDao()
         val awarenessDao = database.awarenessDao()
         val reminderDao = database.reminderDao()
+        val planDao = database.planAndReviewDao()
 
         database.withTransaction {
             // Once cocuk tablolar, sonra ebeveyn tablolar silinir
@@ -709,6 +746,7 @@ object LocalPhoneBackupManager {
             habitDao.clearAllHabits()
             habitDao.clearAllIdentities()
             habitDao.clearAllScorecardItems()
+            planDao.clearAllNotes()
             awarenessDao.clearAllThoughts()
             awarenessDao.clearAllThoughtCategories()
             awarenessDao.clearAllEmotions()
@@ -726,6 +764,7 @@ object LocalPhoneBackupManager {
             if (safeHabitLogs.isNotEmpty()) habitDao.insertLogsReplace(safeHabitLogs)
             if (safeContracts.isNotEmpty()) habitDao.insertContractsReplace(safeContracts)
             if (scorecardItems.isNotEmpty()) habitDao.insertScorecardItemsReplace(scorecardItems)
+            if (personalNotes.isNotEmpty()) planDao.insertNotesReplace(personalNotes)
             if (safeAwarenessEntries.isNotEmpty()) awarenessDao.insertEntriesReplace(safeAwarenessEntries)
             if (safeEntryEmotions.isNotEmpty()) awarenessDao.insertEntryEmotions(safeEntryEmotions)
             if (reflections.isNotEmpty()) awarenessDao.insertReflectionsReplace(reflections)

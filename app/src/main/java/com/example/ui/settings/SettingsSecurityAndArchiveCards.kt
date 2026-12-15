@@ -68,8 +68,8 @@ import com.example.notification.NotificationHelper
 import com.example.ui.components.HabitIconBadge
 import com.example.ui.security.BiometricAuthHelper
 import com.example.ui.security.ChangePasswordDialog
-import com.example.ui.security.CreateLoginAccountDialog
 import com.example.ui.security.DisableLoginVerifyDialog
+import com.example.ui.security.SetupPinLockDialog
 
 /**
  * 17:30 Alan Degisimi & 22:30 Dijital Kapanis Akilli Gecis Bildirimleri Karti.
@@ -253,8 +253,8 @@ fun TransitionRemindersCard(
 }
 
 /**
- * Hesap & Oturum (Kalici Cevrimdisi Giris) + Ekran Gizliligi Karti.
- * Kullanici giris yaptiktan sonra acikca "Cikis Yap" demedikce oturum kapanmaz.
+ * Asama 3: Istege bagli Uygulama Kilidi (Parmak izi/yuz veya 4-6 haneli PIN) + Ekran Gizliligi (FLAG_SECURE).
+ * Varsayilan olarak ikisi de kapalidir. Kilit aciksa 5 dk'dan uzun arka plandan donuste sorulur.
  */
 @Composable
 fun AccountAndPrivacySection(
@@ -269,21 +269,27 @@ fun AccountAndPrivacySection(
     onToggleScreenPrivacy: (Boolean) -> Unit,
     biometricUnlockEnabled: Boolean = false,
     onToggleBiometricUnlock: (Boolean) -> Unit = {},
+    isLegacyPasswordLock: Boolean = false,
+    legacyLockPromptDismissed: Boolean = false,
+    lockPinHash: String = "",
+    onSetupPinLock: (String) -> Unit = {},
+    onEnableBiometricLockOnly: () -> Unit = {},
+    onDismissLegacyPrompt: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val biometricAvailable = remember(context) { BiometricAuthHelper.canAuthenticate(context) }
     val biometricStatusDesc = remember(context) { BiometricAuthHelper.statusDescription(context) }
-    var showCreateDialog by remember { mutableStateOf(false) }
+    var showLockMethodChooser by remember { mutableStateOf(false) }
+    var showSetupPinDialog by remember { mutableStateOf(false) }
     var showChangePasswordDialog by remember { mutableStateOf(false) }
     var showDisableVerifyDialog by remember { mutableStateOf(false) }
-    var showLogoutConfirmDialog by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // 1. Kalici Yerel Giris / Oturum Karti
+        // 1. Istege Bagli Uygulama Kilidi Karti
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
             shape = RoundedCornerShape(22.dp),
@@ -295,62 +301,122 @@ fun AccountAndPrivacySection(
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        modifier = Modifier.size(38.dp)
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.VerifiedUser,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Hesap & Oturum Girişi",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = "APK için %100 çevrimdışı, ekstra kontrolsüz kalıcı oturum",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-
-                if (!loginEnabled) {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.size(38.dp)
                         ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.VerifiedUser,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Giriş hesabı henüz oluşturulmadı",
-                                style = MaterialTheme.typography.titleSmall,
+                                text = "Uygulama Kilidi",
+                                style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                text = "Kullanıcı adı ve şifre oluşturduğunda oturumun otomatik açılır. Sen Ayarlar'dan \"Çıkış Yap\" demediğin sürece uygulama bir daha şifre veya ek doğrulama sormaz.",
+                                text = if (loginEnabled) {
+                                    "Açık · 5 dk'dan uzun arka plandan dönüşte sorar"
+                                } else {
+                                    "Kapalı · Uygulama doğrudan Bugün ekranıyla açılır"
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
+                    Spacer(Modifier.width(8.dp))
+                    Switch(
+                        checked = loginEnabled,
+                        onCheckedChange = { wantEnable ->
+                            if (wantEnable) {
+                                if (biometricAvailable) {
+                                    showLockMethodChooser = true
+                                } else {
+                                    showSetupPinDialog = true
+                                }
+                            } else {
+                                showDisableVerifyDialog = true
+                            }
+                        },
+                        modifier = Modifier.testTag("settings_app_lock_switch")
+                    )
+                }
 
-                    Button(
-                        onClick = { showCreateDialog = true },
+                // Eski kullanicilar icin tek seferlik kilit kapatma onerisi
+                if (isLegacyPasswordLock && !legacyLockPromptDismissed) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_legacy_lock_prompt")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "Kilidi kapatmak ister misin?",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Önceki sürümden kalan giriş şifren hâlâ aktif. İstersen doğrudan kapatabilirsin veya açık tutabilirsin.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Button(
+                                    onClick = onDisableLoginAccount,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("settings_legacy_prompt_disable_btn")
+                                ) {
+                                    Text("Kilidi Kapat")
+                                }
+                                OutlinedButton(
+                                    onClick = onDismissLegacyPrompt,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("settings_legacy_prompt_keep_btn")
+                                ) {
+                                    Text("Açık Kalsın")
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (!loginEnabled) {
+                    FilledTonalButton(
+                        onClick = {
+                            if (biometricAvailable) {
+                                showLockMethodChooser = true
+                            } else {
+                                showSetupPinDialog = true
+                            }
+                        },
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -362,51 +428,35 @@ fun AccountAndPrivacySection(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(Modifier.width(8.dp))
-                        Text("Giriş Hesabı Oluştur")
+                        Text("PIN veya Parmak İzi Kilidi Kur")
                     }
                 } else {
-                    // Aktif Oturum Karti
                     Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.36f),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(44.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text(
-                                        text = loginUsername.trim().firstOrNull()?.uppercase() ?: "K",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onPrimary
-                                    )
-                                }
+                            val activeKind = when {
+                                lockPinHash.isNotBlank() && biometricUnlockEnabled -> "PIN + Parmak İzi / Yüz"
+                                lockPinHash.isNotBlank() -> "4–6 Haneli PIN"
+                                isLegacyPasswordLock -> "Mevcut Şifre"
+                                else -> "Parmak İzi / Yüz"
                             }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "@${loginUsername.trim()}",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = "Oturum Açık • Çıkış yapmadıkça açık kalır",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
+                            Text(
+                                text = "Aktif Kilit: $activeKind",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = "Dosya seçici veya paylaşım ekranından dönüşte kilit araya girmez.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
 
@@ -415,27 +465,11 @@ fun AccountAndPrivacySection(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         FilledTonalButton(
-                            onClick = { showLogoutConfirmDialog = true },
+                            onClick = { showSetupPinDialog = true },
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
                                 .weight(1f)
-                                .testTag("settings_logout_btn")
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.Logout,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text("Çıkış Yap")
-                        }
-
-                        OutlinedButton(
-                            onClick = { showChangePasswordDialog = true },
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("settings_change_password_btn")
+                                .testTag("settings_setup_pin_btn")
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Key,
@@ -443,7 +477,35 @@ fun AccountAndPrivacySection(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(Modifier.width(6.dp))
-                            Text("Şifre Değiştir")
+                            Text(if (lockPinHash.isNotBlank()) "PIN Değiştir" else "PIN Belirle")
+                        }
+
+                        if (isLegacyPasswordLock && loginPasswordHash.isNotBlank()) {
+                            OutlinedButton(
+                                onClick = { showChangePasswordDialog = true },
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("settings_change_password_btn")
+                            ) {
+                                Text("Şifre Değiştir")
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = onLogout,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("settings_logout_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.Logout,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text("Şimdi Kilitle")
+                            }
                         }
                     }
 
@@ -471,7 +533,7 @@ fun AccountAndPrivacySection(
                             )
                             Column {
                                 Text(
-                                    text = "Parmak İzi / Yüz ile Hızlı Giriş",
+                                    text = "Parmak İzi / Yüz ile Aç",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Medium
                                 )
@@ -498,7 +560,7 @@ fun AccountAndPrivacySection(
                             .testTag("settings_disable_login_btn")
                     ) {
                         Text(
-                            text = "Giriş Korumasını Kaldır",
+                            text = "Uygulama Kilidini Kapat",
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -506,7 +568,7 @@ fun AccountAndPrivacySection(
             }
         }
 
-        // 2. Ekran Gizliligi Karti (FLAG_SECURE)
+        // 2. Ekran Gizliligi Karti (FLAG_SECURE - bagimsiz anahtar, varsayilan kapali)
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
             shape = RoundedCornerShape(22.dp),
@@ -558,12 +620,48 @@ fun AccountAndPrivacySection(
         }
     }
 
-    if (showCreateDialog) {
-        CreateLoginAccountDialog(
-            onDismiss = { showCreateDialog = false },
-            onCreate = { user, pass ->
-                showCreateDialog = false
-                onCreateLoginAccount(user, pass)
+    if (showLockMethodChooser) {
+        AlertDialog(
+            onDismissRequest = { showLockMethodChooser = false },
+            title = { Text("Uygulama Kilidi Yöntemi") },
+            text = {
+                Text("Cihazında biyometrik doğrulama kullanılabilir. Parmak izi/yüz tanımayı veya 4–6 haneli PIN kodunu seçebilirsin.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showLockMethodChooser = false
+                        onEnableBiometricLockOnly()
+                    },
+                    modifier = Modifier.testTag("lock_choose_biometric_btn")
+                ) {
+                    Text("Parmak İzi / Yüz")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showLockMethodChooser = false
+                        showSetupPinDialog = true
+                    },
+                    modifier = Modifier.testTag("lock_choose_pin_btn")
+                ) {
+                    Text("PIN (4–6 hane)")
+                }
+            }
+        )
+    }
+
+    if (showSetupPinDialog) {
+        SetupPinLockDialog(
+            onDismiss = { showSetupPinDialog = false },
+            onSetPin = { pin ->
+                showSetupPinDialog = false
+                if (onSetupPinLock != {}) {
+                    onSetupPinLock(pin)
+                } else {
+                    onCreateLoginAccount("", pin)
+                }
             }
         )
     }
@@ -584,38 +682,11 @@ fun AccountAndPrivacySection(
         DisableLoginVerifyDialog(
             savedUsername = loginUsername,
             savedPasswordHash = loginPasswordHash,
+            lockPinHash = lockPinHash,
             onDismiss = { showDisableVerifyDialog = false },
             onConfirmedDisable = {
                 showDisableVerifyDialog = false
                 onDisableLoginAccount()
-            }
-        )
-    }
-
-    if (showLogoutConfirmDialog) {
-        AlertDialog(
-            onDismissRequest = { showLogoutConfirmDialog = false },
-            title = { Text("Oturumdan Çıkılsın mı?") },
-            text = {
-                Text(
-                    "Çıkış yaptığında uygulama giriş ekranına döner. Tekrar kullanıcı adı ve şifrenle giriş yapabilirsin."
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showLogoutConfirmDialog = false
-                        onLogout()
-                    },
-                    modifier = Modifier.testTag("confirm_logout_btn")
-                ) {
-                    Text("Çıkış Yap")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showLogoutConfirmDialog = false }) {
-                    Text("Vazgeç")
-                }
             }
         )
     }

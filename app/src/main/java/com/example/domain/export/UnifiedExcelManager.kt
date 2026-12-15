@@ -11,7 +11,6 @@ import com.example.data.local.HabitLogStatus
 import com.example.data.local.HabitType
 import com.example.data.local.KimlikIzDatabase
 import com.example.data.local.PersonalHabitsCsvImporter
-import com.example.data.local.PersonalNotesHandbookSeeder
 import com.example.data.local.entity.AwarenessEntryEntity
 import com.example.data.local.entity.HabitEntity
 import com.example.data.local.entity.HabitLogEntity
@@ -49,6 +48,17 @@ data class LocalImportableFile(
     val lastModified: Long,
     val sourceLabel: String
 )
+
+enum class ImportMergeMode(val label: String, val description: String) {
+    ADD_SKIP_EXISTING(
+        label = "Ekle (var olan kayıtlar atlanır)",
+        description = "Mevcut verilerin korunur; aynı gün ve alışkanlık anahtarındaki kayıtlar atlanır."
+    ),
+    REPLACE_WITH_BACKUP(
+        label = "Değiştir (önce yedeklenir)",
+        description = "Önce otomatik telefon yedeği alınır, mevcut veriler temizlenir, ardından dosya yüklenir."
+    )
+}
 
 /**
  * Tek dosya Excel (UTF-8 BOM CSV & .xlsx) disa aktarma ve Excel'den iceri aktarma motoru.
@@ -253,241 +263,41 @@ object UnifiedExcelManager {
             ).joinToString(DELIMITER) { escapeCsv(it) }
         )
 
-        data class BundledHabitMeta(
-            val title: String,
-            val type: HabitType,
-            val targetValue: Double?,
-            val targetUnit: String,
-            val identityTitle: String,
-            val twoMinute: String
+        val defaultHabits = listOf(
+            listOf("Alışkanlık Tanımı", todayStr, "08:00", "Sabah Yürüyüşü", "İnşa", "20 dakika", "Sağlıklı ve Dinç Biri", "Ayakkabıları giy ve kapıdan çık"),
+            listOf("Alışkanlık Tanımı", todayStr, "21:30", "Kitap Okumak", "İnşa", "30 dakika", "Gelişen ve Planlı Biri", "Kitabı aç ve sadece 1 sayfa oku"),
+            listOf("Alışkanlık Tanımı", todayStr, "22:30", "Ekranı Erken Kapatmak", "Bırakma", "", "Sakin ve Farkında Biri", "Telefonu yatak odası dışında şarja bırak")
+        )
+        defaultHabits.forEach { row ->
+            sb.appendLine(row.joinToString(DELIMITER) { escapeCsv(it) })
+        }
+
+        sb.appendLine(
+            listOf(
+                "Alışkanlık",
+                todayStr,
+                "21:30",
+                "Kitap Okumak",
+                "30 (Evet)",
+                "30 dakika",
+                "Gelişen ve Planlı Biri",
+                "Akşam sessizliğinde okudum"
+            ).joinToString(DELIMITER) { escapeCsv(it) }
         )
 
-        val bundledHabitsByName = LinkedHashMap<String, BundledHabitMeta>()
-        val habitsCsvText = context?.let { ctx ->
-            runCatching {
-                ctx.assets.open("personal_habits.csv").bufferedReader(Charsets.UTF_8).readText()
-            }.getOrNull()
-        }
+        sb.appendLine(
+            listOf(
+                "Not",
+                todayStr,
+                "09:00",
+                "2 Dakika Kuralı",
+                "Sabitli",
+                "",
+                "Strateji",
+                "Zorlandığın günlerde alışkanlığı tamamen atlamak yerine 2 dakikalık en küçük adımı uygula."
+            ).joinToString(DELIMITER) { escapeCsv(it) }
+        )
 
-        if (!habitsCsvText.isNullOrBlank()) {
-            val habitLines = habitsCsvText.lineSequence()
-                .map { it.trim() }
-                .filter { it.isNotEmpty() }
-                .toList()
-            for (line in habitLines.drop(1)) {
-                val cols = PersonalHabitsCsvImporter.splitCsvLine(line)
-                if (cols.size < 3) continue
-                val name = cols.getOrNull(1)?.trim().orEmpty()
-                if (name.isBlank()) continue
-                val colorHex = cols.getOrNull(7)?.trim().orEmpty()
-                val unit = cols.getOrNull(8)?.trim().orEmpty()
-                val targetVal = cols.getOrNull(10)?.trim()?.toDoubleOrNull()
-                val tpl = PersonalHabitsCsvImporter.templateForHabit(name, colorHex)
-                val meta = BundledHabitMeta(
-                    title = name,
-                    type = tpl.habitType,
-                    targetValue = targetVal,
-                    targetUnit = unit,
-                    identityTitle = tpl.identityTitle,
-                    twoMinute = tpl.twoMinuteVersion
-                )
-                bundledHabitsByName[name] = meta
-            }
-        } else {
-            val fallbackDefs = listOf(
-                Triple("Sigarayı azaltıyorum", 15.0 to "adet", "#D32F2F"),
-                Triple("Oyun oynamayı bırakıyorum", null to "", "#D32F2F"),
-                Triple("Anlık testosteron", null to "", "#D32F2F"),
-                Triple("Anime izlemeyi bırakıyorum", null to "", "#D32F2F"),
-                Triple("Uyku", null to "", "#388E3C"),
-                Triple("Spor yapmak", null to "", "#388E3C"),
-                Triple("Plan yapmak", null to "", "#388E3C"),
-                Triple("KİTAP OKUMAK", 30.0 to "dakika", "#388E3C"),
-                Triple("DİKSİYON", null to "", "#388E3C"),
-                Triple("Diş fırçalamak", 2.0 to "adet", "#00897B"),
-                Triple("Yüz bakımı", null to "", "#1976D2"),
-                Triple("Meditasyon", null to "", "#1976D2"),
-                Triple("Kendini kotu hissettin mi", null to "", "#1976D2")
-            )
-            fallbackDefs.forEach { (name, targetPair, colorHex) ->
-                val tpl = PersonalHabitsCsvImporter.templateForHabit(name, colorHex)
-                bundledHabitsByName[name] = BundledHabitMeta(
-                    title = name,
-                    type = tpl.habitType,
-                    targetValue = targetPair.first,
-                    targetUnit = targetPair.second,
-                    identityTitle = tpl.identityTitle,
-                    twoMinute = tpl.twoMinuteVersion
-                )
-            }
-        }
-
-        // 1. Onceki surumdeki 13 aliskanlik tanimi
-        bundledHabitsByName.values.forEach { meta ->
-            val targetStr = if (meta.targetValue != null) {
-                "${LocalDayHelper.formatDecimalCompact(meta.targetValue)} ${meta.targetUnit}".trim()
-            } else {
-                ""
-            }
-            val typeLabel = if (meta.type == HabitType.BAD) "Bırakma" else "İnşa"
-            sb.appendLine(
-                listOf(
-                    "Alışkanlık Tanımı",
-                    todayStr,
-                    "08:00",
-                    meta.title,
-                    typeLabel,
-                    targetStr,
-                    meta.identityTitle,
-                    meta.twoMinute
-                ).joinToString(DELIMITER) { escapeCsv(it) }
-            )
-        }
-
-        // 2. Onceki surumdeki aliskanlik gecmisi + bos gunlerin doldurulmasi
-        val checkmarksCsvText = context?.let { ctx ->
-            runCatching {
-                ctx.assets.open("personal_checkmarks.csv").bufferedReader(Charsets.UTF_8).readText()
-            }.getOrNull()
-        }
-        var emittedLogs = 0
-        if (!checkmarksCsvText.isNullOrBlank()) {
-            val cmLines = checkmarksCsvText.lineSequence()
-                .map { it.trim() }
-                .filter { it.isNotEmpty() }
-                .toList()
-            if (cmLines.size > 1) {
-                val headers = PersonalHabitsCsvImporter.splitCsvLine(cmLines.first()).map { it.trim() }
-                val existingByDay = HashMap<Long, MutableMap<String, String>>()
-                var minEpochDay = Long.MAX_VALUE
-                var latestCsvDay = Long.MIN_VALUE
-
-                for (line in cmLines.drop(1)) {
-                    val cols = PersonalHabitsCsvImporter.splitCsvLine(line)
-                    val isoDate = cols.firstOrNull()?.trim().orEmpty()
-                    val epochDay = LocalDayHelper.parseIsoDateToEpochDay(isoDate) ?: continue
-                    if (epochDay < minEpochDay) minEpochDay = epochDay
-                    if (epochDay > latestCsvDay) latestCsvDay = epochDay
-
-                    val dayMap = existingByDay.getOrPut(epochDay) { HashMap() }
-                    for (colIdx in 1 until headers.size) {
-                        val habitName = headers[colIdx]
-                        if (habitName.isBlank()) continue
-                        val meta = bundledHabitsByName[habitName] ?: continue
-                        val rawCell = cols.getOrNull(colIdx)?.trim().orEmpty()
-                        if (rawCell.isEmpty() || rawCell.equals("UNKNOWN", ignoreCase = true)) continue
-
-                        val isBad = meta.type == HabitType.BAD
-                        val valueAndStatus: String = when {
-                            rawCell.equals("YES_MANUAL", ignoreCase = true) ||
-                                rawCell.equals("YES_AUTO", ignoreCase = true) -> {
-                                if (isBad) "Korundu" else "Evet"
-                            }
-                            rawCell.equals("NO", ignoreCase = true) -> "Hayır"
-                            else -> {
-                                val rawNum = rawCell.toDoubleOrNull() ?: continue
-                                val actual = rawNum / 1000.0
-                                val statusTr = when {
-                                    isBad -> {
-                                        if (meta.targetValue != null && actual <= meta.targetValue) "Korundu" else "2 dk"
-                                    }
-                                    meta.targetValue != null && actual >= meta.targetValue -> "Evet"
-                                    actual > 0.0 -> "2 dk"
-                                    else -> "Hayır"
-                                }
-                                "${LocalDayHelper.formatDecimalCompact(actual)} ($statusTr)"
-                            }
-                        }
-                        dayMap[habitName] = valueAndStatus
-                    }
-                }
-
-                if (minEpochDay != Long.MAX_VALUE && latestCsvDay != Long.MIN_VALUE) {
-                    val todayEpoch = LocalDayHelper.todayEpochDay()
-                    val maxEpochDay = if (todayEpoch > latestCsvDay) {
-                        (todayEpoch - 1L).coerceAtLeast(latestCsvDay).coerceAtMost(latestCsvDay + 365L)
-                    } else {
-                        latestCsvDay
-                    }
-
-                    fun gapDefaultForHabit(meta: BundledHabitMeta): Pair<String, String> {
-                        val lower = meta.title.lowercase(TR_LOCALE)
-                        return when {
-                            lower.contains("sigara") -> "30 (Hayır)" to "Boş gün (30 adet)"
-                            lower.contains("oyun") -> "Hayır" to "Boş gün (Full oynandı)"
-                            lower.contains("anime") -> "Hayır" to "Boş gün (İzlendi)"
-                            lower.contains("testosteron") -> "Hayır" to "Boş gün (Korunmadı)"
-                            meta.targetValue != null -> "0 (Hayır)" to "Boş gün (Yapılmadı)"
-                            else -> "Hayır" to "Boş gün (Yapılmadı)"
-                        }
-                    }
-
-                    for (day in maxEpochDay downTo minEpochDay) {
-                        val formattedDate = dateFmt.format(Date(LocalDayHelper.epochDayToNoonMillis(day)))
-                        val recordedForDay = existingByDay[day].orEmpty()
-
-                        bundledHabitsByName.values.forEach { meta ->
-                            val targetStr = if (meta.targetValue != null) {
-                                "${LocalDayHelper.formatDecimalCompact(meta.targetValue)} ${meta.targetUnit}".trim()
-                            } else {
-                                ""
-                            }
-                            val existingVal = recordedForDay[meta.title]
-                            val (valueAndStatus, noteText) = if (existingVal != null) {
-                                existingVal to ""
-                            } else {
-                                gapDefaultForHabit(meta)
-                            }
-                            sb.appendLine(
-                                listOf(
-                                    "Alışkanlık",
-                                    formattedDate,
-                                    "21:00",
-                                    meta.title,
-                                    valueAndStatus,
-                                    targetStr,
-                                    meta.identityTitle,
-                                    noteText
-                                ).joinToString(DELIMITER) { escapeCsv(it) }
-                            )
-                            emittedLogs++
-                        }
-                    }
-                }
-            }
-        }
-        if (emittedLogs == 0) {
-            sb.appendLine(
-                listOf(
-                    "Alışkanlık",
-                    todayStr,
-                    "21:00",
-                    "KİTAP OKUMAK",
-                    "30 (Evet)",
-                    "30 dakika",
-                    "Gelişen ve Planlı Biri",
-                    "Akşam sessizliğinde okudum"
-                ).joinToString(DELIMITER) { escapeCsv(it) }
-            )
-        }
-
-        // 3. Onceki surumdeki 22 strateji karti & kisisel el kitabi notu
-        PersonalNotesHandbookSeeder.buildNotesList().forEach { note ->
-            sb.appendLine(
-                listOf(
-                    "Not",
-                    todayStr,
-                    "09:00",
-                    note.title,
-                    if (note.isPinned) "Sabitli" else "Aktif",
-                    "",
-                    note.category,
-                    note.content.trimIndent()
-                ).joinToString(DELIMITER) { escapeCsv(it) }
-            )
-        }
-
-        // 4. Gun sonu yansima notu
         sb.appendLine(
             listOf(
                 "Yansıma Notu",
@@ -501,52 +311,18 @@ object UnifiedExcelManager {
             ).joinToString(DELIMITER) { escapeCsv(it) }
         )
 
-        // 5. 4 farkindalik kaydi
-        val sampleAwarenessRows = listOf(
-            listOf(
-                "Farkındalık",
-                todayStr,
-                "14:00",
-                "Haftalık raporu hazırlıyorum",
-                "Kaygı (7/10), Sabırsızlık (6/10)",
-                "Rutin",
-                "Felaketleştirme",
-                "Yetişemeyeceğim | Göğsümde hafif sıkışma ve acele hissi | Hepsini aynı anda düşünmek yerine sadece ilk 10 dakikalık bölüme odaklandım."
-            ),
-            listOf(
-                "Farkındalık",
-                todayStr,
-                "22:45",
-                "Uyumadan önce ekrana uzandım",
-                "Yorgunluk (8/10), Bunalmışlık (6/10)",
-                "Dürtü",
-                "Hep ya da Hiç",
-                "Bugün aksattım, her şey boşa gitti | Zihnim yorgun ama uyarılma arıyor | 10 saniye nefes alıp telefonu salona bıraktım; dürtü dalga gibi çekildi."
-            ),
+        sb.appendLine(
             listOf(
                 "Farkındalık",
                 todayStr,
                 "13:15",
-                "Pencereden dışarı bakarak 3 nefes",
+                "Kısa nefes molası",
                 "Huzur (8/10), Şükran (7/10)",
                 "Rutin",
                 "Denge",
-                "Şu an küçük bir adım da yeterli | Omuzlarım gevşedi, nefesim yavaşladı | Kısa molalar günün temposunu yumuşatıyor."
-            ),
-            listOf(
-                "Farkındalık",
-                todayStr,
-                "21:30",
-                "Başucu kitabından 1 sayfa niyeti",
-                "Merak (7/10), Huzur (6/10)",
-                "Rutin",
-                "Öz-Eleştiri",
-                "Yeterince disiplinli değilim | Başlamadan önce isteksizdim, 2. sayfada merak uyandı | Sadece 1 sayfa diye açtım ama kendiliğinden 8 sayfa okudum."
-            )
+                "Şu an küçük bir adım da yeterli | Omuzlarım gevşedi, nefesim yavaşladı"
+            ).joinToString(DELIMITER) { escapeCsv(it) }
         )
-        sampleAwarenessRows.forEach { r ->
-            sb.appendLine(r.joinToString(DELIMITER) { escapeCsv(it) })
-        }
 
         return sb.toString()
     }
@@ -712,7 +488,8 @@ object UnifiedExcelManager {
 
     suspend fun importFromBytes(
         bytes: ByteArray,
-        database: KimlikIzDatabase
+        database: KimlikIzDatabase,
+        mergeMode: ImportMergeMode = ImportMergeMode.ADD_SKIP_EXISTING
     ): Result<ExcelImportSummary> = withContext(Dispatchers.IO) {
         runCatching {
             if (bytes.isEmpty()) {
@@ -724,7 +501,12 @@ object UnifiedExcelManager {
                     if (xlsxRows.size <= 1) {
                         error("Seçilen Excel (.xlsx) dosyasında okunabilir veri satırı bulunamadı.")
                     }
-                    importFromRows(database = database, rows = xlsxRows, rawCsvFallback = null)
+                    importFromRows(
+                        database = database,
+                        rows = xlsxRows,
+                        rawCsvFallback = null,
+                        mergeMode = mergeMode
+                    )
                 }
                 isLegacyXlsBinary(bytes) -> {
                     error("Eski .xls formatı desteklenmiyor. Dosyayı Excel'de CSV (UTF-8) veya .xlsx olarak kaydedip yükle.")
@@ -734,7 +516,7 @@ object UnifiedExcelManager {
                 }
                 else -> {
                     val text = NotesExcelManager.decodeCsvBytes(bytes)
-                    importFromCsvText(database = database, csvText = text)
+                    importFromCsvText(database = database, csvText = text, mergeMode = mergeMode)
                 }
             }
         }
@@ -742,7 +524,8 @@ object UnifiedExcelManager {
 
     suspend fun importFromFile(
         file: File,
-        database: KimlikIzDatabase
+        database: KimlikIzDatabase,
+        mergeMode: ImportMergeMode = ImportMergeMode.ADD_SKIP_EXISTING
     ): Result<ExcelImportSummary> = withContext(Dispatchers.IO) {
         runCatching {
             if (!file.exists() || !file.isFile) {
@@ -752,24 +535,26 @@ object UnifiedExcelManager {
                 error("Dosya çok büyük (en fazla 15 MB desteklenir).")
             }
             val bytes = file.readBytes()
-            importFromBytes(bytes, database).getOrThrow()
+            importFromBytes(bytes, database, mergeMode).getOrThrow()
         }
     }
 
     suspend fun importFromUri(
         context: Context,
         uri: Uri,
-        database: KimlikIzDatabase
+        database: KimlikIzDatabase,
+        mergeMode: ImportMergeMode = ImportMergeMode.ADD_SKIP_EXISTING
     ): Result<ExcelImportSummary> = withContext(Dispatchers.IO) {
         runCatching {
             val bytes = readUriBytesSafely(context, uri)
-            importFromBytes(bytes, database).getOrThrow()
+            importFromBytes(bytes, database, mergeMode).getOrThrow()
         }
     }
 
     suspend fun importFromCsvText(
         database: KimlikIzDatabase,
-        csvText: String
+        csvText: String,
+        mergeMode: ImportMergeMode = ImportMergeMode.ADD_SKIP_EXISTING
     ): ExcelImportSummary = withContext(Dispatchers.IO) {
         val cleaned = csvText.removePrefix("\uFEFF").trim()
         if (cleaned.isBlank()) {
@@ -794,13 +579,19 @@ object UnifiedExcelManager {
 
         val delimiter = explicitDelimiter ?: detectDelimiter(headerLine)
         val rows = parseCsvRows(effectiveBody, delimiter)
-        importFromRows(database = database, rows = rows, rawCsvFallback = effectiveBody)
+        importFromRows(
+            database = database,
+            rows = rows,
+            rawCsvFallback = effectiveBody,
+            mergeMode = mergeMode
+        )
     }
 
     private suspend fun importFromRows(
         database: KimlikIzDatabase,
         rows: List<List<String>>,
-        rawCsvFallback: String?
+        rawCsvFallback: String?,
+        mergeMode: ImportMergeMode = ImportMergeMode.ADD_SKIP_EXISTING
     ): ExcelImportSummary {
         DefaultCatalogSeeder.seedIfNeeded(database)
         if (rows.size <= 1) {
@@ -825,6 +616,9 @@ object UnifiedExcelManager {
 
         // Sadece notlar Excel dosyasi (veya yalnizca "Not" satirlari iceren birlesik CSV) gelirse not olarak ice aktar
         if ((!isUnifiedFormat && NotesExcelManager.isNotesOnlyHeader(headers)) || isUnifiedNotesOnly) {
+            if (mergeMode == ImportMergeMode.REPLACE_WITH_BACKUP) {
+                database.planAndReviewDao().clearAllNotes()
+            }
             val csvForNotes = rawCsvFallback ?: rows.joinToString("\n") { r ->
                 r.joinToString(DELIMITER) { escapeCsv(it) }
             }
@@ -856,6 +650,20 @@ object UnifiedExcelManager {
             val planDao = database.planAndReviewDao()
             val awarenessDao = database.awarenessDao()
 
+            if (mergeMode == ImportMergeMode.REPLACE_WITH_BACKUP) {
+                awarenessDao.clearAllEntryEmotions()
+                awarenessDao.clearAllAwarenessEntries()
+                awarenessDao.clearAllReflections()
+                habitDao.clearAllContracts()
+                habitDao.clearAllHabitLogs()
+                habitDao.clearAllHabitStages()
+                habitDao.clearAllHabitStacks()
+                habitDao.clearAllHabits()
+                habitDao.clearAllIdentities()
+                habitDao.clearAllScorecardItems()
+                planDao.clearAllNotes()
+            }
+
             val allExistingIdentities = habitDao.getAllIdentitiesOnce()
             val existingIdentities = allExistingIdentities
                 .associateBy { it.title.trim().lowercase(TR_LOCALE) }
@@ -867,6 +675,12 @@ object UnifiedExcelManager {
             val existingNotesByTitle = planDao.getAllNotesOnce()
                 .associateBy { it.title.trim().lowercase(TR_LOCALE) }
                 .toMutableMap()
+            val existingReflectionsByDay = awarenessDao.getAllReflectionsOnce()
+                .associateBy { it.dateEpochDay }
+                .toMutableMap()
+            val existingAwarenessKeys = awarenessDao.getAllEntriesOnce()
+                .map { it.createdAt to it.activityCustomText.trim().lowercase(TR_LOCALE) }
+                .toMutableSet()
 
             // Mevcut loglari tek seferde bellege al (binlerce satirlik iceri aktarimda 100x hizli ve kilitsiz)
             val existingLogsByKey = habitDao.getAllLogsOnce()
@@ -998,6 +812,9 @@ object UnifiedExcelManager {
                             val votes = if (status == HabitLogStatus.SKIPPED) 0 else 1
                             val logKey = habit.id to epochDay
                             val prev = pendingLogsToUpsert[logKey] ?: existingLogsByKey[logKey]
+                            if (mergeMode == ImportMergeMode.ADD_SKIP_EXISTING && prev != null) {
+                                continue
+                            }
                             val prevVotes = prev?.votesEarned ?: 0
                             val delta = votes - prevVotes
                             if (habit.identityId != null && delta != 0) {
@@ -1021,13 +838,16 @@ object UnifiedExcelManager {
                         recordType.contains("yansıma") || recordType.contains("yansima") -> {
                             val body = noteOrContent.ifBlank { title }
                             if (body.isBlank()) continue
-                            awarenessDao.upsertReflectionNote(
-                                ReflectionNoteEntity(
-                                    dateEpochDay = epochDay,
-                                    content = body,
-                                    updatedAt = timestampMillis
-                                )
+                            if (mergeMode == ImportMergeMode.ADD_SKIP_EXISTING && existingReflectionsByDay.containsKey(epochDay)) {
+                                continue
+                            }
+                            val ref = ReflectionNoteEntity(
+                                dateEpochDay = epochDay,
+                                content = body,
+                                updatedAt = timestampMillis
                             )
+                            awarenessDao.upsertReflectionNote(ref)
+                            existingReflectionsByDay[epochDay] = ref
                             notesImported++
                         }
 
@@ -1037,6 +857,9 @@ object UnifiedExcelManager {
                             if (body.isBlank() && noteTitle.isBlank()) continue
                             val noteKey = noteTitle.trim().lowercase(TR_LOCALE)
                             val existingNote = existingNotesByTitle[noteKey]
+                            if (mergeMode == ImportMergeMode.ADD_SKIP_EXISTING && existingNote != null) {
+                                continue
+                            }
                             val noteToSave = PersonalNoteEntity(
                                 id = existingNote?.id ?: 0L,
                                 title = noteTitle,
@@ -1055,6 +878,10 @@ object UnifiedExcelManager {
 
                         recordType.contains("farkındalık") || recordType.contains("farkindalik") -> {
                             val activity = title.ifBlank { "Farkındalık Kaydı" }
+                            val awKey = timestampMillis to activity.trim().lowercase(TR_LOCALE)
+                            if (mergeMode == ImportMergeMode.ADD_SKIP_EXISTING && existingAwarenessKeys.contains(awKey)) {
+                                continue
+                            }
                             val isUrge = targetUnitRaw.contains("dürtü", ignoreCase = true) ||
                                 recordType.contains("dürtü", ignoreCase = true)
                             val intensity = extractLeadingNumber(valueStatus)?.toInt()?.coerceIn(1, 10) ?: 5
@@ -1068,6 +895,7 @@ object UnifiedExcelManager {
                                     isUrgeTriggered = isUrge
                                 )
                             )
+                            existingAwarenessKeys.add(awKey)
                             awarenessImported++
                         }
                     }

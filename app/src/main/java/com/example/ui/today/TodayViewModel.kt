@@ -19,6 +19,8 @@ import com.example.data.repository.PlanAndInsightsRepository
 import com.example.data.repository.SmokingSavingsSummary
 import com.example.domain.model.AwarenessDayBonusInfo
 import com.example.domain.model.HabitDashboardItem
+import com.example.domain.model.HabitMasteryEngine
+import com.example.domain.model.HabitMasteryTier
 import com.example.domain.model.IdentityEvolutionEngine
 import com.example.domain.model.IdentityEvolutionSnapshot
 import com.example.domain.model.IdentityStageSpec
@@ -27,6 +29,8 @@ import com.example.domain.model.MilestoneBadgeEngine
 import com.example.domain.model.MilestoneEvaluationResult
 import com.example.domain.model.MotivationProjectionEngine
 import com.example.domain.model.NextStageForecast
+import com.example.domain.model.NowCardState
+import com.example.domain.model.NowHabitSelector
 import com.example.domain.model.StageTransitionOutcome
 import com.example.domain.model.WeeklySummaryBuilder
 import com.example.domain.model.WeeklySummaryData
@@ -52,16 +56,27 @@ data class VotePulseEvent(
     val token: Long = System.currentTimeMillis()
 )
 
+data class RootPromotionPrompt(
+    val rootHabit: HabitEntity,
+    val nextQueuedHabit: HabitEntity
+)
+
 data class TodayUiState(
     val identities: List<IdentityEntity> = emptyList(),
     val totalVotes: Int = 0,
     val selectedIdentityFilterId: Long? = null,
+    val todayEpochDay: Long = LocalDayHelper.todayEpochDay(),
+    val selectedDateEpochDay: Long = LocalDayHelper.todayEpochDay(),
     val habits: List<HabitDashboardItem> = emptyList(),
     val allActiveHabits: List<HabitDashboardItem> = emptyList(),
+    val queuedHabits: List<HabitEntity> = emptyList(),
     val archivedHabits: List<HabitEntity> = emptyList(),
     val totalHabitsCount: Int = 0,
     val completedTodayCount: Int = 0,
     val bestActiveStreak: Int = 0,
+    val nowCardState: NowCardState = NowCardState.NoBuildHabits,
+    val pendingRootPromotion: RootPromotionPrompt? = null,
+    val suggestedHabitsToQueue: List<HabitDashboardItem> = emptyList(),
     val evolution: IdentityEvolutionSnapshot = IdentityEvolutionEngine.evaluate(
         habits = emptyList(),
         awarenessByDay = emptyMap(),
@@ -90,17 +105,25 @@ data class TodayUiState(
     val votePulseEvent: VotePulseEvent? = null,
     val highlightedHabitId: Long? = null,
     val preferences: UserPreferences = UserPreferences()
-)
+) {
+    val isEditingPastDay: Boolean
+        get() = selectedDateEpochDay < todayEpochDay
+
+    val selectableRecentDays: List<Long>
+        get() = (0L..13L).map { todayEpochDay - it }
+}
 
 class TodayViewModel(
     private val habitRepository: HabitRepository,
     private val preferencesStore: UserPreferencesStore,
     private val awarenessRepository: AwarenessRepository? = null,
     private val planAndInsightsRepository: PlanAndInsightsRepository? = null,
-    private val onSeedSampleData: suspend () -> Boolean = { false }
+    private val onSeedSampleData: suspend () -> Boolean = { false },
+    private val currentMinuteProvider: () -> Int = { NowHabitSelector.currentMinuteOfDay() }
 ) : ViewModel() {
 
     private val selectedIdentityFilter = MutableStateFlow<Long?>(null)
+    private val selectedDateEpochDayFlow = MutableStateFlow(LocalDayHelper.todayEpochDay())
     private val activeUrgeHabitId = MutableStateFlow<Long?>(null)
     private val generalUrgeSheetOpen = MutableStateFlow(false)
     private val votePulse = MutableStateFlow<VotePulseEvent?>(null)
@@ -157,15 +180,16 @@ class TodayViewModel(
     }
 
     private val extraFlow = combine(
-        selectedIdentityFilter,
+        combine(selectedIdentityFilter, selectedDateEpochDayFlow) { filterId, selectedDay -> filterId to selectedDay },
         combine(activeUrgeHabitId, generalUrgeSheetOpen) { urgeId, isGeneral -> urgeId to isGeneral },
         votePulse,
         highlightedHabit,
         combine(preferencesStore.preferencesFlow, motivationOverlayFlow) { prefs, overlay -> prefs to overlay }
-    ) { filterId, urgePair, pulse, highlightId, prefsAndOverlay ->
+    ) { filterAndDay, urgePair, pulse, highlightId, prefsAndOverlay ->
         val (prefs, overlay) = prefsAndOverlay
         ExtraTodayState(
-            filterId = filterId,
+            filterId = filterAndDay.first,
+            selectedDateEpochDay = filterAndDay.second,
             urgeId = urgePair.first,
             isGeneralUrgeOpen = urgePair.second,
             pulse = pulse,
@@ -177,67 +201,132 @@ class TodayViewModel(
         )
     }
 
+    private val habitsBundleFlow = combine(
+        habitRepository.observeDashboardHabits(),
+        habitRepository.observeQueuedHabits(),
+        habitRepository.observeArchivedHabits()
+    ) { active, queued, archived ->
+        Triple(active, queued, archived)
+    }
+
     val uiState: StateFlow<TodayUiState> = combine(
         habitRepository.observeIdentities(),
         habitRepository.observeTotalVotes(),
-        combine(
-            habitRepository.observeDashboardHabits(),
-            habitRepository.observeArchivedHabits()
-        ) { active, archived -> active to archived },
+        habitsBundleFlow,
         awarenessByDayFlow,
         extraFlow
-    ) { identities, totalVotes, habitsPair, awarenessByDay, extra ->
-        val (allHabits, archivedHabits) = habitsPair
+    ) { identities, totalVotes, habitsTriple, awarenessByDay, extra ->
+        val (allHabits, queuedHabits, archivedHabits) = habitsTriple
+        val today = LocalDayHelper.todayEpochDay()
+        val editingDay = extra.selectedDateEpochDay.coerceIn(today - 13L, today)
+
         val orderMap = extra.prefs.habitSortOrderIds.withIndex().associate { it.value to it.index }
-        val orderedAllHabits = if (orderMap.isEmpty()) {
+        val orderedTodayHabits = if (orderMap.isEmpty()) {
             allHabits
         } else {
             allHabits.sortedWith(compareBy<HabitDashboardItem> { orderMap[it.habit.id] ?: Int.MAX_VALUE })
         }
-        val filtered = if (extra.filterId == null) {
-            orderedAllHabits
+
+        val orderedDisplayHabits = if (editingDay == today) {
+            orderedTodayHabits
         } else {
-            orderedAllHabits.filter { it.habit.identityId == extra.filterId }
+            orderedTodayHabits.map { item ->
+                val dayLog = item.allLogs.firstOrNull { it.dateEpochDay == editingDay }
+                item.copy(
+                    todayStatus = dayLog?.status,
+                    todayMeasuredValue = dayLog?.measuredValue,
+                    todayNote = dayLog?.note.orEmpty()
+                )
+            }
         }
-        val today = LocalDayHelper.todayEpochDay()
-        val scheduledTodayHabits = orderedAllHabits.filter {
-            it.habit.isScheduledOnEpochDay(today) || it.todayStatus != null
+
+        val filtered = if (extra.filterId == null) {
+            orderedDisplayHabits
+        } else {
+            orderedDisplayHabits.filter { it.habit.identityId == extra.filterId }
         }
-        val completedCount = scheduledTodayHabits.count {
+
+        val scheduledDisplayHabits = orderedDisplayHabits.filter {
+            it.habit.isScheduledOnEpochDay(editingDay) || it.todayStatus != null
+        }
+        val completedCount = scheduledDisplayHabits.count {
             it.todayStatus == HabitLogStatus.FULL ||
                 it.todayStatus == HabitLogStatus.TWO_MINUTE ||
                 it.todayStatus == HabitLogStatus.AVOIDED
         }
-        val unloggedCount = scheduledTodayHabits.count { it.todayStatus == null }
-        val bestStreak = orderedAllHabits.maxOfOrNull { it.activeStreakDays } ?: 0
+
+        val scheduledTodayUnloggedCount = orderedTodayHabits
+            .filter { it.habit.isScheduledOnEpochDay(today) || it.todayStatus != null }
+            .count { it.todayStatus == null }
+
+        val bestStreak = orderedTodayHabits.maxOfOrNull { it.activeStreakDays } ?: 0
         val evolution = IdentityEvolutionEngine.evaluate(
-            habits = orderedAllHabits,
+            habits = orderedTodayHabits,
             awarenessByDay = awarenessByDay,
             restDayEpochDays = extra.prefs.restDayEpochDays
         )
         val forecast = MotivationProjectionEngine.estimateDaysToNextStage(
             evolution = evolution,
-            remainingUnloggedHabitsToday = unloggedCount
+            remainingUnloggedHabitsToday = scheduledTodayUnloggedCount
         )
         val milestones = MilestoneBadgeEngine.evaluate(
-            habits = orderedAllHabits,
+            habits = orderedTodayHabits,
             smokingSavings = extra.smokingSavings,
             alreadyEarnedIds = extra.prefs.earnedMilestoneIds
         )
         val weeklySummary = WeeklySummaryBuilder.build(evolution)
-        val showFullDayBadge = evolution.todaySuccessPercent >= 100 && orderedAllHabits.isNotEmpty() ||
+        val showFullDayBadge = evolution.todaySuccessPercent >= 100 && orderedTodayHabits.isNotEmpty() ||
             (extra.prefs.lastFullDayBadgeEpochDay == today && evolution.todaySuccessPercent >= 100)
+
+        val nowCard = NowHabitSelector.select(
+            habits = orderedTodayHabits,
+            todayEpochDay = today,
+            nowMinuteOfDay = currentMinuteProvider()
+        )
+
+        val nextQueued = queuedHabits.firstOrNull()
+        val pendingRoot = if (nextQueued != null) {
+            orderedTodayHabits.firstOrNull { item ->
+                item.mastery.tier.level >= HabitMasteryTier.ROOT.level &&
+                    item.habit.id !in extra.prefs.notifiedRootHabitIds
+            }?.let { rootItem ->
+                RootPromotionPrompt(
+                    rootHabit = rootItem.habit,
+                    nextQueuedHabit = nextQueued
+                )
+            }
+        } else {
+            null
+        }
+
+        val overSevenCount = orderedTodayHabits.size - 7
+        val suggestedToQueue = if (overSevenCount > 0 && !extra.prefs.overSevenSuggestionDismissed) {
+            orderedTodayHabits
+                .sortedWith(
+                    compareBy<HabitDashboardItem> { it.mastery.recent28RatePercent }
+                        .thenBy { it.activeStreakDays }
+                )
+                .take(overSevenCount)
+        } else {
+            emptyList()
+        }
 
         TodayUiState(
             identities = identities,
             totalVotes = totalVotes,
             selectedIdentityFilterId = extra.filterId,
+            todayEpochDay = today,
+            selectedDateEpochDay = editingDay,
             habits = filtered,
-            allActiveHabits = orderedAllHabits,
+            allActiveHabits = orderedDisplayHabits,
+            queuedHabits = queuedHabits,
             archivedHabits = archivedHabits,
-            totalHabitsCount = scheduledTodayHabits.size,
+            totalHabitsCount = scheduledDisplayHabits.size,
             completedTodayCount = completedCount,
             bestActiveStreak = bestStreak,
+            nowCardState = nowCard,
+            pendingRootPromotion = pendingRoot,
+            suggestedHabitsToQueue = suggestedToQueue,
             evolution = evolution,
             nextStageForecast = forecast,
             milestones = milestones,
@@ -246,7 +335,7 @@ class TodayViewModel(
             pendingStageCelebration = extra.pendingCelebration,
             comebackBannerStageTitle = extra.comebackStageTitle,
             showFullDayBadgeToday = showFullDayBadge,
-            activeUrgeHabit = extra.urgeId?.let { id -> orderedAllHabits.firstOrNull { it.habit.id == id } },
+            activeUrgeHabit = extra.urgeId?.let { id -> orderedDisplayHabits.firstOrNull { it.habit.id == id } },
             isUrgeSheetOpen = extra.urgeId != null || extra.isGeneralUrgeOpen,
             votePulseEvent = extra.pulse,
             highlightedHabitId = extra.highlightId,
@@ -307,6 +396,130 @@ class TodayViewModel(
                     preferencesStore.setLastFullDayBadgeEpochDay(today)
                 }
             }
+        }
+    }
+
+    fun selectEditingDate(epochDay: Long) {
+        val today = LocalDayHelper.todayEpochDay()
+        selectedDateEpochDayFlow.value = epochDay.coerceIn(today - 13L, today)
+    }
+
+    fun returnToToday() {
+        selectedDateEpochDayFlow.value = LocalDayHelper.todayEpochDay()
+    }
+
+    fun clearHabitLogForSelectedDate(habitId: Long) {
+        val targetDay = selectedDateEpochDayFlow.value
+        viewModelScope.launch {
+            habitRepository.clearHabitLogForDay(habitId, targetDay)
+            showPositiveToast("Günün kaydı temizlendi")
+        }
+    }
+
+    fun completeNowHabitFull(item: HabitDashboardItem) {
+        val today = LocalDayHelper.todayEpochDay()
+        viewModelScope.launch {
+            val target = item.habit.targetValue?.takeIf { it > 0.0 }
+            val earnedVote = if (target != null) {
+                habitRepository.logHabitWithValue(
+                    habitId = item.habit.id,
+                    status = HabitLogStatus.FULL,
+                    dateEpochDay = today,
+                    measuredValue = target,
+                    note = item.todayNote
+                )
+            } else {
+                habitRepository.toggleHabitCompletion(
+                    habitId = item.habit.id,
+                    status = HabitLogStatus.FULL,
+                    dateEpochDay = today
+                )
+            }
+            if (earnedVote) {
+                showInstantVoteToast(item)
+            }
+        }
+    }
+
+    fun completeNowHabitTwoMinute(item: HabitDashboardItem) {
+        val today = LocalDayHelper.todayEpochDay()
+        viewModelScope.launch {
+            val partialValue = NowHabitSelector.computePartialNumericValue(item.habit.targetValue)
+            val earnedVote = if (partialValue != null) {
+                habitRepository.logHabitWithValue(
+                    habitId = item.habit.id,
+                    status = HabitLogStatus.TWO_MINUTE,
+                    dateEpochDay = today,
+                    measuredValue = partialValue,
+                    note = item.todayNote
+                )
+            } else {
+                habitRepository.toggleHabitCompletion(
+                    habitId = item.habit.id,
+                    status = HabitLogStatus.TWO_MINUTE,
+                    dateEpochDay = today
+                )
+            }
+            if (earnedVote) {
+                showInstantVoteToast(item)
+            }
+        }
+    }
+
+    fun acceptRootQueuePromotion() {
+        val prompt = uiState.value.pendingRootPromotion ?: return
+        viewModelScope.launch {
+            habitRepository.activateQueuedHabit(prompt.nextQueuedHabit.id)
+            preferencesStore.markRootHabitNotified(prompt.rootHabit.id)
+            showPositiveToast("${prompt.nextQueuedHabit.title} bugünden itibaren aktif")
+        }
+    }
+
+    fun dismissRootQueuePromotion() {
+        val prompt = uiState.value.pendingRootPromotion ?: return
+        viewModelScope.launch {
+            preferencesStore.markRootHabitNotified(prompt.rootHabit.id)
+        }
+    }
+
+    fun activateQueuedHabitNow(habit: HabitEntity) {
+        viewModelScope.launch {
+            habitRepository.activateQueuedHabit(habit.id)
+            showPositiveToast("${habit.title} aktif listeye alındı")
+        }
+    }
+
+    fun moveSuggestedHabitsToQueue(habitIds: List<Long>) {
+        if (habitIds.isEmpty()) return
+        viewModelScope.launch {
+            habitRepository.moveHabitsToQueue(habitIds)
+            preferencesStore.dismissOverSevenSuggestion()
+            showPositiveToast("${habitIds.size} alışkanlık Sıradaki listesine taşındı")
+        }
+    }
+
+    fun dismissOverSevenSuggestion() {
+        viewModelScope.launch {
+            preferencesStore.dismissOverSevenSuggestion()
+        }
+    }
+
+    fun setAdvancedFeaturesEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesStore.setAdvancedFeaturesEnabled(enabled)
+        }
+    }
+
+    fun disableAppLockFromPrompt() {
+        viewModelScope.launch {
+            preferencesStore.disableLoginAccount()
+            showPositiveToast("Uygulama kilidi kapatıldı")
+        }
+    }
+
+    fun dismissLegacyLockPrompt() {
+        viewModelScope.launch {
+            preferencesStore.dismissLegacyLockPrompt()
         }
     }
 
@@ -456,11 +669,12 @@ class TodayViewModel(
     }
 
     fun toggleHabit(item: HabitDashboardItem, status: HabitLogStatus) {
+        val targetDay = selectedDateEpochDayFlow.value
         viewModelScope.launch {
             val earnedVote = habitRepository.toggleHabitCompletion(
                 habitId = item.habit.id,
                 status = status,
-                dateEpochDay = LocalDayHelper.todayEpochDay()
+                dateEpochDay = targetDay
             )
             if (earnedVote) {
                 showInstantVoteToast(item)
@@ -469,12 +683,13 @@ class TodayViewModel(
     }
 
     fun toggleHabitNo(item: HabitDashboardItem) {
+        val targetDay = selectedDateEpochDayFlow.value
         val wasAlreadySkipped = item.todayStatus == HabitLogStatus.SKIPPED
         viewModelScope.launch {
             habitRepository.toggleHabitCompletion(
                 habitId = item.habit.id,
                 status = HabitLogStatus.SKIPPED,
-                dateEpochDay = LocalDayHelper.todayEpochDay()
+                dateEpochDay = targetDay
             )
             if (!wasAlreadySkipped) {
                 val msg = if (item.habit.type == HabitType.BAD) {
@@ -492,6 +707,7 @@ class TodayViewModel(
         value: Double,
         note: String = item.todayNote
     ) {
+        val targetDay = selectedDateEpochDayFlow.value
         val isBad = item.habit.type == HabitType.BAD
         val target = item.habit.targetValue
         val status = when {
@@ -504,7 +720,7 @@ class TodayViewModel(
             val earnedVote = habitRepository.logHabitWithValue(
                 habitId = item.habit.id,
                 status = status,
-                dateEpochDay = LocalDayHelper.todayEpochDay(),
+                dateEpochDay = targetDay,
                 measuredValue = value.coerceAtLeast(0.0),
                 note = note
             )
@@ -530,7 +746,7 @@ class TodayViewModel(
         newMeasuredValue: Double?,
         note: String
     ) {
-        val today = LocalDayHelper.todayEpochDay()
+        val targetDay = selectedDateEpochDayFlow.value
         val isBad = item.habit.type == HabitType.BAD
         val target = item.habit.targetValue
         val trimmedNote = note.trim()
@@ -554,10 +770,10 @@ class TodayViewModel(
                     habitRepository.toggleHabitCompletion(
                         habitId = item.habit.id,
                         status = item.todayStatus,
-                        dateEpochDay = today
+                        dateEpochDay = targetDay
                     )
                 } else if (trimmedNote != item.todayNote) {
-                    habitRepository.saveDailyLogNote(item.habit.id, today, trimmedNote)
+                    habitRepository.saveDailyLogNote(item.habit.id, targetDay, trimmedNote)
                 }
                 return@launch
             }
@@ -565,7 +781,7 @@ class TodayViewModel(
             val earnedVote = habitRepository.logHabitWithValue(
                 habitId = item.habit.id,
                 status = resolvedStatus,
-                dateEpochDay = today,
+                dateEpochDay = targetDay,
                 measuredValue = effectiveValue,
                 note = trimmedNote
             )
@@ -714,8 +930,13 @@ class TodayViewModel(
             val matchedIdentity = identities.firstOrNull {
                 it.title.lowercase(Locale("tr", "TR")).contains(spec.preferredIdentityKeyword)
             } ?: identities.firstOrNull()
-            habitRepository.createHabit(spec.toCreateDraft(matchedIdentity?.id))
-            showPositiveToast("${spec.title} eklendi")
+            val newId = habitRepository.createHabit(spec.toCreateDraft(matchedIdentity?.id))
+            val created = habitRepository.getHabitById(newId)
+            if (created?.queuePosition != null) {
+                showPositiveToast("${spec.title} Sıradaki listesine eklendi (en fazla 7 aktif)")
+            } else {
+                showPositiveToast("${spec.title} eklendi")
+            }
         }
     }
 
@@ -763,6 +984,7 @@ class TodayViewModel(
 
     private data class ExtraTodayState(
         val filterId: Long?,
+        val selectedDateEpochDay: Long,
         val urgeId: Long?,
         val isGeneralUrgeOpen: Boolean,
         val pulse: VotePulseEvent?,
@@ -778,7 +1000,8 @@ class TodayViewModel(
         private val preferencesStore: UserPreferencesStore,
         private val awarenessRepository: AwarenessRepository? = null,
         private val planAndInsightsRepository: PlanAndInsightsRepository? = null,
-        private val onSeedSampleData: suspend () -> Boolean = { false }
+        private val onSeedSampleData: suspend () -> Boolean = { false },
+        private val currentMinuteProvider: () -> Int = { NowHabitSelector.currentMinuteOfDay() }
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
@@ -787,7 +1010,8 @@ class TodayViewModel(
                 preferencesStore = preferencesStore,
                 awarenessRepository = awarenessRepository,
                 planAndInsightsRepository = planAndInsightsRepository,
-                onSeedSampleData = onSeedSampleData
+                onSeedSampleData = onSeedSampleData,
+                currentMinuteProvider = currentMinuteProvider
             ) as T
     }
 }

@@ -135,6 +135,7 @@ class ShareAndPickerAcceptanceRobolectricTest {
         )
 
         runBlocking {
+            app.container.preferencesStore.setupPinLock("1234")
             app.container.preferencesStore.setLoggedIn(false)
         }
 

@@ -418,6 +418,12 @@ class HabitRepositoryImpl(
     }
 
     override suspend fun createHabit(draft: CreateHabitDraft): Long {
+        val activeCount = habitDao.countActiveHabits()
+        val assignedQueuePosition = if (activeCount >= MAX_ACTIVE_HABITS) {
+            habitDao.getMaxQueuePosition() + 1
+        } else {
+            null
+        }
         val habitId = habitDao.insertHabit(
             HabitEntity(
                 identityId = draft.identityId,
@@ -439,7 +445,8 @@ class HabitRepositoryImpl(
                 activeDaysMask = draft.activeDaysMask.takeIf { (it and HabitEntity.ALL_DAYS_MASK) != 0 } ?: HabitEntity.ALL_DAYS_MASK,
                 frequencyPerWeek = Integer.bitCount(
                     draft.activeDaysMask.takeIf { (it and HabitEntity.ALL_DAYS_MASK) != 0 } ?: HabitEntity.ALL_DAYS_MASK
-                ).coerceIn(1, 7)
+                ).coerceIn(1, 7),
+                queuePosition = assignedQueuePosition
             )
         )
 
@@ -486,10 +493,12 @@ class HabitRepositoryImpl(
                     label = draft.title.trim(),
                     startMinute = draft.cueTimeMinute,
                     endMinute = draft.cueTimeMinute,
-                    isEnabled = true
+                    isEnabled = assignedQueuePosition == null
                 )
             )
-            onRescheduleRequested()
+            if (assignedQueuePosition == null) {
+                onRescheduleRequested()
+            }
         }
 
         onHabitsChanged()
@@ -672,5 +681,28 @@ class HabitRepositoryImpl(
         habitDao.deleteHabitById(habitId)
         onRescheduleRequested()
         onHabitsChanged()
+    }
+
+    override fun observeQueuedHabits(): Flow<List<HabitEntity>> = habitDao.observeQueuedHabits()
+
+    override suspend fun activateQueuedHabit(habitId: Long) {
+        habitDao.activateQueuedHabit(habitId, System.currentTimeMillis())
+        onRescheduleRequested()
+        onHabitsChanged()
+    }
+
+    override suspend fun moveHabitsToQueue(habitIds: List<Long>) {
+        if (habitIds.isEmpty()) return
+        var nextPos = habitDao.getMaxQueuePosition()
+        habitIds.forEach { id ->
+            nextPos += 1
+            habitDao.setHabitQueuePosition(id, nextPos)
+        }
+        onRescheduleRequested()
+        onHabitsChanged()
+    }
+
+    companion object {
+        const val MAX_ACTIVE_HABITS = 7
     }
 }

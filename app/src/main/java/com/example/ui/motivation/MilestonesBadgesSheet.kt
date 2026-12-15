@@ -195,7 +195,7 @@ fun MilestonesBadgesSheet(
 }
 
 @Composable
-private fun MilestoneBadgeCard(badge: MilestoneBadgeItem) {
+internal fun MilestoneBadgeCard(badge: MilestoneBadgeItem) {
     val containerColor = if (badge.isUnlocked) {
         MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
     } else {
@@ -294,7 +294,7 @@ private fun MilestoneBadgeCard(badge: MilestoneBadgeItem) {
     }
 }
 
-private fun categoryIcon(category: MilestoneCategory): ImageVector = when (category) {
+internal fun categoryIcon(category: MilestoneCategory): ImageVector = when (category) {
     MilestoneCategory.HABIT_DAYS -> Icons.Rounded.CalendarMonth
     MilestoneCategory.MASTERY_TIER -> Icons.Rounded.WorkspacePremium
     MilestoneCategory.GAINS -> Icons.Rounded.Savings

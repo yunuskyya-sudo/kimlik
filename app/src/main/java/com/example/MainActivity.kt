@@ -15,12 +15,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.EventNote
-import androidx.compose.material.icons.outlined.SelfImprovement
-import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material.icons.rounded.EventNote
-import androidx.compose.material.icons.rounded.SelfImprovement
-import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -43,6 +41,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
@@ -51,6 +50,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.example.data.preferences.AppColorPalette
 import com.example.data.preferences.UserPreferences
 import com.example.notification.NotificationHelper
 import com.example.ui.awareness.AwarenessScreen
@@ -60,6 +60,7 @@ import com.example.ui.detail.HabitDetailScreen
 import com.example.ui.detail.HabitDetailViewModel
 import com.example.ui.insights.InsightsScreen
 import com.example.ui.insights.InsightsViewModel
+import com.example.ui.motivation.MeScreen
 import com.example.ui.motivation.WeeklySummaryScreen
 import com.example.ui.navigation.DeepLinkPayload
 import com.example.ui.navigation.NavRoutes
@@ -69,6 +70,7 @@ import com.example.ui.plan.PlanNotesScreen
 import com.example.ui.plan.PlanNotesTab
 import com.example.ui.plan.PlanNotesViewModel
 import com.example.ui.search.GlobalSearchSheet
+import com.example.ui.security.AppLockTimeoutPolicy
 import com.example.ui.security.AppLoginScreen
 import com.example.ui.security.BiometricAuthHelper
 import com.example.ui.settings.SettingsScreen
@@ -80,6 +82,7 @@ import com.example.ui.wizard.HabitWizardScreen
 import com.example.ui.wizard.HabitWizardViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 data class PendingIncomingImport(
@@ -93,6 +96,31 @@ class MainActivity : FragmentActivity() {
 
     private val _deepLinkFlow = MutableStateFlow<DeepLinkPayload?>(null)
     private val _pendingIncomingImportFlow = MutableStateFlow<PendingIncomingImport?>(null)
+    private var lastBackgroundedAtMillis: Long = 0L
+
+    override fun onStart() {
+        super.onStart()
+        val container = (application as KimlikIzApplication).container
+        lifecycleScope.launch {
+            val prefs = container.preferencesStore.preferencesFlow.first()
+            val suppress = AppLockTimeoutPolicy.consumeExternalFlowSuppression()
+            val shouldLock = AppLockTimeoutPolicy.shouldLockOnResume(
+                lockEnabled = prefs.loginEnabled,
+                lastBackgroundedAtMillis = lastBackgroundedAtMillis,
+                nowMillis = System.currentTimeMillis(),
+                suppressNextLockCheck = suppress
+            )
+            lastBackgroundedAtMillis = 0L
+            if (shouldLock) {
+                container.preferencesStore.setLoggedIn(false)
+            }
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        lastBackgroundedAtMillis = System.currentTimeMillis()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -117,13 +145,13 @@ class MainActivity : FragmentActivity() {
             }
 
             val resolvedPrefs = prefs ?: UserPreferences()
-            val needsLogin = !resolvedPrefs.isLoggedIn
+            val needsLogin = resolvedPrefs.loginEnabled && !resolvedPrefs.isLoggedIn
             val scope = rememberCoroutineScope()
 
             KimlikIzTheme(
                 themePreference = resolvedPrefs.themePreference,
-                colorPalette = resolvedPrefs.colorPalette,
-                dynamicColor = resolvedPrefs.dynamicColorEnabled
+                colorPalette = if (resolvedPrefs.advancedFeaturesEnabled) resolvedPrefs.colorPalette else AppColorPalette.GLOBAL_SLATE,
+                dynamicColor = resolvedPrefs.advancedFeaturesEnabled && resolvedPrefs.dynamicColorEnabled
             ) {
                 if (prefs != null) {
                     Box(modifier = Modifier.fillMaxSize()) {
@@ -143,6 +171,8 @@ class MainActivity : FragmentActivity() {
                             AppLoginScreen(
                                 savedUsername = resolvedPrefs.loginUsername,
                                 savedPasswordHash = resolvedPrefs.loginPasswordHash,
+                                lockPinHash = resolvedPrefs.lockPinHash,
+                                isLegacyPasswordLock = resolvedPrefs.isLegacyPasswordLock,
                                 onLoginSuccess = completeLogin,
                                 onCreateAccountAndLogin = { user, pass ->
                                     scope.launch {
@@ -303,7 +333,8 @@ private fun KimlikIzRootApp(
     )
     val planNotesViewModel: PlanNotesViewModel = viewModel(
         factory = PlanNotesViewModel.Factory(
-            repository = container.planAndInsightsRepository
+            repository = container.planAndInsightsRepository,
+            awarenessRepository = container.awarenessRepository
         )
     )
     val settingsViewModel: SettingsViewModel = viewModel(
@@ -368,8 +399,7 @@ private fun KimlikIzRootApp(
         listOf(
             TopLevelTab(NavRoutes.TODAY, R.string.nav_today, Icons.Rounded.WbSunny, Icons.Outlined.WbSunny, "nav_today"),
             TopLevelTab(NavRoutes.PLAN_NOTES, R.string.nav_plan_notes, Icons.Rounded.EventNote, Icons.Outlined.EventNote, "nav_plan_notes"),
-            TopLevelTab(NavRoutes.AWARENESS, R.string.nav_awareness, Icons.Rounded.SelfImprovement, Icons.Outlined.SelfImprovement, "nav_awareness"),
-            TopLevelTab(NavRoutes.SETTINGS, R.string.nav_settings, Icons.Rounded.Settings, Icons.Outlined.Settings, "nav_settings")
+            TopLevelTab(NavRoutes.ME, R.string.nav_me, Icons.Rounded.Person, Icons.Outlined.Person, "nav_me")
         )
     }
 
@@ -388,8 +418,7 @@ private fun KimlikIzRootApp(
     val showTopLevelNav = currentRoute in listOf(
         NavRoutes.TODAY,
         NavRoutes.PLAN_NOTES,
-        NavRoutes.AWARENESS,
-        NavRoutes.SETTINGS
+        NavRoutes.ME
     )
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -519,7 +548,39 @@ private fun KimlikIzRootApp(
                     }
 
                     composable(NavRoutes.PLAN_NOTES) {
-                        PlanNotesScreen(viewModel = planNotesViewModel)
+                        PlanNotesScreen(
+                            viewModel = planNotesViewModel,
+                            advancedFeaturesEnabled = settingsPrefs.advancedFeaturesEnabled,
+                            onOpenAwareness = {
+                                awarenessPrelinkHabitId = null
+                                awarenessUrgeContext = false
+                                navController.navigate(NavRoutes.AWARENESS) {
+                                    launchSingleTop = true
+                                }
+                            }
+                        )
+                    }
+
+                    composable(NavRoutes.ME) {
+                        MeScreen(
+                            todayViewModel = todayViewModel,
+                            onOpenSettings = {
+                                navController.navigate(NavRoutes.SETTINGS) {
+                                    launchSingleTop = true
+                                }
+                            },
+                            onOpenWeeklySummary = {
+                                navController.navigate(NavRoutes.WEEKLY_SUMMARY) {
+                                    launchSingleTop = true
+                                }
+                            },
+                            onOpenInsights = {
+                                navController.navigate(NavRoutes.INSIGHTS) {
+                                    launchSingleTop = true
+                                }
+                            },
+                            onOpenAllDataHub = { showAllDataHub = true }
+                        )
                     }
 
                     composable(NavRoutes.INSIGHTS) {
@@ -533,7 +594,8 @@ private fun KimlikIzRootApp(
                             onNavigateBack = { navController.popBackStack() },
                             onOpenHabitDetail = { habitId ->
                                 navController.navigate(NavRoutes.habitDetail(habitId))
-                            }
+                            },
+                            advancedFeaturesEnabled = settingsPrefs.advancedFeaturesEnabled
                         )
                     }
 
@@ -567,7 +629,8 @@ private fun KimlikIzRootApp(
                                 }
                             },
                             personalManifesto = settingsPrefs.personalManifesto,
-                            onSavePersonalManifesto = settingsViewModel::setPersonalManifesto
+                            onSavePersonalManifesto = settingsViewModel::setPersonalManifesto,
+                            advancedFeaturesEnabled = settingsPrefs.advancedFeaturesEnabled
                         )
                     }
 
@@ -587,7 +650,8 @@ private fun KimlikIzRootApp(
                             prelinkedHabitId = awarenessPrelinkHabitId,
                             isUrgeContext = awarenessUrgeContext,
                             personalManifesto = settingsPrefs.personalManifesto,
-                            onSavePersonalManifesto = settingsViewModel::setPersonalManifesto
+                            onSavePersonalManifesto = settingsViewModel::setPersonalManifesto,
+                            onNavigateBack = { navController.popBackStack() }
                         )
                     }
 
@@ -604,7 +668,8 @@ private fun KimlikIzRootApp(
                                 navController.navigate(NavRoutes.WEEKLY_SUMMARY) {
                                     launchSingleTop = true
                                 }
-                            }
+                            },
+                            onNavigateBack = { navController.popBackStack() }
                         )
                     }
 
@@ -633,7 +698,7 @@ private fun KimlikIzRootApp(
         )
     }
 
-    if (showGlobalSearch) {
+    if (showGlobalSearch && settingsPrefs.advancedFeaturesEnabled) {
         val todayState by todayViewModel.uiState.collectAsStateWithLifecycle()
         GlobalSearchSheet(
             activeHabits = todayState.allActiveHabits,
