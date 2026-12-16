@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -46,6 +47,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -65,6 +67,7 @@ import com.example.data.local.HabitType
 import com.example.data.local.entity.HabitEntity
 import com.example.data.preferences.AppColorPalette
 import com.example.data.preferences.CardDesignStyle
+import com.example.data.preferences.HabitVisualStyle
 import com.example.data.preferences.ThemePreference
 import com.example.domain.model.ChainCellState
 import com.example.domain.model.ChainDayCell
@@ -134,12 +137,12 @@ internal object LevelShowcaseSampleFactory {
             title = "Kitap",
             initialTier = HabitMasteryTier.SPROUT,
             accumulatedDays = 4,
-            recent28RatePercent = 45,
+            recent28RatePercent = 46,
             streakDays = 4,
             last7Pattern = listOf(
                 ChainCellState.EMPTY,
+                ChainCellState.COMPLETED_FULL,
                 ChainCellState.EMPTY,
-                ChainCellState.COMPLETED_TWO_MIN,
                 ChainCellState.COMPLETED_FULL,
                 ChainCellState.COMPLETED_FULL,
                 ChainCellState.COMPLETED_FULL,
@@ -151,13 +154,13 @@ internal object LevelShowcaseSampleFactory {
             title = "Hareket",
             initialTier = HabitMasteryTier.ROOT,
             accumulatedDays = 9,
-            recent28RatePercent = 63,
+            recent28RatePercent = 64,
             streakDays = 9,
             last7Pattern = listOf(
                 ChainCellState.COMPLETED_FULL,
-                ChainCellState.EMPTY,
                 ChainCellState.COMPLETED_FULL,
                 ChainCellState.COMPLETED_TWO_MIN,
+                ChainCellState.COMPLETED_FULL,
                 ChainCellState.COMPLETED_FULL,
                 ChainCellState.COMPLETED_FULL,
                 ChainCellState.COMPLETED_FULL
@@ -168,18 +171,18 @@ internal object LevelShowcaseSampleFactory {
             title = "Sigara azaltma",
             initialTier = HabitMasteryTier.TRUNK,
             accumulatedDays = 24,
-            recent28RatePercent = 74,
-            streakDays = 12,
+            recent28RatePercent = 75,
+            streakDays = 24,
             isBad = true,
-            targetValue = 5.0,
+            targetValue = 10.0,
             targetUnit = "dal",
-            doneMeasuredValue = 3.0,
+            doneMeasuredValue = 6.0,
             last7Pattern = listOf(
                 ChainCellState.AVOIDED,
                 ChainCellState.AVOIDED,
-                ChainCellState.EMPTY,
                 ChainCellState.AVOIDED,
                 ChainCellState.AVOIDED,
+                ChainCellState.COMPLETED_TWO_MIN,
                 ChainCellState.AVOIDED,
                 ChainCellState.AVOIDED
             )
@@ -189,8 +192,8 @@ internal object LevelShowcaseSampleFactory {
             title = "Kendini sevmek",
             initialTier = HabitMasteryTier.IDENTITY,
             accumulatedDays = 70,
-            recent28RatePercent = 90,
-            streakDays = 32,
+            recent28RatePercent = 91,
+            streakDays = 70,
             last7Pattern = listOf(
                 ChainCellState.COMPLETED_FULL,
                 ChainCellState.COMPLETED_FULL,
@@ -285,7 +288,7 @@ internal object LevelShowcaseSampleFactory {
             null
         }
         val measured = if (seed.targetValue != null) {
-            customNumericValue ?: if (isDoneToday) seed.doneMeasuredValue else null
+            customNumericValue ?: if (isDoneToday) seed.doneMeasuredValue else seed.doneMeasuredValue
         } else {
             null
         }
@@ -335,6 +338,7 @@ fun LevelShowcaseScreen(
     onNavigateBack: () -> Unit,
     initialPalette: AppColorPalette = AppColorPalette.GLOBAL_SLATE,
     initialDarkTheme: Boolean = false,
+    initialVisualStyle: HabitVisualStyle = HabitVisualStyle.TREE,
     modifier: Modifier = Modifier
 ) {
     var previewPalette by remember {
@@ -343,6 +347,7 @@ fun LevelShowcaseScreen(
         )
     }
     var previewDark by remember { mutableStateOf(initialDarkTheme) }
+    var previewVisualStyle by remember { mutableStateOf(initialVisualStyle) }
     var reduceMotionPreview by remember { mutableStateOf(false) }
     var checkInBurstNonce by remember { mutableLongStateOf(0L) }
     var selectedPromoteSeedId by remember { mutableLongStateOf(LevelShowcaseSampleFactory.habitSeeds.first().id) }
@@ -361,6 +366,18 @@ fun LevelShowcaseScreen(
     }
 
     val previewOverrideAnimations = !reduceMotionPreview
+    val showcaseListState = rememberLazyListState()
+    val animatedSeedIds by remember {
+        derivedStateOf {
+            val visibleKeys = showcaseListState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? Long }.toSet()
+            val pool = LevelShowcaseSampleFactory.habitSeeds.filter { it.id in visibleKeys }
+                .ifEmpty { LevelShowcaseSampleFactory.habitSeeds }
+            pool.sortedByDescending { (tierOverrides[it.id] ?: it.initialTier).level }
+                .take(3)
+                .map { it.id }
+                .toSet()
+        }
+    }
 
     KimlikIzTheme(
         themePreference = if (previewDark) ThemePreference.DARK else ThemePreference.LIGHT,
@@ -452,6 +469,7 @@ fun LevelShowcaseScreen(
                 contentAlignment = Alignment.TopCenter
             ) {
                 LazyColumn(
+                    state = showcaseListState,
                     modifier = Modifier
                         .fillMaxSize()
                         .widthIn(max = 680.dp)
@@ -473,6 +491,29 @@ fun LevelShowcaseScreen(
                                 modifier = Modifier.padding(14.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
+                                // 5 Gorsel Tarz Secici (yalnizca onizleme)
+                                Text(
+                                    text = "Görsel tarzı (yalnızca önizleme)",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    HabitVisualStyle.entries.forEach { style ->
+                                        FilterChip(
+                                            selected = previewVisualStyle == style,
+                                            onClick = { previewVisualStyle = style },
+                                            label = { Text(style.displayName, maxLines = 1) },
+                                            modifier = Modifier.testTag("showcase_style_${style.name.lowercase()}")
+                                        )
+                                    }
+                                }
+
                                 // 6 Tema Paleti Secici
                                 Text(
                                     text = "Tema paleti (yalnızca önizleme)",
@@ -665,12 +706,13 @@ fun LevelShowcaseScreen(
                             DirectInputHabitRow(
                                 item = pendingItem,
                                 cardStyle = CardDesignStyle.SOFT_ELEVATED,
+                                visualStyle = previewVisualStyle,
                                 isHighlighted = false,
                                 onOpenQuickModal = { selectedPromoteSeedId = seed.id },
                                 onCompletePrimary = { pendingCardDoneOverride[seed.id] = !pendingDone },
                                 onMarkNo = { pendingCardDoneOverride[seed.id] = false },
                                 onAutoSaveNumericValue = { v -> numericValueOverride[seed.id * 10L] = v },
-                                allowContinuousAnimation = true,
+                                allowContinuousAnimation = false,
                                 overrideAnimationsAllowed = previewOverrideAnimations,
                                 externalBurstToken = checkInBurstNonce,
                                 modifier = Modifier.testTag("showcase_card_pending_${seed.id}")
@@ -685,12 +727,13 @@ fun LevelShowcaseScreen(
                             DirectInputHabitRow(
                                 item = completedItem,
                                 cardStyle = CardDesignStyle.SOFT_ELEVATED,
+                                visualStyle = previewVisualStyle,
                                 isHighlighted = false,
                                 onOpenQuickModal = { selectedPromoteSeedId = seed.id },
                                 onCompletePrimary = { checkInBurstNonce += 1L },
                                 onMarkNo = {},
                                 onAutoSaveNumericValue = { v -> numericValueOverride[seed.id * 10L + 1L] = v },
-                                allowContinuousAnimation = true,
+                                allowContinuousAnimation = seed.id in animatedSeedIds,
                                 overrideAnimationsAllowed = previewOverrideAnimations,
                                 externalBurstToken = checkInBurstNonce,
                                 modifier = Modifier.testTag("showcase_card_done_${seed.id}")

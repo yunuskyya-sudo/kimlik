@@ -15,34 +15,25 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -52,12 +43,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -66,17 +57,19 @@ import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.preferences.CardDesignStyle
-import com.example.domain.model.HabitDashboardItem
 import com.example.domain.model.HabitMasteryInfo
 import com.example.domain.model.HabitMasteryTier
 import kotlin.math.PI
@@ -85,16 +78,8 @@ import kotlin.math.sin
 import kotlinx.coroutines.delay
 
 /**
- * Asama 4: %100 MaterialTheme.colorScheme tabanli, sifir sabit hex renkli 5 kademeli
- * aliskanlik ustalik gorsel sistemi:
- * - Sv.1 Tohum  : surfaceContainer + 1dp outlineVariant
- * - Sv.2 Filiz  : +6% primary ton + 3dp sol kenar seridi
- * - Sv.3 Kok    : +10% primary ton + 1.5dp kenarlik + yumusak radyal ic isilti
- * - Sv.4 Govde  : +14% primary ton + 2dp primary->tertiary degrade kenarlik + 4 sn nefes alan isilti
- * - Sv.5 Kimlik : primary/tertiary metalik parlama yuzeyi + 2dp 6 sn shimmer gecisi + yildiz amblemi
- *
- * Tum metin/arka plan eslesmeleri acik ve koyu temalarda >= 4.5:1 WCAG kontrastini garanti eder.
- * "Asla iki kez kacirma" riski karti kirmiziya boyamaz; yalnizca 8dp error noktasiyla gosterilir.
+ * %100 MaterialTheme.colorScheme tabanli, sifir sabit hex renkli 5 kademeli
+ * aliskanlik ustalik gorsel paleti (yalnizca beyaz pariltilar/sheen/twk haric).
  */
 data class HabitMasteryCardPalette(
     val containerColor: Color,
@@ -113,7 +98,16 @@ data class HabitMasteryCardPalette(
     val hasBreathingGlow: Boolean,
     val hasMetallicSheen: Boolean,
     val hasStarEmblem: Boolean,
-    val isDarkSurface: Boolean
+    val isDarkSurface: Boolean,
+    val badgeEndBg: Color = badgeBg,
+    val nextTargetColor: Color = subtitleColor,
+    val ringColor: Color = accentBarColor,
+    val emblemBgStart: Color = badgeBg,
+    val emblemBgEnd: Color = badgeBg,
+    val emblemIconColor: Color = badgeFg,
+    val ladderTrackColor: Color = subtitleColor.copy(alpha = 0.22f),
+    val ladderStartColor: Color = accentBarColor,
+    val ladderEndColor: Color = accentBarColor
 )
 
 /**
@@ -140,7 +134,7 @@ fun computeHabitMasteryPalette(
     val (containerBase, containerAccent) = when (tier) {
         HabitMasteryTier.SEED -> {
             val base = if (isYesToday) {
-                MotionAndColorUtils.blend(baseSurface, primaryRole, 0.04f)
+                MotionAndColorUtils.blend(baseSurface, primaryRole, 0.03f)
             } else {
                 baseSurface
             }
@@ -152,7 +146,7 @@ fun computeHabitMasteryPalette(
         }
         HabitMasteryTier.ROOT -> {
             val base = MotionAndColorUtils.blend(baseSurface, primaryRole, 0.10f)
-            base to MotionAndColorUtils.blend(baseSurface, primaryRole, 0.06f)
+            base to MotionAndColorUtils.blend(baseSurface, primaryRole, 0.07f)
         }
         HabitMasteryTier.TRUNK -> {
             val base = MotionAndColorUtils.blend(baseSurface, primaryRole, 0.14f)
@@ -192,49 +186,108 @@ fun computeHabitMasteryPalette(
         }
     }
 
+    fun ensureReadableOnPair(preferred: Color, bgA: Color, bgB: Color): Color {
+        val candidates = listOf(
+            preferred,
+            colorScheme.onPrimary,
+            colorScheme.onPrimaryContainer,
+            colorScheme.onSurface,
+            colorScheme.inverseOnSurface,
+            Color.Black,
+            Color.White
+        )
+        val passing = candidates.firstOrNull { c ->
+            MotionAndColorUtils.contrastRatio(c, bgA) >= 4.5f &&
+                MotionAndColorUtils.contrastRatio(c, bgB) >= 4.5f
+        }
+        return passing ?: candidates.maxBy { c ->
+            minOf(
+                MotionAndColorUtils.contrastRatio(c, bgA),
+                MotionAndColorUtils.contrastRatio(c, bgB)
+            )
+        }
+    }
+
     val titleColor = ensureReadableOnBoth(colorScheme.onSurface)
     val subtitleColor = ensureReadableOnBoth(colorScheme.onSurfaceVariant)
+    val nextTargetColor = if (tier == HabitMasteryTier.IDENTITY) {
+        ensureReadableOnBoth(MotionAndColorUtils.blend(tertiaryRole, colorScheme.onSurface, if (isDark) 0.55f else 0.72f))
+    } else {
+        subtitleColor
+    }
 
     val borderStart = when (tier) {
         HabitMasteryTier.SEED -> colorScheme.outlineVariant
-        HabitMasteryTier.SPROUT -> primaryRole.copy(alpha = 0.45f)
-        HabitMasteryTier.ROOT -> primaryRole.copy(alpha = 0.68f)
+        HabitMasteryTier.SPROUT -> primaryRole.copy(alpha = 0.55f)
+        HabitMasteryTier.ROOT -> primaryRole.copy(alpha = 0.78f)
         HabitMasteryTier.TRUNK -> primaryRole
         HabitMasteryTier.IDENTITY -> primaryRole
     }
     val borderEnd = when (tier) {
+        HabitMasteryTier.SPROUT, HabitMasteryTier.ROOT,
         HabitMasteryTier.TRUNK, HabitMasteryTier.IDENTITY -> tertiaryRole
         else -> borderStart
     }
-    val borderWidth = when (tier) {
-        HabitMasteryTier.SEED -> 1f
-        HabitMasteryTier.SPROUT -> 1f
-        HabitMasteryTier.ROOT -> 1.5f
-        HabitMasteryTier.TRUNK -> 2f
-        HabitMasteryTier.IDENTITY -> 2f
-    }
+    val borderWidth = if (tier.level >= HabitMasteryTier.TRUNK.level) 2f else 1.5f
 
+    val chipNeutral = colorScheme.surfaceContainerHigh
     val badgeBg = when (tier) {
-        HabitMasteryTier.SEED -> colorScheme.surfaceContainerHigh
-        HabitMasteryTier.SPROUT -> MotionAndColorUtils.blend(colorScheme.surfaceContainerHigh, primaryRole, 0.14f)
-        HabitMasteryTier.ROOT -> colorScheme.primaryContainer
-        HabitMasteryTier.TRUNK -> MotionAndColorUtils.blend(colorScheme.primaryContainer, primaryRole, 0.25f)
-        HabitMasteryTier.IDENTITY -> primaryRole
-    }
-    val badgeFg = MotionAndColorUtils.ensureReadableForeground(
-        preferred = if (tier == HabitMasteryTier.IDENTITY) {
-            if (isBad) colorScheme.onSecondary else colorScheme.onPrimary
-        } else if (tier.level >= HabitMasteryTier.ROOT.level) {
-            colorScheme.onPrimaryContainer
+        HabitMasteryTier.SEED -> chipNeutral
+        HabitMasteryTier.SPROUT -> MotionAndColorUtils.blend(chipNeutral, primaryRole, 0.16f)
+        HabitMasteryTier.ROOT -> MotionAndColorUtils.blend(baseSurface, primaryRole, 0.42f)
+        HabitMasteryTier.TRUNK -> MotionAndColorUtils.blend(baseSurface, primaryRole, 0.58f)
+        HabitMasteryTier.IDENTITY -> if (isDark) {
+            MotionAndColorUtils.blend(primaryRole, Color.White, 0.35f)
         } else {
-            colorScheme.onSurfaceVariant
-        },
-        background = badgeBg,
-        colorScheme = colorScheme,
-        minRatio = 4.5f
-    )
+            MotionAndColorUtils.shiftLightness(primaryRole, -0.14f)
+        }
+    }
+    val badgeEndBg = if (tier == HabitMasteryTier.IDENTITY) {
+        if (isDark) {
+            MotionAndColorUtils.blend(tertiaryRole, Color.White, 0.40f)
+        } else {
+            MotionAndColorUtils.shiftLightness(tertiaryRole, -0.16f)
+        }
+    } else {
+        badgeBg
+    }
+    val preferredBadgeFg = when (tier) {
+        HabitMasteryTier.SEED -> colorScheme.onSurfaceVariant
+        HabitMasteryTier.SPROUT -> colorScheme.onSurface
+        HabitMasteryTier.ROOT, HabitMasteryTier.TRUNK -> colorScheme.onPrimary
+        HabitMasteryTier.IDENTITY -> if (isDark) colorScheme.surface else Color.White
+    }
+    val badgeFg = ensureReadableOnPair(preferredBadgeFg, badgeBg, badgeEndBg)
 
-    // Not: isNoToday kartin tamamini asla kirmiziya boyamaz (yalnizca Risk/Kacirma gostergesi ayri kucuk nokta olarak verilir)
+    val emblemNeutral = colorScheme.surfaceContainerHigh
+    val emblemBgStart = when (tier) {
+        HabitMasteryTier.SEED -> emblemNeutral
+        HabitMasteryTier.SPROUT -> MotionAndColorUtils.blend(emblemNeutral, primaryRole, 0.22f)
+        HabitMasteryTier.ROOT -> MotionAndColorUtils.blend(emblemNeutral, primaryRole, 0.32f)
+        HabitMasteryTier.TRUNK -> MotionAndColorUtils.blend(emblemNeutral, primaryRole, 0.45f)
+        HabitMasteryTier.IDENTITY -> if (isDark) {
+            MotionAndColorUtils.blend(primaryRole, Color.White, 0.38f)
+        } else {
+            MotionAndColorUtils.shiftLightness(primaryRole, -0.05f)
+        }
+    }
+    val emblemBgEnd = if (tier == HabitMasteryTier.IDENTITY) {
+        if (isDark) {
+            MotionAndColorUtils.blend(primaryRole, Color.White, 0.16f)
+        } else {
+            MotionAndColorUtils.shiftLightness(primaryRole, -0.22f)
+        }
+    } else {
+        emblemBgStart
+    }
+    val preferredEmblemFg = when (tier) {
+        HabitMasteryTier.SEED -> colorScheme.onSurfaceVariant
+        HabitMasteryTier.IDENTITY -> if (isDark) colorScheme.surface else Color.White
+        else -> colorScheme.onSurface
+    }
+    val emblemIconColor = ensureReadableOnPair(preferredEmblemFg, emblemBgStart, emblemBgEnd)
+
+    // Not: isNoToday kartin tamamini asla kirmiziya boyamaz
     val accentBar = when {
         tier == HabitMasteryTier.SEED && isYesToday -> primaryRole
         tier == HabitMasteryTier.SEED -> colorScheme.outlineVariant
@@ -250,15 +303,24 @@ fun computeHabitMasteryPalette(
         borderEndColor = borderEnd,
         borderWidthDp = borderWidth,
         accentBarColor = accentBar,
-        leftStripWidthDp = if (tier.level >= HabitMasteryTier.SPROUT.level) 3f else 0f,
+        leftStripWidthDp = 0f,
         badgeBg = badgeBg,
         badgeFg = badgeFg,
-        glowColor = if (tier == HabitMasteryTier.IDENTITY) tertiaryRole else primaryRole,
+        glowColor = primaryRole,
         hasInnerGlow = tier.level >= HabitMasteryTier.ROOT.level,
-        hasBreathingGlow = tier == HabitMasteryTier.TRUNK,
+        hasBreathingGlow = tier.level >= HabitMasteryTier.ROOT.level,
         hasMetallicSheen = tier == HabitMasteryTier.IDENTITY,
         hasStarEmblem = tier == HabitMasteryTier.IDENTITY,
-        isDarkSurface = isDark
+        isDarkSurface = isDark,
+        badgeEndBg = badgeEndBg,
+        nextTargetColor = nextTargetColor,
+        ringColor = if (tier == HabitMasteryTier.IDENTITY) tertiaryRole else primaryRole,
+        emblemBgStart = emblemBgStart,
+        emblemBgEnd = emblemBgEnd,
+        emblemIconColor = emblemIconColor,
+        ladderTrackColor = colorScheme.outlineVariant.copy(alpha = 0.36f),
+        ladderStartColor = primaryRole,
+        ladderEndColor = if (tier == HabitMasteryTier.IDENTITY) tertiaryRole else primaryRole
     )
 }
 
@@ -284,22 +346,20 @@ fun resolveHabitMasteryPalette(
 }
 
 /**
- * 5 kademeli kart arka plani, ic isilti, sol serit (Sv.2+), nefes alan parilti (Sv.4) ve
- * 6 sn metalik shimmer kenarlik gecisi (Sv.5) — tamamini GPU-dostu drawWithCache icinde cizer.
- *
- * @param allowContinuousAnimation Ekranda ayni anda en fazla 3 Sv.4/Sv.5 kart animasyon calistirir.
+ * 5 kademeli dis donen sweep-gradient cerceve + ic kart yuzeyi + kademe efektleri (nefes, parcacik, sheen, yildiz).
+ * - Dis cerceve kalinligi Sv.1-3: 1.5dp, Sv.4-5: 2dp; tur sureleri: 14s, 10s, 8s, 7s, 9s.
+ * - "Animasyonlari azalt" / guc tasarrufu / arka plan / >3 kart durumunda surekli animasyonlar durur ve statik kalir.
  */
 fun Modifier.habitMasteryCardSurface(
     palette: HabitMasteryCardPalette,
     tier: HabitMasteryTier,
-    cornerRadius: Dp = 16.dp,
+    cornerRadius: Dp = 22.dp,
     isHighlighted: Boolean = false,
     allowContinuousAnimation: Boolean = true,
     overrideAnimationsAllowed: Boolean? = null
 ): Modifier = composed {
     val systemAnimAllowed = rememberAnimationsAllowed(overrideAllowed = overrideAnimationsAllowed)
-    val shouldAnimate = systemAnimAllowed && allowContinuousAnimation &&
-        (palette.hasBreathingGlow || palette.hasMetallicSheen)
+    val shouldAnimate = systemAnimAllowed && allowContinuousAnimation
 
     val transition = if (shouldAnimate) {
         rememberInfiniteTransition(label = "habit_mastery_${tier.level}")
@@ -307,61 +367,130 @@ fun Modifier.habitMasteryCardSurface(
         null
     }
 
-    // Sv.4: 5 sn nefes alan isilti (2500 ms Reverse = 5 sn tam dongu)
-    val breathPhaseState = if (transition != null && palette.hasBreathingGlow) {
+    val spinDurationMs = when (tier) {
+        HabitMasteryTier.SEED -> 14_000
+        HabitMasteryTier.SPROUT -> 10_000
+        HabitMasteryTier.ROOT -> 8_000
+        HabitMasteryTier.TRUNK -> 7_000
+        HabitMasteryTier.IDENTITY -> 9_000
+    }
+    val spinAngleState = if (transition != null) {
         transition.animateFloat(
-            initialValue = 0.35f,
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = spinDurationMs, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "border_spin"
+        )
+    } else {
+        remember { mutableStateOf(42f) }
+    }
+
+    // Kok+: 4.5 sn nefes alan ust-sol isilti
+    val breathState = if (transition != null && palette.hasBreathingGlow) {
+        transition.animateFloat(
+            initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 2500, easing = LinearEasing),
+                animation = tween(durationMillis = 2250, easing = LinearEasing),
                 repeatMode = RepeatMode.Reverse
             ),
             label = "mastery_breath"
         )
     } else {
-        remember { mutableStateOf(0.55f) }
+        remember { mutableStateOf(0.5f) }
     }
 
-    // Sv.5: 7 sn ince kenarlik isik gecisi
-    val shimmerPhaseState = if (transition != null && palette.hasMetallicSheen) {
+    // Filiz & Govde: yukselip kaybolan kucuk 4dp parcaciklar (6 sn dongu)
+    val motePhaseState = if (transition != null && (tier == HabitMasteryTier.SPROUT || tier == HabitMasteryTier.TRUNK)) {
         transition.animateFloat(
-            initialValue = -0.35f,
-            targetValue = 1.35f,
+            initialValue = 0f,
+            targetValue = 1f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 7000, easing = LinearEasing),
+                animation = tween(durationMillis = 6000, easing = LinearEasing),
                 repeatMode = RepeatMode.Restart
             ),
-            label = "mastery_shimmer"
+            label = "mastery_motes"
         )
     } else {
-        remember { mutableStateOf(0.35f) }
+        remember { mutableStateOf(0f) }
+    }
+
+    // Kimlik: 5.5 sn capraz beyaz parlama + 2.8 sn 4-uclu yildizlar
+    val sheenPhaseState = if (transition != null && palette.hasMetallicSheen) {
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 5500, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "mastery_sheen"
+        )
+    } else {
+        remember { mutableStateOf(0f) }
+    }
+
+    val starTwkState = if (transition != null && palette.hasStarEmblem) {
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2800, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "mastery_twk"
+        )
+    } else {
+        remember { mutableStateOf(0.5f) }
     }
 
     val colorScheme = MaterialTheme.colorScheme
     val isDark = palette.isDarkSurface
 
-    // Sv.4 & Sv.5: tema renginde yumusak dis golge (12% alfa hissi, 12dp bulanklik hissi)
-    val outerShadowMod = if (tier.level >= HabitMasteryTier.TRUNK.level) {
-        Modifier.shadow(
-            elevation = if (tier == HabitMasteryTier.IDENTITY) 8.dp else 6.dp,
+    val outerShadowMod = when {
+        tier == HabitMasteryTier.IDENTITY -> Modifier.shadow(
+            elevation = 22.dp,
             shape = RoundedCornerShape(cornerRadius),
             clip = false,
-            ambientColor = palette.glowColor.copy(alpha = 0.24f),
-            spotColor = palette.glowColor.copy(alpha = 0.28f)
+            ambientColor = palette.glowColor.copy(alpha = 0.35f),
+            spotColor = palette.glowColor.copy(alpha = 0.35f)
         )
-    } else {
-        Modifier
+        tier == HabitMasteryTier.TRUNK -> Modifier.shadow(
+            elevation = 14.dp,
+            shape = RoundedCornerShape(cornerRadius),
+            clip = false,
+            ambientColor = palette.glowColor.copy(alpha = 0.22f),
+            spotColor = palette.glowColor.copy(alpha = 0.22f)
+        )
+        else -> Modifier
     }
 
     this
         .then(outerShadowMod)
         .clip(RoundedCornerShape(cornerRadius))
         .drawWithCache {
-            val radiusPx = cornerRadius.toPx().coerceAtLeast(0f)
-            val cr = CornerRadius(radiusPx, radiusPx)
+            val outerRadiusPx = cornerRadius.toPx().coerceAtLeast(0f)
+            val outerCr = CornerRadius(outerRadiusPx, outerRadiusPx)
             val strokePx = (if (isHighlighted) 2.2.dp.toPx() else palette.borderWidthDp.dp.toPx()).coerceAtLeast(0f)
-            val stripWidthPx = palette.leftStripWidthDp.dp.toPx().coerceAtLeast(0f)
-            // Sv.5: 135° acik->koyu metalik yuzey; digerleri yumusak yatay tonal yuzey
+            val innerW = (size.width - strokePx * 2f).coerceAtLeast(0f)
+            val innerH = (size.height - strokePx * 2f).coerceAtLeast(0f)
+            val innerRadiusPx = (outerRadiusPx - strokePx).coerceAtLeast(0f)
+            val innerCr = CornerRadius(innerRadiusPx, innerRadiusPx)
+            val innerClipPath = Path().apply {
+                addRoundRect(
+                    RoundRect(
+                        left = strokePx,
+                        top = strokePx,
+                        right = strokePx + innerW,
+                        bottom = strokePx + innerH,
+                        cornerRadius = innerCr
+                    )
+                )
+            }
+
             val bgBrush = if (tier == HabitMasteryTier.IDENTITY) {
                 Brush.linearGradient(
                     colors = listOf(palette.containerColor, palette.containerAccentColor),
@@ -373,116 +502,185 @@ fun Modifier.habitMasteryCardSurface(
                     colors = listOf(palette.containerColor, palette.containerAccentColor)
                 )
             }
-            val sheenStops = MotionAndColorUtils.metallicSheenStops(
-                primary = colorScheme.primary,
-                tertiary = colorScheme.tertiary,
-                surface = colorScheme.surface,
-                isDark = isDark
-            )
-            val topHighlightColor = MotionAndColorUtils.shiftLightness(
-                palette.borderColor.copy(alpha = 1f),
-                if (isDark) 0.26f else 0.22f
-            ).copy(alpha = if (isDark) 0.52f else 0.42f)
+
+            val p = colorScheme.primary
+            val t = colorScheme.tertiary
+            val baseTrack = colorScheme.outlineVariant
+            val dim = MotionAndColorUtils.blend(colorScheme.surfaceContainerHighest, p, 0.18f)
+            val deepBg = MotionAndColorUtils.blend(colorScheme.surfaceContainer, p, 0.30f)
+            val brightP = MotionAndColorUtils.blend(p, Color.White, if (isDark) 0.45f else 0.28f)
+            val brightT = MotionAndColorUtils.blend(t, Color.White, if (isDark) 0.30f else 0.15f)
+            val deepIdentity = MotionAndColorUtils.blend(colorScheme.surfaceContainer, p, 0.45f)
+
+            val spinStops: Array<Pair<Float, Color>> = when (tier) {
+                HabitMasteryTier.SEED -> arrayOf(
+                    0.00f to baseTrack,
+                    0.80f to baseTrack,
+                    0.92f to MotionAndColorUtils.blend(baseTrack, p, 0.55f),
+                    1.00f to baseTrack
+                )
+                HabitMasteryTier.SPROUT -> arrayOf(
+                    0.00f to dim,
+                    0.70f to dim,
+                    0.88f to p,
+                    0.91f to brightT,
+                    0.94f to dim,
+                    1.00f to dim
+                )
+                HabitMasteryTier.ROOT -> arrayOf(
+                    0.00f to dim,
+                    0.30f to dim,
+                    0.44f to p,
+                    0.47f to t,
+                    0.52f to dim,
+                    0.80f to dim,
+                    0.94f to p,
+                    0.97f to t,
+                    1.00f to dim
+                )
+                HabitMasteryTier.TRUNK -> arrayOf(
+                    0.00f to p,
+                    0.20f to t,
+                    0.40f to deepBg,
+                    0.60f to p,
+                    0.66f to Color.White,
+                    0.72f to t,
+                    1.00f to p
+                )
+                HabitMasteryTier.IDENTITY -> arrayOf(
+                    0.00f to brightP,
+                    0.06f to p,
+                    0.12f to Color.White,
+                    0.20f to t,
+                    0.45f to deepIdentity,
+                    0.70f to p,
+                    0.76f to Color.White,
+                    0.84f to t,
+                    1.00f to brightP
+                )
+            }
+            val spinBrush = if (isHighlighted) {
+                Brush.linearGradient(listOf(p, t))
+            } else {
+                Brush.sweepGradient(
+                    colorStops = spinStops,
+                    center = Offset(size.width * 0.5f, size.height * 0.5f)
+                )
+            }
+            val starPath = parseSvgPath("M5 0 L6 4 L10 5 L6 6 L5 10 L4 6 L0 5 L4 4 Z")
 
             onDrawBehind {
                 if (size.width <= 1f || size.height <= 1f) return@onDrawBehind
-                val breathPhase = breathPhaseState.value
-                val shimmerPhase = shimmerPhaseState.value
-                drawRoundRect(brush = bgBrush, cornerRadius = cr)
 
-                // Sv.3+: yumusak radyal ic isilti; Sv.4: 5 sn nefes alan isilti
-                if (palette.hasInnerGlow) {
-                    val baseAlpha = when (tier) {
-                        HabitMasteryTier.ROOT -> 0.11f
-                        HabitMasteryTier.TRUNK -> 0.17f * breathPhase
-                        HabitMasteryTier.IDENTITY -> 0.20f
-                        else -> 0f
-                    }
-                    if (baseAlpha > 0f) {
-                        drawRoundRect(
-                            brush = Brush.radialGradient(
-                                colors = listOf(palette.glowColor.copy(alpha = baseAlpha), Color.Transparent),
-                                center = Offset(size.width * 0.12f, size.height * 0.5f),
-                                radius = (size.maxDimension * 0.55f).coerceAtLeast(1f)
-                            ),
-                            cornerRadius = cr
-                        )
-                    }
+                // 1. Dis donen sweep-gradient cerceve (tam dis kart)
+                rotate(degrees = spinAngleState.value, pivot = center) {
+                    drawRoundRect(brush = spinBrush, cornerRadius = outerCr)
                 }
 
-                // Sv.3+: 1dp parlak ust kenar cizgisi (cam kenar etkisi)
-                if (tier.level >= HabitMasteryTier.ROOT.level) {
-                    val insetX = radiusPx * 0.65f
-                    drawLine(
-                        brush = Brush.horizontalGradient(
-                            colors = listOf(Color.Transparent, topHighlightColor, Color.Transparent),
-                            startX = insetX,
-                            endX = (size.width - insetX).coerceAtLeast(insetX + 1f)
-                        ),
-                        start = Offset(insetX, 1.dp.toPx()),
-                        end = Offset((size.width - insetX).coerceAtLeast(insetX + 1f), 1.dp.toPx()),
-                        strokeWidth = 1.dp.toPx()
-                    )
-                }
-
-                // Sv.5 Kimlik: 7 sn ince metalik yuzey ve kenarlik isik gecisi
-                if (palette.hasMetallicSheen) {
-                    val sweepX = size.width * shimmerPhase
-                    val band = size.width * 0.34f
-                    drawRoundRect(
-                        brush = Brush.linearGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                sheenStops[1].copy(alpha = 0.12f),
-                                sheenStops[2].copy(alpha = 0.07f),
-                                Color.Transparent
-                            ),
-                            start = Offset(sweepX - band, 0f),
-                            end = Offset(sweepX + band, size.height)
-                        ),
-                        cornerRadius = cr
-                    )
-                }
-
-                // Sv.2+: sol kenarda 3dp tema seridi
-                if (stripWidthPx > 0f) {
-                    drawRoundRect(
-                        color = palette.accentBarColor,
-                        topLeft = Offset(strokePx * 0.5f, size.height * 0.16f),
-                        size = Size(stripWidthPx.coerceAtLeast(0f), (size.height * 0.68f).coerceAtLeast(0f)),
-                        cornerRadius = CornerRadius(stripWidthPx, stripWidthPx)
-                    )
-                }
-
-                // Kenarlik (Sv.4 primary->tertiary degrade, Sv.5 7 sn ince isik gecisi)
-                val borderBrush = when {
-                    isHighlighted -> Brush.linearGradient(listOf(colorScheme.primary, colorScheme.primary))
-                    palette.hasMetallicSheen && shouldAnimate -> {
-                        val shift = shimmerPhase.coerceIn(0f, 1f)
-                        Brush.linearGradient(
-                            colors = sheenStops,
-                            start = Offset(size.width * (shift - 0.5f), 0f),
-                            end = Offset(size.width * (shift + 0.5f), size.height)
-                        )
-                    }
-                    else -> Brush.linearGradient(
-                        colors = listOf(palette.borderColor, palette.borderEndColor),
-                        start = Offset.Zero,
-                        end = Offset(size.width, size.height)
-                    )
-                }
+                // 2. Ic kart arka plani
                 drawRoundRect(
-                    brush = borderBrush,
-                    cornerRadius = cr,
-                    style = Stroke(width = strokePx)
+                    brush = bgBrush,
+                    topLeft = Offset(strokePx, strokePx),
+                    size = Size(innerW, innerH),
+                    cornerRadius = innerCr
                 )
+
+                // 3. Ic efektler (ic karta kirpilir)
+                clipPath(innerClipPath) {
+                    if (palette.hasBreathingGlow) {
+                        val breathAlpha = 0.25f + 0.65f * breathState.value
+                        val tintAlpha = (if (isDark) 0.36f else 0.18f) * breathAlpha
+                        drawRect(
+                            brush = Brush.radialGradient(
+                                colors = listOf(p.copy(alpha = tintAlpha), Color.Transparent),
+                                center = Offset(strokePx, strokePx),
+                                radius = (size.maxDimension * 0.78f).coerceAtLeast(1f)
+                            )
+                        )
+                    }
+
+                    // Filiz (5) ve Govde (6) ykselen parcaciklar
+                    if (shouldAnimate && (tier == HabitMasteryTier.SPROUT || tier == HabitMasteryTier.TRUNK)) {
+                        val count = if (tier == HabitMasteryTier.SPROUT) 5 else 6
+                        val basePhase = motePhaseState.value
+                        val moteR = 2.dp.toPx()
+                        for (k in 0 until count) {
+                            val offsetFrac = (k * 1.1f) / 6f
+                            val localT = (basePhase + offsetFrac) % 1f
+                            val alpha = when {
+                                localT < 0.15f -> (localT / 0.15f) * 0.8f
+                                else -> ((1f - localT) / 0.85f) * 0.8f
+                            }.coerceIn(0f, 0.8f)
+                            val xNorm = if (tier == HabitMasteryTier.SPROUT) {
+                                (40f + k * 64f) / 358f
+                            } else {
+                                (30f + k * 56f) / 358f
+                            }
+                            val mx = size.width * xNorm
+                            val my = size.height + 6.dp.toPx() - localT * 150.dp.toPx()
+                            drawCircle(
+                                color = t.copy(alpha = alpha),
+                                radius = moteR,
+                                center = Offset(mx, my)
+                            )
+                        }
+                    }
+
+                    // Kimlik: capraz beyaz parlama (5.5s, ilk %55 bekleme, %55-100 gecis)
+                    if (shouldAnimate && palette.hasMetallicSheen) {
+                        val sp = sheenPhaseState.value
+                        if (sp >= 0.55f) {
+                            val tSheen = (sp - 0.55f) / 0.45f
+                            val leftFrac = -0.60f + tSheen * 1.90f
+                            val bandW = size.width * 0.42f
+                            val x0 = size.width * leftFrac
+                            drawRect(
+                                brush = Brush.linearGradient(
+                                    colors = listOf(
+                                        Color.Transparent,
+                                        Color.White.copy(alpha = 0.14f),
+                                        Color.White.copy(alpha = 0.28f),
+                                        Color.White.copy(alpha = 0.14f),
+                                        Color.Transparent
+                                    ),
+                                    start = Offset(x0, 0f),
+                                    end = Offset(x0 + bandW, size.height * 0.35f)
+                                )
+                            )
+                        }
+                    }
+
+                    // Kimlik: 4 parildayan 4-uclu beyaz yildiz
+                    if (palette.hasStarEmblem) {
+                        val stars = listOf(
+                            Triple(300f / 358f, 14f / 132f, 0f),
+                            Triple(250f / 358f, 96f / 132f, 0.39f),
+                            Triple(92f / 358f, 12f / 132f, 0.68f),
+                            Triple(336f / 358f, 70f / 132f, 0.21f)
+                        )
+                        val iconPx = 10.dp.toPx()
+                        val sFactor = iconPx / 10f
+                        stars.forEach { (nx, ny, delayFrac) ->
+                            val phase = if (shouldAnimate) ((starTwkState.value + delayFrac) % 1f) else 0.5f
+                            val wave = if (shouldAnimate) (0.5f - 0.5f * cos(phase * 2f * PI.toFloat())) else 0.45f
+                            val alpha = 0.1f + 0.9f * wave
+                            val sc = 0.6f + 0.4f * wave
+                            val cx = size.width * nx
+                            val cy = size.height * ny
+                            translate(left = cx - iconPx * 0.5f, top = cy - iconPx * 0.5f) {
+                                scale(scale = sFactor * sc, pivot = Offset(iconPx * 0.5f, iconPx * 0.5f)) {
+                                    drawPath(starPath, Color.White.copy(alpha = alpha))
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
 }
 
 /**
  * Ince dairesel ilerleme halkali aliskanlik ustalik rozeti.
- * Dokunuldugunda 5 kademeli onizleme alt sayfasini acar; uzun basilinca Seviye Vitrini'ni acabilir.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -520,7 +718,6 @@ fun HabitMasteryBadge(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            // Ince ilerleme halkasi (Sv.5'te dolu halka + yildiz amblemi)
             val progress = mastery.progressToNext.coerceIn(0f, 1f)
             Box(
                 contentAlignment = Alignment.Center,
@@ -585,9 +782,7 @@ fun HabitMasteryBadge(
 }
 
 /**
- * "Asla iki kez kacirma" risk gostergesi:
- * Karti kirmiziya boyamaz; yalnizca baslik yaninda 8dp error renginde bir nokta gosterir.
- * Dokunuldugunda kisa ve baskisiz bir aciklama diyalogu acar (48dp dokunma alani).
+ * "Asla iki kez kacirma" risk gostergesi (8dp error noktasi, 48dp dokunma alani).
  */
 @Composable
 fun RecoveryRiskDot(
@@ -632,12 +827,10 @@ fun RecoveryRiskDot(
 }
 
 /**
- * Kademeye gore zenginlesen check-in onay ve patlama efekti (<= 900 ms):
- * - Sv.1-2: tik cizimi (path-trim) + yumusak dalga
- * - Sv.3: tik + kenarlikta dolasan isik
- * - Sv.4: tik + kenarlik isigi + 8 kivilcim
- * - Sv.5: tik + kenarlik isigi + 14 kivilcim + kisa amblem parlamasi + tek titresim
- * "Animasyonlari azalt" aciksa hareketli efekt yerine sade statik onay gosterir.
+ * Check-in onay ve kivilcim patlama efekti:
+ * - Sagdaki 48dp dugmeden disa dogru genisleyen halka (0.7s)
+ * - Kivilcimlar: Tohum 0, Filiz 0, Kok 5, Govde 8, Kimlik 14 (0.85s)
+ * - Kimlik kademesinde tek titresim
  */
 @Composable
 fun HabitCheckInBurstOverlay(
@@ -658,329 +851,68 @@ fun HabitCheckInBurstOverlay(
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         }
         if (!animationsAllowed) {
-            progress.snapTo(0.5f)
-            delay(320)
             active = false
             return@LaunchedEffect
         }
         progress.snapTo(0f)
-        val durationMs = when (tier) {
-            HabitMasteryTier.SEED -> 480
-            HabitMasteryTier.SPROUT -> 540
-            HabitMasteryTier.ROOT -> 680
-            HabitMasteryTier.TRUNK -> 780
-            HabitMasteryTier.IDENTITY -> 880
-        }
-        progress.animateTo(1f, animationSpec = tween(durationMillis = durationMs))
+        progress.animateTo(1f, animationSpec = tween(durationMillis = 850, easing = LinearEasing))
         active = false
     }
 
-    if (!active) return
+    if (!active || !animationsAllowed) return
 
     val primary = MaterialTheme.colorScheme.primary
     val tertiary = MaterialTheme.colorScheme.tertiary
-    val onPrimary = MaterialTheme.colorScheme.onPrimary
 
-    if (!animationsAllowed) {
-        Box(
-            modifier = modifier.fillMaxSize(),
-            contentAlignment = Alignment.CenterEnd
-        ) {
-            Surface(
-                shape = CircleShape,
-                color = primary,
-                modifier = Modifier
-                    .padding(end = 12.dp)
-                    .size(28.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Rounded.Check,
-                        contentDescription = "Tamamlandı",
-                        tint = onPrimary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            }
-        }
-        return
+    val sparkCount = when (tier) {
+        HabitMasteryTier.SEED, HabitMasteryTier.SPROUT -> 0
+        HabitMasteryTier.ROOT -> 5
+        HabitMasteryTier.TRUNK -> 8
+        HabitMasteryTier.IDENTITY -> 14
     }
 
     val p = progress.value
-    Canvas(
-        modifier = modifier
-            .fillMaxSize()
-            .graphicsLayer { alpha = (1f - (p - 0.72f).coerceAtLeast(0f) / 0.28f).coerceIn(0f, 1f) }
-    ) {
+    Canvas(modifier = modifier.fillMaxSize()) {
         if (size.width <= 1f || size.height <= 1f) return@Canvas
-        val center = Offset(size.width * 0.84f, size.height * 0.5f)
-        val maxRadius = (size.height * (0.45f + tier.level * 0.14f)).coerceAtLeast(1f)
+        // 48dp dugmenin merkezi (padding end 14dp + 24dp = 38dp iceride)
+        val center = Offset((size.width - 38.dp.toPx()).coerceAtLeast(size.width * 0.5f), size.height * 0.5f)
 
-        // 1. Tum kademelerde: yumusak dalga + path-trim tik cizimi
-        drawCircle(
-            color = primary.copy(alpha = (1f - p) * 0.50f),
-            radius = maxRadius * p,
-            center = center,
-            style = Stroke(width = (2.8.dp.toPx() * (1f - p * 0.55f)).coerceAtLeast(1f))
-        )
-
-        val checkRadius = 13.dp.toPx()
-        drawCircle(
-            color = primary.copy(alpha = 0.90f * (1f - (p - 0.65f).coerceAtLeast(0f) / 0.35f).coerceIn(0f, 1f)),
-            radius = checkRadius,
-            center = center
-        )
-        val fullCheckPath = Path().apply {
-            moveTo(center.x - checkRadius * 0.45f, center.y + checkRadius * 0.02f)
-            lineTo(center.x - checkRadius * 0.10f, center.y + checkRadius * 0.36f)
-            lineTo(center.x + checkRadius * 0.48f, center.y - checkRadius * 0.32f)
-        }
-        val trimmedCheckPath = Path()
-        val measure = PathMeasure()
-        measure.setPath(fullCheckPath, false)
-        val checkTrim = (p / 0.48f).coerceIn(0f, 1f)
-        measure.getSegment(0f, measure.length * checkTrim, trimmedCheckPath, true)
-        drawPath(
-            path = trimmedCheckPath,
-            color = onPrimary,
-            style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-        )
-
-        // 2. Sv.3+: kenarlik boyunca dolasan isik izi
-        if (tier.level >= HabitMasteryTier.ROOT.level) {
-            val borderPath = Path().apply {
-                addRoundRect(
-                    androidx.compose.ui.geometry.RoundRect(
-                        left = 1.dp.toPx(),
-                        top = 1.dp.toPx(),
-                        right = size.width - 1.dp.toPx(),
-                        bottom = size.height - 1.dp.toPx(),
-                        cornerRadius = CornerRadius(16.dp.toPx(), 16.dp.toPx())
-                    )
-                )
-            }
-            val borderMeasure = PathMeasure()
-            borderMeasure.setPath(borderPath, false)
-            val totalLen = borderMeasure.length
-            val head = totalLen * p
-            val tail = (head - totalLen * 0.24f).coerceAtLeast(0f)
-            val lightSegment = Path()
-            borderMeasure.getSegment(tail, head, lightSegment, true)
-            drawPath(
-                path = lightSegment,
-                color = if (tier == HabitMasteryTier.IDENTITY) tertiary else primary,
-                style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round)
-            )
-        }
-
-        // 3. Sv.4 (8 kivilcim) & Sv.5 (14 kivilcim)
-        if (tier.level >= HabitMasteryTier.TRUNK.level) {
-            val sparkCount = if (tier == HabitMasteryTier.IDENTITY) 14 else 8
-            for (i in 0 until sparkCount) {
-                val angle = (2.0 * PI * i / sparkCount)
-                val dist = maxRadius * (0.24f + 0.88f * p)
-                val dotCenter = Offset(
-                    x = center.x + cos(angle).toFloat() * dist,
-                    y = center.y + sin(angle).toFloat() * dist
-                )
-                drawCircle(
-                    color = if (i % 2 == 0) primary else tertiary,
-                    radius = (3.4.dp.toPx() * (1f - p * 0.5f)).coerceAtLeast(1.2f),
-                    center = dotCenter
-                )
-            }
-        }
-
-        // 4. Sv.5: sol amblem uzerinde kisa parlama (flash)
-        if (tier == HabitMasteryTier.IDENTITY && p < 0.55f && size.width > 1f && size.height > 1f) {
-            val flashAlpha = (1f - p / 0.55f) * 0.42f
-            val emblemCenter = Offset(34.dp.toPx(), size.height * 0.5f)
-            val flashRadius = (36.dp.toPx() * (0.7f + p)).coerceAtLeast(1f)
+        // Genisleyen halka (0.7s -> p in 0..0.82)
+        val waveT = (p / 0.82f).coerceIn(0f, 1f)
+        if (waveT < 1f) {
+            val baseR = 22.dp.toPx()
+            val waveScale = 0.6f + 1.6f * waveT
             drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(tertiary.copy(alpha = flashAlpha), Color.Transparent),
-                    center = emblemCenter,
-                    radius = flashRadius
-                ),
-                center = emblemCenter,
-                radius = flashRadius
+                color = primary.copy(alpha = (1f - waveT) * 0.9f),
+                radius = (baseR * waveScale).coerceAtLeast(1f),
+                center = center,
+                style = Stroke(width = 2.dp.toPx())
             )
         }
-    }
-}
 
-/**
- * Ustalik rozetine dokunuldugunda acilan 5 kademeli onizleme alt sayfasi.
- * Kilitli kademeler hafif soluk + kilit ikonu ile gosterilir; bir sonraki kademeye kalan gun ve 2 dk hatirlatmasi yer alir.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun HabitMasteryPreviewSheet(
-    item: HabitDashboardItem,
-    onDismiss: () -> Unit
-) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val mastery = item.mastery
-    val isBad = item.habit.type == com.example.data.local.HabitType.BAD
-    val nextTier = mastery.nextTier
-    val daysRemaining = if (nextTier != null) {
-        (nextTier.minAccumulatedDays - mastery.accumulatedDays).coerceAtLeast(0.0).let {
-            kotlin.math.ceil(it).toInt()
-        }
-    } else {
-        0
-    }
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        modifier = Modifier.testTag("habit_mastery_preview_sheet")
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text(
-                text = item.habit.title,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = if (nextTier != null) {
-                    "${nextTier.title} kademesine $daysRemaining gün kaldı · ${mastery.summaryLine}"
-                } else {
-                    "En üst kademe: ${mastery.tier.title} (${habitMasteryMeaning(mastery.tier)})"
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.testTag("mastery_preview_remaining_text")
-            )
-
-            val twoMin = item.habit.twoMinuteVersion.trim()
-            if (twoMin.isNotBlank()) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = "2 dk adımı: $twoMin",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+        // Kivilcimlar (tertiary renginde, 0.85s)
+        if (sparkCount > 0) {
+            fun pseudoRand(a: Int, b: Int): Float {
+                val x = sin((a + 1) * 12.9898 + b * 78.233) * 43758.5453
+                return (x - kotlin.math.floor(x)).toFloat()
+            }
+            for (k in 0 until sparkCount) {
+                val angle = (k.toFloat() / sparkCount) * (2f * PI.toFloat()) + pseudoRand(tier.level, k)
+                val dist = (30f + pseudoRand(k, tier.level) * 20f).dp.toPx()
+                val delayFrac = (pseudoRand(tier.level, k + 3) * 80f) / 850f
+                val kT = ((p - delayFrac) / (1f - delayFrac)).coerceIn(0f, 1f)
+                if (kT > 0f && kT < 1f) {
+                    val ease = 1f - (1f - kT) * (1f - kT)
+                    val cx = center.x + cos(angle) * dist * ease
+                    val cy = center.y + sin(angle) * dist * ease
+                    val dotR = (2.5.dp.toPx() * (1f - 0.8f * kT)).coerceAtLeast(0.8f)
+                    drawCircle(
+                        color = tertiary.copy(alpha = (1f - kT).coerceIn(0f, 1f)),
+                        radius = dotR,
+                        center = Offset(cx, cy)
                     )
                 }
             }
-
-            HabitMasteryTier.entries.forEach { tier ->
-                val isCurrent = tier == mastery.tier
-                val isLocked = tier.level > mastery.tier.level
-                val palette = resolveHabitMasteryPalette(
-                    tier = tier,
-                    isBad = isBad,
-                    isNoToday = false,
-                    cardStyle = CardDesignStyle.SOFT_ELEVATED,
-                    isYesToday = !isLocked
-                )
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .alpha(if (isLocked) 0.58f else 1f)
-                        .habitMasteryCardSurface(
-                            palette = palette,
-                            tier = tier,
-                            cornerRadius = 16.dp,
-                            isHighlighted = isCurrent,
-                            allowContinuousAnimation = !isLocked
-                        )
-                        .padding(horizontal = 14.dp, vertical = 12.dp)
-                        .testTag("mastery_preview_tier_${tier.level}")
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(
-                                    text = "Sv.${tier.level} · ${tier.title}",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = palette.titleColor
-                                )
-                                if (isCurrent) {
-                                    Surface(
-                                        shape = RoundedCornerShape(6.dp),
-                                        color = palette.badgeBg
-                                    ) {
-                                        Text(
-                                            text = "Mevcut",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = palette.badgeFg,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
-                                        )
-                                    }
-                                }
-                            }
-                            Text(
-                                text = "${habitMasteryMeaning(tier)} · ${tier.shortHint}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = palette.subtitleColor,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        Spacer(Modifier.width(8.dp))
-                        if (isLocked) {
-                            Icon(
-                                imageVector = Icons.Rounded.Lock,
-                                contentDescription = "Kilitli kademe",
-                                tint = palette.subtitleColor,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        } else if (tier == HabitMasteryTier.IDENTITY) {
-                            Icon(
-                                imageVector = Icons.Rounded.AutoAwesome,
-                                contentDescription = "Zirve kademe",
-                                tint = palette.accentBarColor,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Rounded.Check,
-                                contentDescription = "Ulaşıldı",
-                                tint = palette.accentBarColor,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(16.dp))
         }
     }
 }
-
-fun habitMasteryMeaning(tier: HabitMasteryTier): String = when (tier) {
-    HabitMasteryTier.SEED -> "İlk adımlar atılıyor"
-    HabitMasteryTier.SPROUT -> "Ritim yeşeriyor"
-    HabitMasteryTier.ROOT -> "Alışkanlık kök salıyor"
-    HabitMasteryTier.TRUNK -> "Güçlü ve istikrarlı gövde"
-    HabitMasteryTier.IDENTITY -> "Artık senin kimliğinin parçası"
-}
-

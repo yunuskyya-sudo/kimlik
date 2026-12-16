@@ -51,11 +51,22 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.unit.sp
 import com.example.data.preferences.AppColorPalette
 import com.example.data.preferences.CardDesignStyle
 import com.example.data.preferences.HabitLayoutStyle
+import com.example.data.preferences.HabitVisualStyle
 import com.example.data.preferences.ThemePreference
 import com.example.data.preferences.UserPreferences
+import com.example.domain.model.HabitMasteryInfo
+import com.example.domain.model.HabitMasteryTier
+import com.example.ui.components.HabitMasteryEmblem
+import com.example.ui.components.HabitTierScene
+import com.example.ui.components.habitMasteryCardSurface
+import com.example.ui.components.resolveHabitMasteryPalette
 import com.example.ui.theme.palettePreviewSwatches
 
 /**
@@ -69,6 +80,7 @@ fun SettingsThemeStudioSection(
     onToggleDynamicColor: (Boolean) -> Unit,
     onSelectLayout: (HabitLayoutStyle) -> Unit,
     onSelectCardStyle: (CardDesignStyle) -> Unit,
+    onSelectVisualStyle: (HabitVisualStyle) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -180,6 +192,13 @@ fun SettingsThemeStudioSection(
                 }
             }
         }
+
+        // 2b. Seviye gorsel tarzi (her zaman gorunur - 5 yatay kart + canli Sv.5 Kimlik mini onizleme)
+        HabitVisualStylePickerCard(
+            selectedStyle = preferences.habitVisualStyle,
+            cardDesignStyle = preferences.cardDesignStyle,
+            onSelectStyle = onSelectVisualStyle
+        )
 
         if (preferences.advancedFeaturesEnabled) {
             // 3. Aliskanlik Ekran Duzeni & Kart Yuzey Stili
@@ -574,6 +593,199 @@ private fun SectionHeaderRow(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+        }
+    }
+}
+
+@Composable
+private fun HabitVisualStylePickerCard(
+    selectedStyle: HabitVisualStyle,
+    cardDesignStyle: CardDesignStyle,
+    onSelectStyle: (HabitVisualStyle) -> Unit
+) {
+    val previewMastery = androidx.compose.runtime.remember {
+        HabitMasteryInfo(
+            tier = HabitMasteryTier.IDENTITY,
+            peakTier = HabitMasteryTier.IDENTITY,
+            nextTier = null,
+            accumulatedDays = 70.0,
+            peakAccumulatedDays = 70.0,
+            recent14RatePercent = 91,
+            recent28RatePercent = 91,
+            activeStreakDays = 70,
+            bestStreakDays = 70,
+            progressToNext = 1f,
+            daysToNextTier = 0
+        )
+    }
+    val previewPalette = resolveHabitMasteryPalette(
+        tier = HabitMasteryTier.IDENTITY,
+        isBad = false,
+        isNoToday = false,
+        cardStyle = cardDesignStyle,
+        isYesToday = true
+    )
+    val primary = MaterialTheme.colorScheme.primary
+    val tertiary = MaterialTheme.colorScheme.tertiary
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        shape = RoundedCornerShape(22.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("settings_visual_style_section")
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            SectionHeaderRow(
+                icon = Icons.Rounded.AutoAwesome,
+                title = "Seviye görsel tarzı",
+                subtitle = "Alışkanlık kartlarının sahne ve amblem görünümünü seç"
+            )
+
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_visual_style_lazy_row")
+            ) {
+                items(HabitVisualStyle.entries, key = { it.name }) { style ->
+                    val isSelected = style == selectedStyle
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = if (isSelected) {
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                        } else {
+                            MaterialTheme.colorScheme.surface
+                        },
+                        border = BorderStroke(
+                            width = if (isSelected) 2.dp else 1.dp,
+                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                        ),
+                        modifier = Modifier
+                            .width(214.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .clickable { onSelectStyle(style) }
+                            .testTag("settings_visual_style_${style.name.lowercase()}")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            // Canli Sv.5 Kimlik mini onizleme karti
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(78.dp)
+                                    .habitMasteryCardSurface(
+                                        palette = previewPalette,
+                                        tier = HabitMasteryTier.IDENTITY,
+                                        cornerRadius = 16.dp,
+                                        isHighlighted = false,
+                                        allowContinuousAnimation = isSelected
+                                    )
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .matchParentSize()
+                                        .padding(2.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                ) {
+                                    HabitTierScene(
+                                        style = style,
+                                        tier = HabitMasteryTier.IDENTITY,
+                                        primaryColor = primary,
+                                        tertiaryColor = tertiary,
+                                        animationsEnabled = isSelected,
+                                        sceneWidth = 100.dp,
+                                        sceneHeight = 78.dp,
+                                        modifier = Modifier.offset(x = 94.dp, y = 0.dp)
+                                    )
+                                }
+
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 10.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    HabitMasteryEmblem(
+                                        mastery = previewMastery,
+                                        palette = previewPalette,
+                                        isCompletedToday = true,
+                                        visualStyle = style,
+                                        visualSize = 44.dp,
+                                        allowContinuousAnimation = isSelected
+                                    )
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(999.dp))
+                                                .background(previewPalette.badgeBg)
+                                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        ) {
+                                            Text(
+                                                text = "SV.5 · KİMLİK",
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                letterSpacing = 0.5.sp,
+                                                color = previewPalette.badgeFg,
+                                                maxLines = 1
+                                            )
+                                        }
+                                        Text(
+                                            text = "Kimlik Zirvesi",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = previewPalette.titleColor,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = style.displayName,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1
+                                    )
+                                    Text(
+                                        text = style.subtitle,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                if (isSelected) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = "Seçili tarz",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

@@ -761,7 +761,8 @@ private fun KimlikIzRootApp(
                         LevelShowcaseScreen(
                             onNavigateBack = { navController.popBackStack() },
                             initialPalette = settingsPrefs.colorPalette,
-                            initialDarkTheme = isCurrentlyDark
+                            initialDarkTheme = isCurrentlyDark,
+                            initialVisualStyle = settingsPrefs.habitVisualStyle
                         )
                     }
 

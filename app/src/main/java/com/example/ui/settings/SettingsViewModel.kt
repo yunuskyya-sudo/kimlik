@@ -14,6 +14,7 @@ import com.example.data.local.entity.ReminderScheduleEntity
 import com.example.data.preferences.AppColorPalette
 import com.example.data.preferences.CardDesignStyle
 import com.example.data.preferences.HabitLayoutStyle
+import com.example.data.preferences.HabitVisualStyle
 import com.example.data.preferences.ThemePreference
 import com.example.data.preferences.UserPreferences
 import com.example.domain.backup.LocalBackupInfo
@@ -115,6 +116,10 @@ class SettingsViewModel(
 
     fun setCardDesignStyle(style: CardDesignStyle) {
         viewModelScope.launch { preferencesStore.setCardDesignStyle(style) }
+    }
+
+    fun setHabitVisualStyle(style: HabitVisualStyle) {
+        viewModelScope.launch { preferencesStore.setHabitVisualStyle(style) }
     }
 
     fun setDynamicColor(enabled: Boolean) {

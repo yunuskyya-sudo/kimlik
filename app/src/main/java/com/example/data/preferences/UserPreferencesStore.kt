@@ -78,12 +78,31 @@ enum class CardDesignStyle(
     TONAL_LAYERED("Tonal")
 }
 
+enum class HabitVisualStyle(
+    val displayName: String,
+    val subtitle: String
+) {
+    TREE("Ağaç", "Tohumdan kimlik ağacına kök sal"),
+    CRYSTAL("Kristal", "Ham taştan kusursuz elmasa yontul"),
+    STAR("Yıldız", "Tek kıvılcımdan parlayan galaksiye"),
+    SUMMIT("Zirve", "Ana kamptan güneşli zirveye tırman"),
+    ARCHITECTURE("Yapı", "Temelden yükselen anıtsal yapıya");
+
+    companion object {
+        fun fromStoredName(raw: String?): HabitVisualStyle {
+            if (raw.isNullOrBlank()) return TREE
+            return runCatching { valueOf(raw) }.getOrDefault(TREE)
+        }
+    }
+}
+
 data class UserPreferences(
     val onboardingCompleted: Boolean = false,
     val themePreference: ThemePreference = ThemePreference.SYSTEM,
     val colorPalette: AppColorPalette = AppColorPalette.GLOBAL_SLATE,
     val habitLayoutStyle: HabitLayoutStyle = HabitLayoutStyle.DIRECT_INPUT,
     val cardDesignStyle: CardDesignStyle = CardDesignStyle.SOFT_ELEVATED,
+    val habitVisualStyle: HabitVisualStyle = HabitVisualStyle.TREE,
     val rankCardExpanded: Boolean = false,
     val dynamicColorEnabled: Boolean = false,
     val screenPrivacyEnabled: Boolean = false,
@@ -143,6 +162,7 @@ class UserPreferencesStore(private val context: Context) {
         val COLOR_PALETTE = stringPreferencesKey("color_palette")
         val HABIT_LAYOUT_STYLE = stringPreferencesKey("habit_layout_style")
         val CARD_DESIGN_STYLE = stringPreferencesKey("card_design_style")
+        val HABIT_VISUAL_STYLE = stringPreferencesKey("habit_visual_style")
         val RANK_CARD_EXPANDED = booleanPreferencesKey("rank_card_expanded")
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         val SCREEN_PRIVACY = booleanPreferencesKey("screen_privacy")
@@ -210,6 +230,7 @@ class UserPreferencesStore(private val context: Context) {
             cardDesignStyle = runCatching {
                 CardDesignStyle.valueOf(prefs[Keys.CARD_DESIGN_STYLE] ?: CardDesignStyle.SOFT_ELEVATED.name)
             }.getOrDefault(CardDesignStyle.SOFT_ELEVATED),
+            habitVisualStyle = HabitVisualStyle.fromStoredName(prefs[Keys.HABIT_VISUAL_STYLE]),
             rankCardExpanded = prefs[Keys.RANK_CARD_EXPANDED] ?: false,
             dynamicColorEnabled = prefs[Keys.DYNAMIC_COLOR] ?: false,
             screenPrivacyEnabled = prefs[Keys.SCREEN_PRIVACY] ?: false,
@@ -326,6 +347,10 @@ class UserPreferencesStore(private val context: Context) {
 
     suspend fun setCardDesignStyle(style: CardDesignStyle) {
         context.userPreferencesDataStore.edit { it[Keys.CARD_DESIGN_STYLE] = style.name }
+    }
+
+    suspend fun setHabitVisualStyle(style: HabitVisualStyle) {
+        context.userPreferencesDataStore.edit { it[Keys.HABIT_VISUAL_STYLE] = style.name }
     }
 
     suspend fun setRankCardExpanded(expanded: Boolean) {
@@ -770,13 +795,15 @@ class UserPreferencesStore(private val context: Context) {
         cardDesignStyle: CardDesignStyle,
         dynamicColorEnabled: Boolean,
         screenPrivacyEnabled: Boolean,
-        hapticFeedbackEnabled: Boolean
+        hapticFeedbackEnabled: Boolean,
+        habitVisualStyle: HabitVisualStyle = HabitVisualStyle.TREE
     ) {
         context.userPreferencesDataStore.edit {
             it[Keys.THEME_PREFERENCE] = themePreference.name
             it[Keys.COLOR_PALETTE] = colorPalette.name
             it[Keys.HABIT_LAYOUT_STYLE] = habitLayoutStyle.name
             it[Keys.CARD_DESIGN_STYLE] = cardDesignStyle.name
+            it[Keys.HABIT_VISUAL_STYLE] = habitVisualStyle.name
             it[Keys.DYNAMIC_COLOR] = dynamicColorEnabled
             it[Keys.SCREEN_PRIVACY] = screenPrivacyEnabled
             it[Keys.HAPTIC_FEEDBACK] = hapticFeedbackEnabled

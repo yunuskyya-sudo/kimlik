@@ -360,7 +360,8 @@ fun SettingsScreen(
                             onSelectPalette = viewModel::setColorPalette,
                             onToggleDynamicColor = viewModel::setDynamicColor,
                             onSelectLayout = viewModel::setHabitLayoutStyle,
-                            onSelectCardStyle = viewModel::setCardDesignStyle
+                            onSelectCardStyle = viewModel::setCardDesignStyle,
+                            onSelectVisualStyle = viewModel::setHabitVisualStyle
                         )
                     }
 

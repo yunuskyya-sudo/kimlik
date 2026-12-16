@@ -119,15 +119,16 @@ class DirectInputAndCollapsibleRankRobolectricTest {
     }
 
     @Test
-    fun `DirectInputHabitRow shows inline auto-saving numeric field without Yes or No buttons`() {
-        val savedValues = mutableListOf<Double>()
+    fun `DirectInputHabitRow shows unified card with numeric today goal and opens quick modal on tap`() {
+        var quickModalOpened = false
+        var primaryClicked = false
         val item = sampleDashboardItem(
             id = 7L,
             title = "Sigara",
             type = HabitType.BAD,
             targetValue = 10.0,
-            targetUnit = "adet",
-            todayMeasuredValue = null
+            targetUnit = "dal",
+            todayMeasuredValue = 6.0
         )
 
         composeTestRule.setContent {
@@ -136,35 +137,27 @@ class DirectInputAndCollapsibleRankRobolectricTest {
                     item = item,
                     cardStyle = CardDesignStyle.SOFT_ELEVATED,
                     isHighlighted = false,
-                    onOpenQuickModal = {},
-                    onCompletePrimary = {},
+                    onOpenQuickModal = { quickModalOpened = true },
+                    onCompletePrimary = { primaryClicked = true },
                     onMarkNo = {},
-                    onAutoSaveNumericValue = { savedValues.add(it) }
+                    onAutoSaveNumericValue = {}
                 )
             }
         }
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithText("Sigara").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("direct_num_input_7").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("direct_yes_7").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("direct_no_7").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Bugün 6/10 dal", substring = true).assertIsDisplayed()
+        composeTestRule.onNodeWithTag("direct_habit_info_7").performClick()
+        assertTrue(quickModalOpened)
 
-        // Type directly into inline numeric field -> auto-saves after debounce
-        composeTestRule.onNodeWithTag("direct_num_input_7").performTextInput("8")
-        composeTestRule.mainClock.advanceTimeBy(450)
-        composeTestRule.waitForIdle()
-        assertTrue(savedValues.contains(8.0))
-
-        // Tap + button -> immediately saves 9.0
-        composeTestRule.onNodeWithTag("direct_num_plus_7").performClick()
-        assertEquals(9.0, savedValues.last(), 0.001)
+        composeTestRule.onNodeWithTag("direct_yes_7").performClick()
+        assertTrue(primaryClicked)
     }
 
     @Test
-    fun `DirectInputHabitRow shows clean Yes and No inline toggle for non-numeric habit`() {
+    fun `DirectInputHabitRow shows unified 48dp round check button for non-numeric habit`() {
         var yesClicked = false
-        var noClicked = false
         val item = sampleDashboardItem(
             id = 9L,
             title = "Sabah Yürüyüşü",
@@ -180,7 +173,7 @@ class DirectInputAndCollapsibleRankRobolectricTest {
                     isHighlighted = false,
                     onOpenQuickModal = {},
                     onCompletePrimary = { yesClicked = true },
-                    onMarkNo = { noClicked = true },
+                    onMarkNo = {},
                     onAutoSaveNumericValue = {}
                 )
             }
@@ -190,8 +183,5 @@ class DirectInputAndCollapsibleRankRobolectricTest {
         composeTestRule.onNodeWithText("Sabah Yürüyüşü").assertIsDisplayed()
         composeTestRule.onNodeWithTag("direct_yes_9").performClick()
         assertTrue(yesClicked)
-
-        composeTestRule.onNodeWithTag("direct_no_9").performClick()
-        assertTrue(noClicked)
     }
 }

@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Seviye kartları E · Yapı</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0B1120}
+.cw{position:relative;border-radius:22px;padding:1.5px;overflow:hidden;background:#1E293B}
+.cw.t2{background:color-mix(in oklab,var(--p) 35%,#1E293B)}.cw.t3{background:color-mix(in oklab,var(--p) 70%,#1E293B)}
+.spin{position:absolute;left:50%;top:50%;width:640px;height:640px;margin:-320px 0 0 -320px;animation:rot 7s linear infinite;background:conic-gradient(from 0deg,var(--p),var(--t),color-mix(in oklab,var(--p) 30%,#0B1120) 40%,var(--p) 60%,#ffffff 66%,var(--t) 72%,var(--p))}
+.cw.t4,.cw.t5{padding:2px}.cw.t5{box-shadow:0 0 22px color-mix(in oklab,var(--p) 35%,transparent)}.cw.t4{box-shadow:0 0 14px color-mix(in oklab,var(--p) 22%,transparent)}
+.card{position:relative;border-radius:20.5px;overflow:hidden;background:#111A2E}
+.fx{position:absolute;inset:0;pointer-events:none}
+.breath{position:absolute;inset:0;background:radial-gradient(120% 90% at 0% 0%,color-mix(in oklab,var(--p) 40%,transparent),transparent 60%);animation:breath 4.5s ease-in-out infinite}
+.sheen{position:absolute;top:-20%;bottom:-20%;width:42%;left:-60%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.16) 45%,rgba(255,255,255,.32) 50%,rgba(255,255,255,.16) 55%,transparent);animation:sheen 5.5s ease-in-out infinite}
+.mote{position:absolute;bottom:-6px;width:4px;height:4px;border-radius:50%;background:var(--t);box-shadow:0 0 8px var(--t);animation:rise 6s linear infinite;opacity:0}
+.flow{fill:none;stroke:var(--p);stroke-width:1.4;stroke-linecap:round;stroke-dasharray:14 90;animation:flow 3.6s linear infinite}
+.twk{position:absolute;animation:twk 2.8s ease-in-out infinite}
+.halo{position:absolute;inset:-6px;border-radius:50%;background:conic-gradient(from 0deg,transparent,var(--t),transparent 35%,var(--p) 55%,transparent 70%);animation:rot 6s linear infinite;-webkit-mask:radial-gradient(circle,transparent 27px,#000 28px,#000 31px,transparent 32px);mask:radial-gradient(circle,transparent 27px,#000 28px,#000 31px,transparent 32px)}
+.gear{position:absolute;animation:rot linear infinite}.gear.rev{animation-name:rotr}@keyframes rotr{to{transform:rotate(-360deg)}}
+.pulse{animation:pulse 3.2s ease-in-out infinite}.sway{transform-origin:50% 90%;animation:sway 3.4s ease-in-out infinite}
+.ring{transition:stroke-dashoffset 1.2s cubic-bezier(.2,.8,.2,1)}
+.ckdraw{stroke-dasharray:24;animation:draw .45s ease-out both}.pop{animation:pop .5s cubic-bezier(.3,1.6,.5,1)}
+.spark{position:absolute;left:50%;top:50%;width:5px;height:5px;margin:-2.5px;border-radius:50%;background:var(--t);box-shadow:0 0 10px var(--t);animation:spark .85s ease-out forwards}
+.wave{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px;border-radius:50%;border:2px solid var(--p);animation:wave .7s ease-out forwards}
+.pill{font:600 12px Inter,sans-serif;border-radius:999px;padding:0 12px;height:32px;cursor:pointer;border:1px solid #334155;background:transparent;color:#CBD5E1}
+.pill.on{background:var(--p);border-color:var(--p);color:#fff}
+@keyframes rot{to{transform:rotate(360deg)}}@keyframes breath{0%,100%{opacity:.25}50%{opacity:.9}}@keyframes sheen{0%,55%{left:-60%}100%{left:130%}}@keyframes rise{0%{transform:translateY(0);opacity:0}15%{opacity:.8}100%{transform:translateY(-150px);opacity:0}}@keyframes flow{to{stroke-dashoffset:-104}}@keyframes twk{0%,100%{opacity:.1;transform:scale(.6)}50%{opacity:1;transform:scale(1)}}@keyframes pulse{0%,100%{transform:scale(1);opacity:.75}50%{transform:scale(1.12);opacity:1}}@keyframes sway{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(5deg)}}@keyframes draw{from{stroke-dashoffset:24}to{stroke-dashoffset:0}}@keyframes pop{0%{transform:scale(.7)}100%{transform:scale(1)}}@keyframes spark{from{transform:translate(0,0) scale(1);opacity:1}to{transform:translate(var(--dx),var(--dy)) scale(.2);opacity:0}}@keyframes wave{from{transform:scale(.6);opacity:.9}to{transform:scale(2.2);opacity:0}}
+@media (prefers-reduced-motion:reduce){.spin,.gear,.breath,.sheen,.mote,.flow,.twk,.halo,.pulse,.sway,.spark,.wave{animation:none!important}.mote,.spark,.wave,.sheen{display:none}}
+</style>
+</helmet>
+<div style="--p: {{p}}; --t: {{t}}; width: 390px; box-sizing: border-box; padding: 20px 16px 32px; background: #0B1120; color: #E8EEF9; font-family: Inter, sans-serif; display: flex; flex-direction: column; gap: 14px">
+  <div style="display: flex; align-items: center; justify-content: space-between; padding: 4px 4px 0">
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <h1 style="margin: 0; font: 700 24px 'Space Grotesk', sans-serif; letter-spacing: -0.3px">Yapı görselleri</h1>
+      <p style="margin: 0; font-size: 13px; color: #94A3B8">Her seviye kendi ışığını taşır. Dokunup işaretle.</p>
+    </div>
+  </div>
+  <div style="display: flex; flex-wrap: wrap; gap: 8px; padding: 0 4px">
+    <sc-for list="{{themes}}" as="th" hint-placeholder-count="5">
+      <button class="{{th.cls}}" onClick="{{th.pick}}" aria-label="Tema: {{th.name}}" style="display: inline-flex; align-items: center; gap: 6px">
+        <span style="width: 10px; height: 10px; border-radius: 50%; background: {{th.p}}; box-shadow: 0 0 0 2px rgba(255,255,255,.25)"></span>{{th.name}}
+      </button>
+    </sc-for>
+  </div>
+
+  <sc-for list="{{cards}}" as="c" hint-placeholder-count="5">
+    <div class="{{c.wrapCls}}">
+      <div class="spin" aria-hidden="true" style="background: {{c.spinBg}}; animation-duration: {{c.spinDur}}"></div>
+      <div class="card" style="background: {{c.bg}}">
+        <div class="fx" aria-hidden="true">
+          <sc-if value="{{c.is1}}"><svg viewBox="0 0 170 132" style="position: absolute; left: 186px; top: 0; width: 170px; height: 132px; overflow: visible; opacity: 0.55"><g stroke="var(--p)" stroke-opacity=".18" stroke-width=".8"><path d="M10 20 H160 M10 46 H160 M10 72 H160 M10 98 H160 M30 0 V132 M66 0 V132 M102 0 V132 M138 0 V132"></path></g><rect x="62" y="96" width="52" height="22" rx="2" fill="var(--p)" fill-opacity=".25" stroke="var(--p)" stroke-width="1.6"></rect><path class="flow" style="stroke:var(--t); stroke-dasharray:4 6" d="M62 88 H114 M62 60 V88 M114 60 V88"></path><circle class="pulse" style="transform-box: fill-box; transform-origin: 50% 50%" cx="88" cy="107" r="3" fill="var(--t)"></circle></svg></sc-if>
+          <sc-if value="{{c.is2}}"><svg viewBox="0 0 170 132" style="position: absolute; left: 186px; top: 0; width: 170px; height: 132px; overflow: visible; opacity: 0.6"><path d="M0 122 H170" stroke="var(--p)" stroke-opacity=".5"></path><g fill="var(--p)" fill-opacity=".2" stroke="var(--p)" stroke-width="1.3"><rect x="44" y="106" width="28" height="14" rx="1.5"></rect><rect x="74" y="106" width="28" height="14" rx="1.5"></rect><rect x="104" y="106" width="28" height="14" rx="1.5"></rect><rect x="58" y="90" width="28" height="14" rx="1.5"></rect><rect x="88" y="90" width="28" height="14" rx="1.5"></rect></g><g class="pulse" style="transform-box: fill-box; transform-origin: 50% 50%"><rect x="72" y="74" width="28" height="14" rx="1.5" fill="var(--t)" fill-opacity=".25" stroke="var(--t)" stroke-width="1.3"></rect></g></svg></sc-if>
+          <sc-if value="{{c.is3}}"><svg viewBox="0 0 170 132" style="position: absolute; left: 186px; top: 0; width: 170px; height: 132px; overflow: visible; opacity: 0.62"><path d="M30 124 H146 M38 118 H138" stroke="var(--p)" stroke-opacity=".6" stroke-width="1.4"></path><g fill="var(--p)" fill-opacity=".18" stroke="var(--p)" stroke-width="1.4"><rect x="54" y="40" width="16" height="78"></rect><rect x="106" y="40" width="16" height="78"></rect></g><path d="M50 40 H74 M102 40 H126 M50 34 H74 M102 34 H126" stroke="var(--p)" stroke-width="1.4"></path><path d="M58 46 V112 M62 46 V112 M66 46 V112 M110 46 V112 M114 46 V112 M118 46 V112" stroke="var(--p)" stroke-opacity=".35" stroke-width=".8"></path><path class="flow" style="stroke:var(--t)" d="M62 118 V40 M114 118 V40"></path></svg></sc-if>
+          <sc-if value="{{c.is4}}"><svg viewBox="0 0 170 132" style="position: absolute; left: 186px; top: 0; width: 170px; height: 132px; overflow: visible; opacity: 0.65"><path d="M24 126 H152" stroke="var(--p)" stroke-opacity=".6" stroke-width="1.4"></path><path d="M40 126 V64 C 40 26, 136 26, 136 64 V126 H116 V66 C 116 44, 60 44, 60 66 V126 Z" fill="var(--p)" fill-opacity=".18" stroke="var(--p)" stroke-width="1.5" stroke-linejoin="round"></path><path d="M48 54 L60 60 M58 38 L66 48 M76 30 L80 42 M100 30 L96 42 M118 38 L110 48 M128 54 L116 60" stroke="var(--p)" stroke-opacity=".5"></path><g class="pulse" style="transform-box: fill-box; transform-origin: 50% 50%"><path d="M82 26 H94 L92 44 H84 Z" fill="var(--t)" fill-opacity=".45" stroke="var(--t)" stroke-width="1.4"></path></g></svg></sc-if>
+          <sc-if value="{{c.is5}}"><svg viewBox="0 0 170 132" style="position: absolute; left: 186px; top: 0; width: 170px; height: 132px; overflow: visible; opacity: 0.75"><g class="gear" style="transform-box: view-box; transform-origin: 88px 20px; animation-duration: 28s"><circle cx="88" cy="20" r="24" fill="none" stroke="var(--t)" stroke-opacity=".55" stroke-dasharray="2 5"></circle></g><path d="M30 128 H146 M38 120 H138" stroke="var(--t)" stroke-opacity=".7" stroke-width="1.4"></path><path d="M44 120 V62 H132 V120 M40 62 L88 36 L136 62 Z" fill="var(--p)" fill-opacity=".2" stroke="var(--t)" stroke-width="1.5" stroke-linejoin="round"></path><g stroke="var(--t)" stroke-opacity=".6" stroke-width="1.3"><path d="M56 70 V114 M74 70 V114 M102 70 V114 M120 70 V114"></path></g><path d="M88 14 L91 22 L99 23 L93 28 L95 36 L88 32 L81 36 L83 28 L77 23 L85 22Z" fill="#fff" fill-opacity=".85" transform="translate(0 -8)"></path></svg></sc-if>
+          
+          <sc-if value="{{c.hasBreath}}" hint-placeholder-val="{{false}}"><div class="breath"></div></sc-if>
+          <sc-if value="{{c.hasMotes}}" hint-placeholder-val="{{false}}">
+            <sc-for list="{{c.motes}}" as="m"><div class="mote" style="{{m.style}}"></div></sc-for>
+          </sc-if>
+          
+          <sc-if value="{{c.hasSheen}}" hint-placeholder-val="{{false}}"><div class="sheen"></div></sc-if>
+          <sc-if value="{{c.hasStars}}" hint-placeholder-val="{{false}}">
+            <sc-for list="{{c.stars}}" as="s">
+              <svg class="twk" width="10" height="10" viewBox="0 0 10 10" style="{{s.style}}"><path d="M5 0 L6 4 L10 5 L6 6 L5 10 L4 6 L0 5 L4 4 Z" fill="#fff"></path></svg>
+            </sc-for>
+          </sc-if>
+        </div>
+
+        <div style="position: relative; display: flex; align-items: center; gap: 14px; padding: 16px 14px 16px 16px">
+          <div style="position: relative; width: 60px; height: 60px; flex: none">
+            <sc-if value="{{c.hasHalo}}" hint-placeholder-val="{{false}}"><div class="halo"></div></sc-if>
+            <svg width="60" height="60" viewBox="0 0 60 60" style="position: absolute; inset: 0; transform: rotate(-90deg)" aria-hidden="true">
+              <circle cx="30" cy="30" r="25" fill="none" stroke="rgba(148,163,184,.18)" stroke-width="3"></circle>
+              <circle class="ring" cx="30" cy="30" r="25" fill="none" stroke="{{c.ringStroke}}" stroke-width="3" stroke-linecap="round" stroke-dasharray="157.1" stroke-dashoffset="{{c.dashOffset}}"></circle>
+            </svg>
+            <div class="{{c.emCls}}" style="position: absolute; inset: 9px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: {{c.emBg}}; box-shadow: {{c.emShadow}}">
+              <sc-if value="{{c.is1}}"><svg role="img" aria-label="{{c.tierName}} amblemi" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="{{c.iconColor}}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="14" width="16" height="6" rx="1"></rect><path d="M4 10 H20" stroke-dasharray="2 2"></path></svg></sc-if><sc-if value="{{c.is2}}"><svg role="img" aria-label="{{c.tierName}} amblemi" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="{{c.iconColor}}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="15" width="8" height="5"></rect><rect x="13" y="15" width="8" height="5"></rect><rect x="8" y="9" width="8" height="5"></rect></svg></sc-if><sc-if value="{{c.is3}}"><svg role="img" aria-label="{{c.tierName}} amblemi" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="{{c.iconColor}}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21 H21 M7 19 V7 M17 19 V7 M5 7 H9 M15 7 H19 M5 5 H9 M15 5 H19"></path></svg></sc-if><sc-if value="{{c.is4}}"><svg role="img" aria-label="{{c.tierName}} amblemi" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="{{c.iconColor}}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21 V11 C 4 4, 20 4, 20 11 V21 H16 V12 C 16 8, 8 8, 8 12 V21 Z"></path><path d="M11 4 H13"></path></svg></sc-if><sc-if value="{{c.is5}}"><svg role="img" aria-label="{{c.tierName}} amblemi" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="{{c.iconColor}}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21 H21 M5 21 V10 H19 V21 M4 10 L12 4 L20 10"></path><path d="M9 13 V19 M15 13 V19"></path></svg></sc-if>
+            </div>
+          </div>
+
+          <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px">
+            <span style="align-self: flex-start; font: 700 10px Inter, sans-serif; letter-spacing: .7px; text-transform: uppercase; padding: 3px 8px; border-radius: 999px; color: {{c.chipFg}}; background: {{c.chipBg}}">Sv.{{c.level}} · {{c.tierName}}</span>
+            <span style="font: 600 16px Inter, sans-serif; color: #F1F5F9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{c.name}}</span>
+            <div style="display: flex; gap: 3px" aria-label="Seviye merdiveni">
+              <sc-for list="{{c.segs}}" as="g" hint-placeholder-count="5">
+                <div style="flex: 1; height: 4px; border-radius: 2px; background: rgba(148,163,184,.2); overflow: hidden"><div style="height: 100%; width: {{g.w}}; background: {{g.bg}}; border-radius: 2px"></div></div>
+              </sc-for>
+            </div>
+            <div style="display: flex; align-items: center; gap: 10px; font-size: 12px; color: #A5B4CC">
+              <span style="display: inline-flex; align-items: center; gap: 3px; color: #E2E8F0; font-weight: 600"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="{{t}}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22 C 7 22, 5 18.5, 5 15.5 C 5 11, 9 9, 9 4 C 12 6, 13 8.5, 12.5 11 C 14 10, 15 8.5, 15 7 C 18 9.5, 19 12.5, 19 15.5 C 19 18.5, 17 22, 12 22 Z"></path></svg>{{c.streak}} gün</span>
+              <span style="white-space: nowrap">%{{c.rate}} · 28g</span>
+              <span style="display: inline-flex; gap: 3px; margin-left: auto" aria-label="Son 7 gün">
+                <sc-for list="{{c.week}}" as="d" hint-placeholder-count="7"><span style="width: 7px; height: 7px; border-radius: 50%; box-sizing: border-box; background: {{d.bg}}; border: 1.5px solid {{d.bd}}"></span></sc-for>
+              </span>
+            </div>
+            <div style="font-size: 11.5px; color: {{c.nextColor}}; font-weight: 500">{{c.next}}</div>
+          </div>
+
+          <div style="position: relative; width: 48px; height: 48px; flex: none">
+            <sc-if value="{{c.bursting}}" hint-placeholder-val="{{false}}">
+              <div class="wave" aria-hidden="true"></div>
+              <sc-for list="{{c.sparks}}" as="k"><div class="spark" style="{{k.style}}" aria-hidden="true"></div></sc-for>
+            </sc-if>
+            <button onClick="{{c.toggle}}" aria-label="{{c.btnLabel}}" style="position: relative; width: 48px; height: 48px; border-radius: 50%; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; background: {{c.btnBg}}; border: 2px solid {{c.btnBd}}; box-shadow: {{c.btnShadow}}">
+              <sc-if value="{{c.done}}" hint-placeholder-val="{{true}}">
+                <svg class="pop" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="ckdraw" d="M5 12.5 L 10 17 L 19 7.5"></path></svg>
+              </sc-if>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </sc-for>
+
+  <p style="margin: 4px 4px 0; font-size: 12px; line-height: 1.5; color: #8B9AB4">Halka bir sonraki seviyeye ilerlemeyi, çizgiler 5 seviyelik merdiveni, noktalar son 7 günü gösterir. Animasyonlar "Animasyonları azalt" açıkken durur.</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1020}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { theme: 0, done: { 0: false, 1: true, 2: false, 3: true, 4: true }, burst: null, nonce: 0 };
+  }
+  renderVals() {
+    const T = [
+      { name: 'Kobalt', p: '#3B82F6', t: '#5EEAD4' },
+      { name: 'Zümrüt', p: '#10B981', t: '#BEF264' },
+      { name: 'Ametist', p: '#8B5CF6', t: '#F0ABFC' },
+      { name: 'Kehribar', p: '#F59E0B', t: '#FDE68A' },
+      { name: 'Mercan', p: '#F43F5E', t: '#FDBA74' }
+    ];
+    const th = T[this.state.theme];
+    const p = th.p, t = th.t;
+    const mix = (a, pct, b) => 'color-mix(in oklab, ' + a + ' ' + pct + '%, ' + b + ')';
+    const H = [
+      { name: 'Meditasyon', level: 1, tier: 'Tohum', streak: 1, rate: 20, prog: 0.33, next: 'Filiz’e 2 gün', week: [0,0,0,0,0,2,1] },
+      { name: 'Kitap', level: 2, tier: 'Filiz', streak: 4, rate: 46, prog: 0.57, next: 'Kök’e 3 gün', week: [0,1,0,1,1,1,1] },
+      { name: 'Hareket', level: 3, tier: 'Kök', streak: 9, rate: 64, prog: 0.43, next: 'Gövde’ye 12 gün · %70 gerekli', week: [1,1,2,1,1,1,1] },
+      { name: 'Sigara azaltma', level: 4, tier: 'Gövde', streak: 24, rate: 75, prog: 0.36, next: 'Bugün 6/10 dal · Kimlik’e 42 gün', week: [1,1,1,1,2,1,1] },
+      { name: 'Kendini sevmek', level: 5, tier: 'Kimlik', streak: 70, rate: 91, prog: 1, next: 'Zirve · artık kimliğinin parçası', week: [1,1,1,1,1,1,1] }
+    ];
+    const C = 157.1;
+    const rnd = (i, k) => { const x = Math.sin((i + 1) * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
+    const cards = H.map((h, i) => {
+      const L = h.level, done = !!this.state.done[i];
+      const sparkN = L >= 5 ? 14 : L >= 4 ? 8 : L >= 3 ? 5 : 0;
+      const sparks = [];
+      for (let k = 0; k < sparkN; k++) {
+        const a = (k / sparkN) * Math.PI * 2 + rnd(i, k);
+        const d = 30 + rnd(k, i) * 20;
+        sparks.push({ style: '--dx:' + Math.round(Math.cos(a) * d) + 'px;--dy:' + Math.round(Math.sin(a) * d) + 'px;animation-delay:' + Math.round(rnd(i, k + 3) * 80) + 'ms' });
+      }
+      const motes = L === 2 ? [0, 1, 2, 3, 4].map((k) => ({ style: 'left:' + (40 + k * 64) + 'px;animation-delay:-' + (k * 1.3).toFixed(1) + 's;opacity:0' })) :
+        L === 4 ? [0, 1, 2, 3, 4, 5].map((k) => ({ style: 'left:' + (30 + k * 56) + 'px;animation-delay:-' + (k * 1.1).toFixed(1) + 's;animation-duration:' + (5 + (k % 3)) + 's' })) : [];
+      const stars = L === 5 ? [[300, 14, 0], [250, 96, 1.1], [92, 12, 1.9], [336, 70, 0.6]].map((s) => ({ style: 'left:' + s[0] + 'px;top:' + s[1] + 'px;animation-delay:-' + s[2] + 's' })) : [];
+      const segs = [1, 2, 3, 4, 5].map((n) => ({
+        w: n < L ? '100%' : n === L ? (L === 5 ? '100%' : Math.round(h.prog * 100) + '%') : '0%',
+        bg: n <= L ? (L === 5 ? 'linear-gradient(90deg,' + p + ',' + t + ')' : p) : 'transparent'
+      }));
+      const dim = mix(p, 18, '#1E293B');
+      const spinBg = [
+        '',
+        'conic-gradient(from 0deg, #1E293B 0 80%, ' + mix(p, 55, '#1E293B') + ' 92%, #1E293B)',
+        'conic-gradient(from 0deg, ' + dim + ' 0 70%, ' + p + ' 88%, ' + mix(t, 70, '#ffffff') + ' 91%, ' + dim + ' 94%)',
+        'conic-gradient(from 0deg, ' + dim + ' 0 30%, ' + p + ' 44%, ' + t + ' 47%, ' + dim + ' 52% 80%, ' + p + ' 94%, ' + t + ' 97%, ' + dim + ')',
+        'conic-gradient(from 0deg,' + p + ',' + t + ',' + mix(p, 30, '#0B1120') + ' 40%,' + p + ' 60%,#ffffff 66%,' + t + ' 72%,' + p + ')',
+        'conic-gradient(from 0deg,' + mix(p, 55, '#fff') + ',' + p + ',#ffffff 12%,' + t + ' 20%,' + mix(p, 45, '#0B1120') + ' 45%,' + p + ' 70%,#ffffff 76%,' + t + ' 84%,' + mix(p, 55, '#fff') + ')'
+      ][L];
+      const spinDur = ['', '14s', '10s', '8s', '7s', '9s'][L];
+      const bgPct = [0, 0, 6, 10, 14, 20][L];
+      const bg = L === 5
+        ? 'linear-gradient(135deg, ' + mix(p, 34, '#0E1628') + ' 0%, ' + mix(p, 12, '#111A2E') + ' 45%, ' + mix(t, 22, '#111A2E') + ' 100%)'
+        : mix(p, bgPct, '#111A2E');
+      const emBg = L === 1 ? '#1A2540' : L === 5 ? 'linear-gradient(140deg,' + mix(p, 60, '#ffffff') + ',' + p + ' 55%,' + mix(p, 60, '#0B1120') + ')' : mix(p, [0, 0, 22, 32, 45][L], '#1A2540');
+      const emShadow = L >= 4 ? '0 0 18px ' + mix(p, 55, 'transparent') : L === 3 ? '0 0 10px ' + mix(p, 35, 'transparent') : 'none';
+      return {
+        name: h.name, level: L, tierName: h.tier, streak: h.streak, rate: h.rate, next: h.next,
+        is1: L === 1, is2: L === 2, is3: L === 3, is4: L === 4, is5: L === 5,
+        wrapCls: 'cw t' + L, spinBg, spinDur, hasBreath: L >= 3, hasMotes: L === 2 || L === 4, motes,
+        hasRoots: L === 3, hasSheen: L === 5, hasStars: L === 5, stars, hasHalo: L === 5,
+        bg, emBg, emShadow, emCls: L === 1 ? 'pulse' : '',
+        iconColor: L === 1 ? '#94A3B8' : L === 5 ? '#0B1120' : '#F8FAFC',
+        ringStroke: L === 5 ? t : p,
+        dashOffset: (C * (1 - h.prog)).toFixed(1),
+        chipFg: L === 1 ? '#CBD5E1' : L === 5 ? '#0B1120' : '#F8FAFC',
+        chipBg: L === 1 ? '#1E293B' : L === 5 ? 'linear-gradient(90deg,' + mix(p, 55, '#ffffff') + ',' + mix(t, 70, '#ffffff') + ')' : mix(p, [0, 0, 45, 60, 75][L], '#111A2E'),
+        nextColor: L === 5 ? mix(t, 80, '#ffffff') : '#8B9AB4',
+        segs,
+        week: h.week.map((v) => ({ bg: v === 1 ? p : v === 2 ? 'linear-gradient(90deg,' + p + ' 50%, transparent 50%)' : 'transparent', bd: v === 0 ? '#475569' : p })),
+        done, bursting: this.state.burst === i,
+        sparks,
+        btnLabel: done ? h.name + ' işaretini kaldır' : h.name + ' yapıldı olarak işaretle',
+        btnBg: done ? (L === 5 ? 'linear-gradient(140deg,' + p + ',' + t + ')' : p) : 'transparent',
+        btnBd: done ? 'transparent' : '#475569',
+        btnShadow: done && L >= 3 ? '0 0 16px ' + mix(p, 60, 'transparent') : 'none',
+        toggle: () => {
+          const nd = Object.assign({}, this.state.done);
+          nd[i] = !nd[i];
+          this.setState({ done: nd, burst: nd[i] ? i : null });
+          clearTimeout(this._bt);
+          if (nd[i]) this._bt = setTimeout(() => this.setState({ burst: null }), 950);
+        }
+      };
+    });
+    return {
+      p, t, cards,
+      themes: T.map((x, k) => ({ name: x.name, p: x.p, cls: k === this.state.theme ? 'pill on' : 'pill', pick: () => this.setState({ theme: k }) }))
+    };
+  }
+  componentWillUnmount() { clearTimeout(this._bt); }
+}
+</script>
+</body>
+</html>

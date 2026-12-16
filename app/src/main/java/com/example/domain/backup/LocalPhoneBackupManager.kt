@@ -30,6 +30,7 @@ import com.example.data.local.entity.ThoughtCategoryEntity
 import com.example.data.preferences.AppColorPalette
 import com.example.data.preferences.CardDesignStyle
 import com.example.data.preferences.HabitLayoutStyle
+import com.example.data.preferences.HabitVisualStyle
 import com.example.data.preferences.ThemePreference
 import com.example.data.preferences.UserPreferencesStore
 import com.example.notification.RescheduleRemindersWorker
@@ -242,6 +243,7 @@ object LocalPhoneBackupManager {
                 put("colorPalette", prefs.colorPalette.name)
                 put("habitLayoutStyle", prefs.habitLayoutStyle.name)
                 put("cardDesignStyle", prefs.cardDesignStyle.name)
+                put("habitVisualStyle", prefs.habitVisualStyle.name)
                 put("dynamicColorEnabled", prefs.dynamicColorEnabled)
                 put("screenPrivacyEnabled", prefs.screenPrivacyEnabled)
                 put("hapticFeedbackEnabled", prefs.hapticFeedbackEnabled)
@@ -803,7 +805,8 @@ object LocalPhoneBackupManager {
                     .getOrDefault(CardDesignStyle.SOFT_ELEVATED),
                 dynamicColorEnabled = p.optBoolean("dynamicColorEnabled", false),
                 screenPrivacyEnabled = p.optBoolean("screenPrivacyEnabled", false),
-                hapticFeedbackEnabled = p.optBoolean("hapticFeedbackEnabled", true)
+                hapticFeedbackEnabled = p.optBoolean("hapticFeedbackEnabled", true),
+                habitVisualStyle = HabitVisualStyle.fromStoredName(p.optString("habitVisualStyle"))
             )
             if (p.has("defaultSnoozeMinutes")) {
                 preferencesStore.setDefaultSnoozeMinutes(p.optInt("defaultSnoozeMinutes", 30))

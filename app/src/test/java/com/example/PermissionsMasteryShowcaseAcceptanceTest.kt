@@ -30,6 +30,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
@@ -435,18 +436,18 @@ class PermissionsMasteryShowcaseAcceptanceTest {
         composeRule.onNodeWithText("Önizleme · örnek veri, kaydedilmez").assertIsDisplayed()
 
         // 1) "Animasyonlari azalt" anahtarini ac -> statik moda gecer (ve testin mainClock'unu rahatlatir)
-        composeRule.onNodeWithTag("showcase_reduce_motion_switch").performClick()
+        composeRule.onNodeWithTag("showcase_reduce_motion_switch").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("showcase_motion_status_text")
             .assertTextContains("Statik görünüm aktif", substring = true)
 
         // 2) Farkli bir tema paleti ve koyu mod sec (yalnizca onizleme kapsaminda)
-        composeRule.onNodeWithTag("showcase_palette_emerald_forest").performClick()
+        composeRule.onNodeWithTag("showcase_palette_emerald_forest").performScrollTo().performClick()
         composeRule.onNodeWithTag("showcase_dark_mode_toggle").performClick()
         composeRule.waitForIdle()
 
         // 3) "Isaretle" dugmesi tum kartlarin onay akisini tetikler (hata vermeden)
-        composeRule.onNodeWithTag("showcase_checkin_btn").performClick()
+        composeRule.onNodeWithTag("showcase_checkin_btn").performScrollTo().performClick()
         composeRule.waitForIdle()
 
         // 4) "Seviye atlat" dugmesi secili ornek karti (Meditasyon) Sv.1 -> Sv.2 yukseltsin
@@ -514,8 +515,7 @@ class PermissionsMasteryShowcaseAcceptanceTest {
             app.container.database.habitDao().insertHabit(
                 com.example.data.local.entity.HabitEntity(
                     title = "Kaydırma Testi Alışkanlık ${idx + 1}",
-                    type = com.example.data.local.HabitType.GOOD,
-                    sortOrder = existing.size + idx + 1
+                    type = com.example.data.local.HabitType.GOOD
                 )
             )
         }

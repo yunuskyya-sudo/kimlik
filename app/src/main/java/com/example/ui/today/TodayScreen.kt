@@ -77,6 +77,7 @@ import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -191,13 +192,17 @@ fun TodayScreen(
         if (cleanName.isNotEmpty()) "$base, $cleanName" else base
     }
 
-    // Asama 4: Ayni anda en fazla 3 Sv.4/Sv.5 aliskanlik karti surekli animasyon calistirir
-    val animatedHighTierHabitIds = remember(state.habits) {
-        state.habits
-            .filter { it.mastery.tier.level >= 4 }
-            .take(3)
-            .map { it.habit.id }
-            .toSet()
+    // Ayni anda en fazla 3 ekranda gorunen kart surekli animasyon calistirir
+    val animatedHabitIds by remember(state.habits) {
+        derivedStateOf {
+            val visibleKeys = listState.layoutInfo.visibleItemsInfo.mapTo(HashSet()) { it.key }
+            val visibleHabits = state.habits.filter { it.habit.id in visibleKeys }
+            val pool = visibleHabits.ifEmpty { state.habits }
+            pool.sortedByDescending { it.mastery.tier.level }
+                .take(3)
+                .map { it.habit.id }
+                .toSet()
+        }
     }
 
     // Asama 4: Tek seferlik aliskanlik kademe atladi banneri
@@ -511,12 +516,17 @@ fun TodayScreen(
                                 DirectInputHabitRow(
                                     item = item,
                                     cardStyle = state.preferences.cardDesignStyle,
+                                    visualStyle = state.preferences.habitVisualStyle,
                                     isHighlighted = state.highlightedHabitId == item.habit.id,
                                     onOpenQuickModal = { quickCheckInHabitId = item.habit.id },
                                     onCompletePrimary = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        val status = if (item.habit.type == HabitType.BAD) HabitLogStatus.AVOIDED else HabitLogStatus.FULL
-                                        viewModel.toggleHabit(item, status)
+                                        if (item.habit.targetValue != null) {
+                                            quickCheckInHabitId = item.habit.id
+                                        } else {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            val status = if (item.habit.type == HabitType.BAD) HabitLogStatus.AVOIDED else HabitLogStatus.FULL
+                                            viewModel.toggleHabit(item, status)
+                                        }
                                     },
                                     onMarkNo = {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -526,7 +536,7 @@ fun TodayScreen(
                                         viewModel.saveTodayNumericValue(item, newVal)
                                     },
                                     onOpenDetail = { onOpenHabitDetail(item.habit.id) },
-                                    allowContinuousAnimation = item.habit.id in animatedHighTierHabitIds,
+                                    allowContinuousAnimation = item.habit.id in animatedHabitIds,
                                     onOpenMasteryPreview = { masteryPreviewHabitId = item.habit.id },
                                     onOpenLevelShowcase = onOpenLevelShowcase,
                                     modifier = Modifier.animateItem()
