@@ -73,6 +73,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.HabitType
 import com.example.domain.model.LocalDayHelper
 import com.example.ui.components.HabitIconPickerSection
+import com.example.ui.components.HabitReminderTimesSection
 import com.example.ui.components.WeekdaySchedulePicker
 
 /**
@@ -396,54 +397,36 @@ fun HabitWizardScreen(
 
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
-                        // Gunluk hatirlatici anahtari
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
+                        // Aliskanliga ozel hatirlatma saatleri (yalnizca Insa ve sayili Azaltma icin)
+                        val supportsTimedReminder = state.type == HabitType.GOOD || state.hasNumericTarget
+                        if (supportsTimedReminder) {
+                            HabitReminderTimesSection(
+                                enabled = state.enableReminder,
+                                selectedMinutes = state.reminderTimesMinutes,
+                                activeDaysMask = state.activeDaysMask,
+                                onEnabledChange = viewModel::setEnableReminder,
+                                onTimesChange = viewModel::updateReminderTimes,
+                                onDaysMaskChange = viewModel::updateActiveDaysMask,
+                                showWeekdayPicker = false
+                            )
+                        } else {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("wizard_quit_no_timed_reminder_note")
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.NotificationsActive,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp)
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
                                 )
-                                Column {
-                                    Text("Günlük hatırlatıcı", style = MaterialTheme.typography.titleSmall)
-                                    Text(
-                                        text = if (state.enableReminder) {
-                                            "Her gün ${LocalDayHelper.formatMinuteOfDay(state.cueHour * 60 + state.cueMinute)}"
-                                        } else {
-                                            "Kapalı — istersen saat seç"
-                                        },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                            Switch(
-                                checked = state.enableReminder,
-                                onCheckedChange = viewModel::setEnableReminder,
-                                modifier = Modifier.testTag("wizard_reminder_toggle")
-                            )
-                        }
-
-                        AnimatedVisibility(visible = state.enableReminder) {
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(
-                                    text = "Hatırlatma saati: ${LocalDayHelper.formatMinuteOfDay(state.cueHour * 60 + state.cueMinute)}",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Slider(
-                                    value = state.cueHour.toFloat(),
-                                    onValueChange = { viewModel.updateCueTime(it.toInt(), state.cueMinute) },
-                                    valueRange = 5f..23f
+                                    text = "Bırakma alışkanlıklarında saatli hatırlatma yerine Dürtü düğmesi kullanılır.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }

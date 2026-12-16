@@ -20,14 +20,21 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
+import com.example.domain.model.NowHabitSelector
 
 object NotificationHelper {
     // v4 kanallari: yuksek oncelikli, kesin sesli (USAGE_NOTIFICATION), titresimli ve turuncu isikli kanallar
     const val CHANNEL_HABITS = "kimlik_iz_habits_alert_v4"
+    // Android 14+ kaydirarak kapatma sonrasi sessiz yeniden gosterim kanali
+    const val CHANNEL_HABITS_SILENT = "kimlik_iz_habits_silent_v1"
     const val CHANNEL_AWARENESS = "kimlik_iz_awareness_alert_v4"
+
+    const val GROUP_HABIT_REMINDERS = "com.example.group.HABIT_REMINDERS"
+    const val HABIT_GROUP_SUMMARY_ID = 20_000
 
     const val EXTRA_DEEP_LINK_DEST = "extra_deep_link_dest"
     const val EXTRA_HABIT_ID = "extra_habit_id"
+    const val EXTRA_HABIT_TITLE = "extra_habit_title"
     const val EXTRA_ACTION_TYPE = "extra_action_type"
     const val EXTRA_NOTIFICATION_ID = "extra_notification_id"
     const val EXTRA_ATTEMPT_COUNT = "extra_attempt_count"
@@ -44,6 +51,7 @@ object NotificationHelper {
 
     const val ACTION_COMPLETE_FULL = "com.example.action.COMPLETE_FULL"
     const val ACTION_COMPLETE_TWO_MIN = "com.example.action.COMPLETE_TWO_MIN"
+    const val ACTION_INCREMENT_REDUCE = "com.example.action.INCREMENT_REDUCE"
     const val ACTION_HABIT_NOTIF_DISMISSED = "com.example.action.HABIT_NOTIF_DISMISSED"
     const val ACTION_AWARENESS_NOTIF_DISMISSED = "com.example.action.AWARENESS_NOTIF_DISMISSED"
     const val ACTION_TRANSITION_NOTIF_DISMISSED = "com.example.action.TRANSITION_NOTIF_DISMISSED"
@@ -53,6 +61,8 @@ object NotificationHelper {
     const val WEEKLY_SUMMARY_NOTIFICATION_ID = 10_220
     private const val BRAND_ACCENT_COLOR = 0xFFD9381E.toInt()
     private val VIBRATION_PATTERN = longArrayOf(0L, 380L, 180L, 380L)
+    private const val ACTIVE_NOTIFS_PREFS = "kimlik_iz_active_habit_notifs"
+    private const val KEY_ACTIVE_HABIT_IDS = "active_habit_ids"
 
     @Volatile
     private var cachedLargeIcon: Bitmap? = null
@@ -103,6 +113,18 @@ object NotificationHelper {
                 lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
             }
 
+            val habitSilentChannel = NotificationChannel(
+                CHANNEL_HABITS_SILENT,
+                "Kalıcı Hatırlatma (Sessiz Yenileme)",
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = "Değer girilene kadar kaydırılan hatırlatmaları sessizce geri getirir."
+                enableVibration(false)
+                enableLights(false)
+                setSound(null, null)
+                lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
+            }
+
             val awarenessChannel = NotificationChannel(
                 CHANNEL_AWARENESS,
                 context.getString(R.string.notif_channel_awareness_name),
@@ -118,6 +140,7 @@ object NotificationHelper {
             }
 
             manager.createNotificationChannel(habitChannel)
+            manager.createNotificationChannel(habitSilentChannel)
             manager.createNotificationChannel(awarenessChannel)
         }
     }
@@ -133,6 +156,16 @@ object NotificationHelper {
         }
     }
 
+    /**
+     * Aliskanliga ozel kalici bildirim:
+     * - Baslik: aliskanlik adi
+     * - Metin: aliskanlik notunun ilk cumlesi (2 dk adimi)
+     * - Insa eylemleri: "Yaptım", "2 dk versiyonu", "Ertele"
+     * - Azaltma eylemleri: "+1", "Bugün: X adet", "Ertele"
+     * - setOngoing(true), setOnlyAlertOnce(true), kategori REMINDER
+     * - silentRepost = true ise ses/titresim olmadan sessiz kanala yeniden gosterilir.
+     * - 2+ bekleyen bildirimde otomatik olarak grup ozet bildirimi ("N alışkanlık bekliyor") guncellenir.
+     */
     fun showHabitReminder(
         context: Context,
         habitId: Long,
@@ -140,7 +173,11 @@ object NotificationHelper {
         twoMinuteText: String,
         cueHint: String,
         attemptCount: Int = 1,
-        persistent: Boolean = true
+        persistent: Boolean = true,
+        isReduceHabit: Boolean = false,
+        todayMeasuredCount: Int = 0,
+        targetUnit: String = "adet",
+        silentRepost: Boolean = false
     ) {
         if (!hasNotificationPermission(context)) return
         createChannels(context)
@@ -159,70 +196,97 @@ object NotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val doneIntent = Intent(context, NotificationActionReceiver::class.java).apply {
-            action = ACTION_COMPLETE_FULL
+        val snoozeIntent = Intent(context, ReminderSnoozeDialogActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra(EXTRA_HABIT_ID, habitId)
-            putExtra(EXTRA_NOTIFICATION_ID, notificationId)
+            putExtra(EXTRA_HABIT_TITLE, habitTitle)
         }
-        val donePending = PendingIntent.getBroadcast(
+        val snoozePending = PendingIntent.getActivity(
             context,
-            notificationId + 1000,
-            doneIntent,
+            notificationId + 4000,
+            snoozeIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val twoMinIntent = Intent(context, NotificationActionReceiver::class.java).apply {
-            action = ACTION_COMPLETE_TWO_MIN
-            putExtra(EXTRA_HABIT_ID, habitId)
-            putExtra(EXTRA_NOTIFICATION_ID, notificationId)
-        }
-        val twoMinPending = PendingIntent.getBroadcast(
-            context,
-            notificationId + 2000,
-            twoMinIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val titleText = if (attemptCount > 1) {
-            "$habitTitle · Hatırlatma #$attemptCount"
-        } else {
-            habitTitle
+        val firstSentence = NowHabitSelector.extractFirstSentence(twoMinuteText, cueHint)
+        val bodyText = firstSentence.ifBlank {
+            if (isReduceHabit) "Bugünkü sayını gir." else "Bugünkü 2 dakikalık adımını at."
         }
 
-        val bodyText = buildString {
-            if (cueHint.isNotBlank()) append(cueHint).append(" • ")
-            if (twoMinuteText.isNotBlank()) {
-                append("2 dk adımı: ").append(twoMinuteText)
-            } else {
-                append("Bugünkü değerini gir.")
-            }
-            if (persistent) {
-                append(" (Değer girilene kadar bildirim kapanmaz)")
-            }
-        }
-
-        val builder = NotificationCompat.Builder(context, CHANNEL_HABITS)
+        val channelId = if (silentRepost) CHANNEL_HABITS_SILENT else CHANNEL_HABITS
+        val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_notif_kimlik_iz)
             .setLargeIcon(getLargeBrandIcon(context))
             .setColor(BRAND_ACCENT_COLOR)
-            .setContentTitle(titleText)
+            .setContentTitle(habitTitle)
             .setContentText(bodyText)
             .setStyle(NotificationCompat.BigTextStyle().bigText(bodyText))
-            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setPriority(if (silentRepost) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setSound(soundUri)
-            .setVibrate(VIBRATION_PATTERN)
-            .setDefaults(NotificationCompat.DEFAULT_SOUND or NotificationCompat.DEFAULT_VIBRATE)
-            .setOnlyAlertOnce(false)
+            .setOnlyAlertOnce(true)
+            .setSilent(silentRepost)
             .setOngoing(persistent)
             .setAutoCancel(!persistent)
+            .setGroup(GROUP_HABIT_REMINDERS)
             .setContentIntent(openPending)
-            .addAction(0, context.getString(R.string.notif_action_done), donePending)
-            .addAction(0, context.getString(R.string.notif_action_two_min), twoMinPending)
+
+        if (!silentRepost) {
+            builder
+                .setSound(soundUri)
+                .setVibrate(VIBRATION_PATTERN)
+                .setDefaults(NotificationCompat.DEFAULT_SOUND or NotificationCompat.DEFAULT_VIBRATE)
+        }
+
+        if (isReduceHabit) {
+            val incIntent = Intent(context, NotificationActionReceiver::class.java).apply {
+                action = ACTION_INCREMENT_REDUCE
+                putExtra(EXTRA_HABIT_ID, habitId)
+                putExtra(EXTRA_NOTIFICATION_ID, notificationId)
+            }
+            val incPending = PendingIntent.getBroadcast(
+                context,
+                notificationId + 1500,
+                incIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val unitLabel = targetUnit.ifBlank { "adet" }
+            builder
+                .addAction(0, "+1", incPending)
+                .addAction(0, "Bugün: $todayMeasuredCount $unitLabel", openPending)
+                .addAction(0, "Ertele", snoozePending)
+        } else {
+            val doneIntent = Intent(context, NotificationActionReceiver::class.java).apply {
+                action = ACTION_COMPLETE_FULL
+                putExtra(EXTRA_HABIT_ID, habitId)
+                putExtra(EXTRA_NOTIFICATION_ID, notificationId)
+            }
+            val donePending = PendingIntent.getBroadcast(
+                context,
+                notificationId + 1000,
+                doneIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+            val twoMinIntent = Intent(context, NotificationActionReceiver::class.java).apply {
+                action = ACTION_COMPLETE_TWO_MIN
+                putExtra(EXTRA_HABIT_ID, habitId)
+                putExtra(EXTRA_NOTIFICATION_ID, notificationId)
+            }
+            val twoMinPending = PendingIntent.getBroadcast(
+                context,
+                notificationId + 2000,
+                twoMinIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+            builder
+                .addAction(0, context.getString(R.string.notif_action_done), donePending)
+                .addAction(0, context.getString(R.string.notif_action_two_min), twoMinPending)
+                .addAction(0, "Ertele", snoozePending)
+        }
 
         if (persistent) {
-            builder.setSubText("Değer girilene kadar kapanmaz")
             val dismissGuardIntent = Intent(context, NotificationActionReceiver::class.java).apply {
                 action = ACTION_HABIT_NOTIF_DISMISSED
                 putExtra(EXTRA_HABIT_ID, habitId)
@@ -245,11 +309,84 @@ object NotificationHelper {
 
         runCatching {
             val nm = NotificationManagerCompat.from(context)
-            // Mevcut ongoing bildirimi once iptal edip yeniden yayinlamak Android 12+ / OEM cihazlarda
-            // her arda arda tekrarda bildirim sesinin ve heads-up uyarisinin kesin calmasini saglar.
-            nm.cancel(notificationId)
             nm.notify(notificationId, notification)
+            trackActiveHabitNotification(context, habitId, habitTitle)
+            updateHabitGroupSummary(context)
         }
+    }
+
+    private fun trackActiveHabitNotification(context: Context, habitId: Long, habitTitle: String) {
+        val prefs = context.getSharedPreferences(ACTIVE_NOTIFS_PREFS, Context.MODE_PRIVATE)
+        val existing = getActiveHabitNotificationMap(context).toMutableMap()
+        existing[habitId] = habitTitle
+        val encoded = existing.entries.joinToString("\n") { "${it.key}=${it.value.replace("\n", " ")}" }
+        prefs.edit().putString(KEY_ACTIVE_HABIT_IDS, encoded).apply()
+    }
+
+    private fun untrackActiveHabitNotification(context: Context, habitId: Long) {
+        val prefs = context.getSharedPreferences(ACTIVE_NOTIFS_PREFS, Context.MODE_PRIVATE)
+        val existing = getActiveHabitNotificationMap(context).toMutableMap()
+        if (existing.remove(habitId) != null) {
+            val encoded = existing.entries.joinToString("\n") { "${it.key}=${it.value.replace("\n", " ")}" }
+            prefs.edit().putString(KEY_ACTIVE_HABIT_IDS, encoded).apply()
+        }
+    }
+
+    fun getActiveHabitNotificationMap(context: Context): Map<Long, String> {
+        val prefs = context.getSharedPreferences(ACTIVE_NOTIFS_PREFS, Context.MODE_PRIVATE)
+        val raw = prefs.getString(KEY_ACTIVE_HABIT_IDS, "").orEmpty()
+        if (raw.isBlank()) return emptyMap()
+        val map = LinkedHashMap<Long, String>()
+        raw.lineSequence().forEach { line ->
+            val idx = line.indexOf('=')
+            if (idx > 0) {
+                val id = line.substring(0, idx).toLongOrNull()
+                val title = line.substring(idx + 1)
+                if (id != null) map[id] = title
+            }
+        }
+        return map
+    }
+
+    private fun updateHabitGroupSummary(context: Context) {
+        val activeMap = getActiveHabitNotificationMap(context)
+        val nm = NotificationManagerCompat.from(context)
+        if (activeMap.size < 2) {
+            nm.cancel(HABIT_GROUP_SUMMARY_ID)
+            return
+        }
+        val count = activeMap.size
+        val summaryTitle = "$count alışkanlık bekliyor"
+        val inboxStyle = NotificationCompat.InboxStyle()
+            .setBigContentTitle(summaryTitle)
+        activeMap.values.take(6).forEach { title ->
+            inboxStyle.addLine(title)
+        }
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(EXTRA_DEEP_LINK_DEST, DEST_TODAY)
+        }
+        val openPending = PendingIntent.getActivity(
+            context,
+            HABIT_GROUP_SUMMARY_ID,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val summaryNotification = NotificationCompat.Builder(context, CHANNEL_HABITS_SILENT)
+            .setSmallIcon(R.drawable.ic_notif_kimlik_iz)
+            .setColor(BRAND_ACCENT_COLOR)
+            .setContentTitle(summaryTitle)
+            .setContentText(activeMap.values.joinToString(", "))
+            .setStyle(inboxStyle)
+            .setGroup(GROUP_HABIT_REMINDERS)
+            .setGroupSummary(true)
+            .setSilent(true)
+            .setOnlyAlertOnce(true)
+            .setOngoing(true)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setContentIntent(openPending)
+            .build()
+        runCatching { nm.notify(HABIT_GROUP_SUMMARY_ID, summaryNotification) }
     }
 
     fun showAwarenessReminder(
@@ -298,7 +435,7 @@ object NotificationHelper {
             .setSound(soundUri)
             .setVibrate(VIBRATION_PATTERN)
             .setDefaults(NotificationCompat.DEFAULT_SOUND or NotificationCompat.DEFAULT_VIBRATE)
-            .setOnlyAlertOnce(false)
+            .setOnlyAlertOnce(true)
             .setOngoing(persistent)
             .setAutoCancel(!persistent)
             .setContentIntent(openPending)
@@ -379,7 +516,7 @@ object NotificationHelper {
             .setSound(soundUri)
             .setVibrate(VIBRATION_PATTERN)
             .setDefaults(NotificationCompat.DEFAULT_SOUND or NotificationCompat.DEFAULT_VIBRATE)
-            .setOnlyAlertOnce(false)
+            .setOnlyAlertOnce(true)
             .setOngoing(persistent)
             .setAutoCancel(!persistent)
             .setContentIntent(openPending)
@@ -499,12 +636,36 @@ object NotificationHelper {
     }
 
     /**
-     * Kullanici ilgili aliskanlik icin deger/kayit girdiginde kalici bildirimi ve arda arda tekrari aninda kapatir.
+     * Kullanici ilgili aliskanlik icin deger/kayit girdiginde kalici bildirimi ve tekrari aninda kapatir.
      */
     fun cancelHabitReminderAndRepeat(context: Context, habitId: Long) {
         runCatching {
             NotificationManagerCompat.from(context).cancel(habitNotificationId(habitId))
             ReminderScheduler(context).cancelHabitRepeatNag(habitId)
+            ReminderScheduler(context).cancelHabitSnooze(habitId)
+            untrackActiveHabitNotification(context, habitId)
+            updateHabitGroupSummary(context)
+        }
+    }
+
+    /**
+     * Gece yarisi 00:00 gun donumunde onceki gunden kalan tum aliskanlik bildirimlerini temizler.
+     */
+    fun cancelAllHabitReminders(context: Context) {
+        runCatching {
+            val nm = NotificationManagerCompat.from(context)
+            val activeIds = getActiveHabitNotificationMap(context).keys.toList()
+            val scheduler = ReminderScheduler(context)
+            activeIds.forEach { habitId ->
+                nm.cancel(habitNotificationId(habitId))
+                scheduler.cancelHabitRepeatNag(habitId)
+                scheduler.cancelHabitSnooze(habitId)
+            }
+            nm.cancel(HABIT_GROUP_SUMMARY_ID)
+            context.getSharedPreferences(ACTIVE_NOTIFS_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .remove(KEY_ACTIVE_HABIT_IDS)
+                .apply()
         }
     }
 

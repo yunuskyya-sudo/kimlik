@@ -10,9 +10,11 @@ object NavRoutes {
     const val HABIT_WIZARD = "habit_wizard"
     const val HABIT_DETAIL = "habit_detail/{habitId}"
     const val SETTINGS = "settings"
+    const val SETTINGS_WITH_TAB = "settings?tab={tab}"
     const val WEEKLY_SUMMARY = "weekly_summary"
 
     fun habitDetail(habitId: Long): String = "habit_detail/$habitId"
+    fun settings(tab: String = ""): String = if (tab.isBlank()) SETTINGS else "settings?tab=$tab"
 }
 
 data class DeepLinkPayload(

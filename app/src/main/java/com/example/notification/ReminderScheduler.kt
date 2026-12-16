@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import com.example.data.local.ReminderMode
+import com.example.data.local.entity.HabitEntity
 import com.example.data.local.entity.ReminderScheduleEntity
 import com.example.domain.model.LocalDayHelper
 import java.util.Calendar
@@ -13,12 +14,11 @@ import kotlin.math.abs
 import kotlin.random.Random
 
 /**
- * Yuksek Frekansli Birlesik Bildirim Zamanlama Motoru:
- * - Gunde 2, 20 veya 100 kez farkindalik hatirlaticisi destekler!
- * - Android AlarmManager kota sinirini asmamak icin "Kayan Pencere" (Rolling Window: sonraki 12 alarm)
- *   kullanir; her bildirim caldiginda siradaki pencere otomatik zincirlenir.
- * - Aralikli (5 dk - 360 dk), Sabit Saatler (sinirsiz saat listesi) ve Rastgele Aralik (1 - 100 kez/gun)
- *   modlarinin tamaminda Sessiz Saatler / Rahatsiz Etme filtresi uygulanir.
+ * Birlesik Bildirim Zamanlama Motoru:
+ * - Aliskanliga ozel birden fazla sabit saat (FIXED / HABIT) ve haftanin gunleri (activeDaysMask)
+ * - Erteleme (Snooze) alarmlari
+ * - Gece yarisi 00:00 gun donumu temizlik alarmi (MODE_MIDNIGHT_RESET)
+ * - Farkindalik hatirlaticilari (Aralikli, Sabit, Rastgele + Sessiz Saatler)
  */
 class ReminderScheduler(private val context: Context) {
 
@@ -38,26 +38,14 @@ class ReminderScheduler(private val context: Context) {
 
         val now = System.currentTimeMillis()
         for (schedule in schedules) {
-            if (!schedule.isEnabled) continue
+            if (!schedule.isEnabled) {
+                schedule.habitId?.let { cancelHabitSlots(it) }
+                continue
+            }
             when (schedule.mode) {
-                ReminderMode.HABIT -> {
+                ReminderMode.HABIT, ReminderMode.FIXED -> {
                     val habitId = schedule.habitId ?: continue
-                    val nextTrigger = computeNextDailyTrigger(
-                        minuteOfDay = schedule.startMinute,
-                        quietStart = schedule.quietStartMinute,
-                        quietEnd = schedule.quietEndMinute,
-                        quietDaysMask = schedule.quietDaysMask,
-                        nowMillis = now
-                    ) ?: continue
-                    scheduleExactOrInexact(
-                        requestCode = BASE_HABIT_REQ_CODE + (habitId % 5000).toInt(),
-                        triggerAtMillis = nextTrigger,
-                        intent = Intent(context, ReminderAlarmReceiver::class.java).apply {
-                            putExtra(ReminderAlarmReceiver.EXTRA_MODE, ReminderMode.HABIT.name)
-                            putExtra(ReminderAlarmReceiver.EXTRA_HABIT_ID, habitId)
-                            putExtra(ReminderAlarmReceiver.EXTRA_LABEL, schedule.label)
-                        }
-                    )
+                    scheduleHabitFixedTimes(schedule, habitId, now)
                 }
 
                 ReminderMode.AWARENESS_INTERVAL -> {
@@ -76,6 +64,101 @@ class ReminderScheduler(private val context: Context) {
                 }
             }
         }
+        // Gun donumunde (00:00) eski kalici bildirimleri otomatik temizle
+        scheduleMidnightReset(now)
+    }
+
+    private fun scheduleHabitFixedTimes(
+        schedule: ReminderScheduleEntity,
+        habitId: Long,
+        nowMillis: Long
+    ) {
+        cancelHabitSlots(habitId)
+        val minutes = parseHabitMinutes(schedule).take(MAX_TIMES_PER_HABIT)
+        val activeMask = schedule.activeDaysMask.takeIf { (it and HabitEntity.ALL_DAYS_MASK) != 0 }
+            ?: HabitEntity.ALL_DAYS_MASK
+        val baseReq = habitBaseRequestCode(habitId)
+
+        minutes.forEachIndexed { idx, minuteOfDay ->
+            val nextTrigger = computeNextHabitTrigger(
+                minuteOfDay = minuteOfDay,
+                activeDaysMask = activeMask,
+                quietDaysMask = schedule.quietDaysMask,
+                nowMillis = nowMillis
+            ) ?: return@forEachIndexed
+
+            scheduleExactOrInexact(
+                requestCode = baseReq + idx,
+                triggerAtMillis = nextTrigger,
+                intent = Intent(context, ReminderAlarmReceiver::class.java).apply {
+                    putExtra(ReminderAlarmReceiver.EXTRA_MODE, ReminderMode.FIXED.name)
+                    putExtra(ReminderAlarmReceiver.EXTRA_HABIT_ID, habitId)
+                    putExtra(ReminderAlarmReceiver.EXTRA_LABEL, schedule.label)
+                }
+            )
+        }
+    }
+
+    fun cancelHabitSlots(habitId: Long) {
+        cancelSlotRange(habitBaseRequestCode(habitId), MAX_TIMES_PER_HABIT)
+    }
+
+    private fun habitBaseRequestCode(habitId: Long): Int =
+        BASE_HABIT_REQ_CODE + (habitId % 1000).toInt() * MAX_TIMES_PER_HABIT
+
+    fun parseHabitMinutes(schedule: ReminderScheduleEntity): List<Int> {
+        val fromCsv = schedule.fixedMinutesCsv
+            .split(",")
+            .mapNotNull { it.trim().toIntOrNull() }
+            .filter { it in 0..1439 }
+            .distinct()
+            .sorted()
+        return if (fromCsv.isNotEmpty()) {
+            fromCsv
+        } else {
+            listOf(schedule.startMinute.coerceIn(0, 1439))
+        }
+    }
+
+    /**
+     * Ertele (Snooze) secildiginde [delayMinutes] sonra aliskanlik bildirimini yeniden tetikler.
+     */
+    fun scheduleHabitSnooze(habitId: Long, delayMinutes: Int) {
+        val safeMinutes = delayMinutes.coerceIn(1, 360)
+        val triggerAt = System.currentTimeMillis() + safeMinutes * 60_000L
+        scheduleExactOrInexact(
+            requestCode = BASE_HABIT_SNOOZE_REQ_CODE + (habitId % 5000).toInt(),
+            triggerAtMillis = triggerAt,
+            intent = Intent(context, ReminderAlarmReceiver::class.java).apply {
+                putExtra(ReminderAlarmReceiver.EXTRA_MODE, ReminderAlarmReceiver.MODE_HABIT_SNOOZE)
+                putExtra(ReminderAlarmReceiver.EXTRA_HABIT_ID, habitId)
+            }
+        )
+    }
+
+    fun cancelHabitSnooze(habitId: Long) {
+        cancelSlotRange(BASE_HABIT_SNOOZE_REQ_CODE + (habitId % 5000).toInt(), 1)
+    }
+
+    /**
+     * Gece 00:00'da gun donumu temizlik alarmi planlar (kalan kalici bildirimleri kaldirir).
+     */
+    fun scheduleMidnightReset(nowMillis: Long = System.currentTimeMillis()) {
+        val cal = Calendar.getInstance().apply {
+            timeInMillis = nowMillis
+            add(Calendar.DAY_OF_YEAR, 1)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 5)
+            set(Calendar.MILLISECOND, 0)
+        }
+        scheduleExactOrInexact(
+            requestCode = MIDNIGHT_RESET_REQ_CODE,
+            triggerAtMillis = cal.timeInMillis,
+            intent = Intent(context, ReminderAlarmReceiver::class.java).apply {
+                putExtra(ReminderAlarmReceiver.EXTRA_MODE, ReminderAlarmReceiver.MODE_MIDNIGHT_RESET)
+            }
+        )
     }
 
     fun scheduleTransitionReminders(enabled1730: Boolean, enabled2230: Boolean) {
@@ -179,9 +262,6 @@ class ReminderScheduler(private val context: Context) {
         )
     }
 
-    /**
-     * Kullanicinin sectigi ayara gore gunde yaklasik kac farkindalik bildirimi gelecegini hesaplar.
-     */
     fun estimateDailyAwarenessCount(schedule: ReminderScheduleEntity): Int {
         if (!schedule.isEnabled) return 0
         val start = schedule.startMinute.coerceIn(0, 1439)
@@ -208,7 +288,7 @@ class ReminderScheduler(private val context: Context) {
                     .size
             }
             ReminderMode.AWARENESS_RANDOM -> schedule.randomCountPerDay.coerceIn(1, 100)
-            ReminderMode.HABIT -> 1
+            ReminderMode.HABIT, ReminderMode.FIXED -> parseHabitMinutes(schedule).size
         }
     }
 
@@ -225,9 +305,6 @@ class ReminderScheduler(private val context: Context) {
         }
     }
 
-    /**
-     * Aliskanlik icin deger girilene kadar arda arda tekrarlayan sesli bildirim planlar.
-     */
     fun scheduleHabitRepeatNag(
         habitId: Long,
         attempt: Int,
@@ -250,9 +327,6 @@ class ReminderScheduler(private val context: Context) {
         cancelSlotRange(BASE_HABIT_REPEAT_REQ_CODE + (habitId % 5000).toInt(), 1)
     }
 
-    /**
-     * Farkindalik kaydi girilene kadar arda arda tekrarlayan sesli bildirim planlar.
-     */
     fun scheduleAwarenessRepeatNag(
         prompt: String,
         attempt: Int,
@@ -333,6 +407,25 @@ class ReminderScheduler(private val context: Context) {
         }
     }
 
+    internal fun computeNextHabitTrigger(
+        minuteOfDay: Int,
+        activeDaysMask: Int,
+        quietDaysMask: Int,
+        nowMillis: Long
+    ): Long? {
+        val effectiveMask = activeDaysMask.takeIf { (it and HabitEntity.ALL_DAYS_MASK) != 0 }
+            ?: HabitEntity.ALL_DAYS_MASK
+        for (dayOffset in 0..7) {
+            val cal = calendarForDayOffset(nowMillis, dayOffset, minuteOfDay)
+            if (cal.timeInMillis <= nowMillis + 15_000L) continue
+            val dayBit = LocalDayHelper.currentDayOfWeekBit(cal.timeInMillis)
+            if ((effectiveMask and dayBit) == 0) continue
+            if ((quietDaysMask and dayBit) != 0) continue
+            return cal.timeInMillis
+        }
+        return null
+    }
+
     private fun computeNextDailyTrigger(
         minuteOfDay: Int,
         quietStart: Int,
@@ -355,7 +448,6 @@ class ReminderScheduler(private val context: Context) {
         schedule: ReminderScheduleEntity,
         nowMillis: Long
     ): List<Long> {
-        // 5 dakikaya kadar ince simdiki an araligi desteklenir (orn. 08:00-22:00 her 10 dk = 85 kez/gun!)
         val interval = schedule.intervalMinutes.coerceAtLeast(5)
         val start = schedule.startMinute.coerceIn(0, 1439)
         val end = schedule.endMinute.coerceIn(start, 1439)
@@ -415,14 +507,12 @@ class ReminderScheduler(private val context: Context) {
     ): List<Long> {
         val start = schedule.startMinute.coerceIn(0, 1439)
         val end = schedule.endMinute.coerceIn(start + 15, 1439)
-        // Gunde 1..100 arasi rastgele simdiki an hatirlaticisi!
         val targetCount = schedule.randomCountPerDay.coerceIn(1, 100)
         val activeMinutes = (start..end).filter {
             !isMinuteInQuietHours(it, schedule.quietStartMinute, schedule.quietEndMinute)
         }
         if (activeMinutes.isEmpty()) return emptyList()
 
-        // Hedef sayiya gore akilli asgari aralik (orn. 100/gun icin ~5-7 dk, 4/gun icin 60 dk)
         val adaptiveMaxGap = (activeMinutes.size / (targetCount + 1)).coerceAtLeast(3)
         val effectiveMinGap = minOf(schedule.minGapMinutes.coerceAtLeast(3), adaptiveMaxGap)
 
@@ -432,7 +522,6 @@ class ReminderScheduler(private val context: Context) {
             val dayRandom = Random(daySeed * 31L + targetCount)
             val chosenMinutes = mutableListOf<Int>()
 
-            // Katmanli (stratified) rastgele dagilim: 20 veya 100 bildirimde bile gun boyu dengeli dagilir
             val bucketSize = activeMinutes.size.toFloat() / targetCount.toFloat()
             if (targetCount > 12 || bucketSize < effectiveMinGap * 1.5f) {
                 for (i in 0 until targetCount) {
@@ -484,12 +573,15 @@ class ReminderScheduler(private val context: Context) {
         private const val BASE_AWARENESS_REQ_CODE = 4000
         private const val BASE_HABIT_REQ_CODE = 7000
         private const val BASE_HABIT_REPEAT_REQ_CODE = 14000
+        private const val BASE_HABIT_SNOOZE_REQ_CODE = 24000
         private const val AWARENESS_REPEAT_REQ_CODE = 19500
         private const val TRANSITION_1730_REQ_CODE = 9101
         private const val TRANSITION_2230_REQ_CODE = 9102
         private const val EVENING_SMART_REQ_CODE = 9210
         private const val WEEKLY_SUMMARY_REQ_CODE = 9220
+        private const val MIDNIGHT_RESET_REQ_CODE = 9299
         private const val ROLLING_WINDOW_SLOTS = 12
+        private const val MAX_TIMES_PER_HABIT = 6
         private const val MAX_REPEAT_ATTEMPTS = 24
     }
 }

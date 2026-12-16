@@ -91,7 +91,7 @@ object LocalPhoneBackupManager {
     ): Result<LocalBackupInfo> = withContext(Dispatchers.IO) {
         runCatching {
             val now = System.currentTimeMillis()
-            val payload = buildBackupJson(database, preferencesStore, now, isAutomatic)
+            val payload = buildBackupJson(context, database, preferencesStore, now, isAutomatic)
             val stamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date(now))
             val prefix = if (isAutomatic) "oto" else "manuel"
             val dir = getBackupDirectory(context)
@@ -116,7 +116,7 @@ object LocalPhoneBackupManager {
     ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val now = System.currentTimeMillis()
-            val payload = buildBackupJson(database, preferencesStore, now, isAutomatic = false)
+            val payload = buildBackupJson(context, database, preferencesStore, now, isAutomatic = false)
             context.contentResolver.openOutputStream(uri)?.use { out ->
                 out.write(payload.toString(2).toByteArray(Charsets.UTF_8))
                 out.flush()
@@ -211,6 +211,7 @@ object LocalPhoneBackupManager {
     }
 
     private suspend fun buildBackupJson(
+        context: Context,
         database: KimlikIzDatabase,
         preferencesStore: UserPreferencesStore,
         nowMillis: Long,
@@ -242,6 +243,18 @@ object LocalPhoneBackupManager {
                 put("dynamicColorEnabled", prefs.dynamicColorEnabled)
                 put("screenPrivacyEnabled", prefs.screenPrivacyEnabled)
                 put("hapticFeedbackEnabled", prefs.hapticFeedbackEnabled)
+                put("defaultSnoozeMinutes", prefs.defaultSnoozeMinutes)
+            }
+        )
+
+        val photoBase64 = ProfilePhotoStorage.encodeExistingToBase64(context, prefs.profilePhotoPath.orEmpty())
+        root.put(
+            "profile",
+            JSONObject().apply {
+                put("displayName", prefs.displayName)
+                if (!photoBase64.isNullOrBlank()) {
+                    put("profilePhotoBase64", photoBase64)
+                }
             }
         )
 
@@ -457,6 +470,7 @@ object LocalPhoneBackupManager {
                     put("quietStartMinute", item.quietStartMinute)
                     put("quietEndMinute", item.quietEndMinute)
                     put("quietDaysMask", item.quietDaysMask)
+                    put("activeDaysMask", item.activeDaysMask)
                     put("isEnabled", item.isEnabled)
                 })
             }
@@ -676,6 +690,7 @@ object LocalPhoneBackupManager {
                 quietStartMinute = o.optInt("quietStartMinute", 22 * 60 + 30),
                 quietEndMinute = o.optInt("quietEndMinute", 8 * 60),
                 quietDaysMask = o.optInt("quietDaysMask", 0),
+                activeDaysMask = o.optInt("activeDaysMask", 127),
                 isEnabled = o.optBoolean("isEnabled", false)
             )
         }
@@ -788,6 +803,22 @@ object LocalPhoneBackupManager {
                 screenPrivacyEnabled = p.optBoolean("screenPrivacyEnabled", false),
                 hapticFeedbackEnabled = p.optBoolean("hapticFeedbackEnabled", true)
             )
+            if (p.has("defaultSnoozeMinutes")) {
+                preferencesStore.setDefaultSnoozeMinutes(p.optInt("defaultSnoozeMinutes", 30))
+            }
+        }
+
+        // Profil adi ve profil fotografini geri yukle
+        root.optJSONObject("profile")?.let { prof ->
+            preferencesStore.setDisplayName(prof.optString("displayName", ""))
+            val photoB64 = prof.optString("profilePhotoBase64", "")
+            if (photoB64.isNotBlank()) {
+                val restoredPath = ProfilePhotoStorage.restoreFromBase64(context, photoB64)
+                preferencesStore.setProfilePhotoPath(restoredPath.orEmpty())
+            } else {
+                ProfilePhotoStorage.deletePhoto(context)
+                preferencesStore.setProfilePhotoPath("")
+            }
         }
 
         // Geri yuklenen hatirlaticilari hemen sisteme yeniden planla

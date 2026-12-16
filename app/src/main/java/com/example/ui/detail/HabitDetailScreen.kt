@@ -109,6 +109,7 @@ import com.example.data.preferences.CardDesignStyle
 import com.example.ui.components.HabitIconBadge
 import com.example.ui.components.HabitIconPickerSection
 import com.example.ui.components.HabitMasteryBadge
+import com.example.ui.components.HabitReminderTimesSection
 import com.example.ui.components.PauseHabitDialog
 import com.example.ui.components.WeekdaySchedulePicker
 import com.example.ui.components.resolveHabitMasteryPalette
@@ -2067,6 +2068,21 @@ private fun HabitEditBottomSheet(
         )
     }
     var selectedIconKey by remember { mutableStateOf(habit.iconKey) }
+    val initialReminderMinutes = remember(detail.reminderSchedule) {
+        detail.reminderSchedule?.fixedMinutesCsv
+            ?.split(",")
+            ?.mapNotNull { it.trim().toIntOrNull() }
+            ?.filter { it in 0..1439 }
+            ?.distinct()
+            ?.sorted()
+            ?: listOfNotNull(habit.cueTimeMinute)
+    }
+    var reminderEnabled by remember(detail.reminderSchedule) {
+        mutableStateOf(detail.reminderSchedule?.isEnabled == true && initialReminderMinutes.isNotEmpty())
+    }
+    var reminderMinutes by remember(detail.reminderSchedule) {
+        mutableStateOf(initialReminderMinutes)
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -2150,6 +2166,19 @@ private fun HabitEditBottomSheet(
                 onMaskChanged = { activeDaysMask = it }
             )
 
+            val parsedTargetLive = targetValStr.replace(",", ".").toDoubleOrNull()?.takeIf { it >= 0.0 }
+            if (habit.type == HabitType.GOOD || parsedTargetLive != null) {
+                HabitReminderTimesSection(
+                    enabled = reminderEnabled,
+                    selectedMinutes = reminderMinutes,
+                    activeDaysMask = activeDaysMask,
+                    onEnabledChange = { reminderEnabled = it },
+                    onTimesChange = { reminderMinutes = it },
+                    onDaysMaskChange = { activeDaysMask = it },
+                    showWeekdayPicker = false
+                )
+            }
+
             OutlinedTextField(
                 value = cueLocation,
                 onValueChange = { cueLocation = it },
@@ -2202,6 +2231,8 @@ private fun HabitEditBottomSheet(
                 ) { Text("Vazgeç") }
                 Button(
                     onClick = {
+                        val parsedTarget = targetValStr.replace(",", ".").toDoubleOrNull()?.takeIf { it >= 0.0 }
+                        val canRemind = habit.type == HabitType.GOOD || parsedTarget != null
                         onSave(
                             HabitEditDraft(
                                 title = title,
@@ -2216,11 +2247,14 @@ private fun HabitEditBottomSheet(
                                 twoMinuteVersion = twoMinute,
                                 commitmentNote = commitmentNote,
                                 microRewardText = microReward,
-                                targetValue = targetValStr.replace(",", ".").toDoubleOrNull(),
+                                targetValue = parsedTarget,
                                 targetUnit = targetUnit,
                                 frequencyPerWeek = Integer.bitCount(activeDaysMask and com.example.data.local.entity.HabitEntity.ALL_DAYS_MASK).coerceIn(1, 7),
                                 iconKey = selectedIconKey,
-                                activeDaysMask = activeDaysMask
+                                activeDaysMask = activeDaysMask,
+                                reminderEnabled = canRemind && reminderEnabled && reminderMinutes.isNotEmpty(),
+                                reminderTimesMinutes = if (canRemind && reminderEnabled) reminderMinutes else emptyList(),
+                                reminderDaysMask = activeDaysMask
                             )
                         )
                     },

@@ -77,6 +77,7 @@ import com.example.domain.model.LocalDayHelper
 import com.example.ui.components.HabitIconBadge
 import com.example.ui.components.HabitIconPickerSection
 import com.example.ui.components.HabitMasteryBadge
+import com.example.ui.components.HabitReminderTimesSection
 import com.example.ui.components.PauseHabitDialog
 import com.example.ui.components.WeekdaySchedulePicker
 import com.example.ui.components.resolveHabitMasteryPalette
@@ -104,6 +105,11 @@ fun HabitQuickCheckInModal(
         activeDaysMask: Int,
         twoMinuteOrBenefit: String
     ) -> Unit = { _, _, _, _, _, _ -> },
+    onSaveHabitReminder: (
+        enabled: Boolean,
+        timesMinutes: List<Int>,
+        daysMask: Int
+    ) -> Unit = { _, _, _ -> },
     onArchiveHabit: () -> Unit = {},
     onPauseHabit: (days: Int?) -> Unit = {},
     onResumeHabit: () -> Unit = {}
@@ -212,6 +218,12 @@ fun HabitQuickCheckInModal(
     }
     var editTwoMinOrBenefit by remember(item.habit.id, item.habit.twoMinuteVersion, item.habit.avoidanceBenefitLabel) {
         mutableStateOf(if (isBad) item.habit.avoidanceBenefitLabel else item.habit.twoMinuteVersion)
+    }
+    var editReminderEnabled by remember(item.habit.id, item.reminderEnabled) {
+        mutableStateOf(item.reminderEnabled)
+    }
+    var editReminderTimes by remember(item.habit.id, item.reminderMinutes) {
+        mutableStateOf(item.reminderMinutes)
     }
 
     val isYesSelected = selectedStatus == HabitLogStatus.FULL ||
@@ -935,6 +947,18 @@ fun HabitQuickCheckInModal(
                                     .testTag("modal_edit_two_min_input")
                             )
 
+                            if (!isBad || editHasTarget) {
+                                HabitReminderTimesSection(
+                                    enabled = editReminderEnabled,
+                                    selectedMinutes = editReminderTimes,
+                                    activeDaysMask = editDaysMask,
+                                    onEnabledChange = { editReminderEnabled = it },
+                                    onTimesChange = { editReminderTimes = it },
+                                    onDaysMaskChange = { editDaysMask = it },
+                                    showWeekdayPicker = false
+                                )
+                            }
+
                             // Arsivleme secenegi (tek adim onayli)
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -1008,6 +1032,12 @@ fun HabitQuickCheckInModal(
                                     if (parsedTarget != null) editTargetUnit.trim() else "",
                                     editDaysMask,
                                     editTwoMinOrBenefit.trim()
+                                )
+                                val canRemind = !isBad || parsedTarget != null
+                                onSaveHabitReminder(
+                                    canRemind && editReminderEnabled && editReminderTimes.isNotEmpty(),
+                                    if (canRemind && editReminderEnabled) editReminderTimes else emptyList(),
+                                    editDaysMask
                                 )
                                 isEditMode = false
                             },

@@ -104,6 +104,10 @@ data class TodayUiState(
     val isUrgeSheetOpen: Boolean = false,
     val votePulseEvent: VotePulseEvent? = null,
     val highlightedHabitId: Long? = null,
+    val activeDaysCount: Int = 0,
+    val longestStreakAllHabits: Int = 0,
+    val thisMonthAverageDailyScore: Int = 0,
+    val photoVersion: Long = 0L,
     val preferences: UserPreferences = UserPreferences()
 ) {
     val isEditingPastDay: Boolean
@@ -130,6 +134,7 @@ class TodayViewModel(
     private val highlightedHabit = MutableStateFlow<Long?>(null)
     private val pendingStageCelebration = MutableStateFlow<IdentityStageSpec?>(null)
     private val comebackBannerStageTitle = MutableStateFlow<String?>(null)
+    private val photoVersionFlow = MutableStateFlow(0L)
 
     private val trLocale = Locale.forLanguageTag("tr-TR")
 
@@ -174,9 +179,10 @@ class TodayViewModel(
     private val motivationOverlayFlow = combine(
         pendingStageCelebration,
         comebackBannerStageTitle,
-        smokingSavingsFlow
-    ) { celebration, comeback, savings ->
-        Triple(celebration, comeback, savings)
+        smokingSavingsFlow,
+        photoVersionFlow
+    ) { celebration, comeback, savings, photoVer ->
+        MotivationOverlayBundle(celebration, comeback, savings, photoVer)
     }
 
     private val extraFlow = combine(
@@ -195,9 +201,10 @@ class TodayViewModel(
             pulse = pulse,
             highlightId = highlightId,
             prefs = prefs,
-            pendingCelebration = overlay.first,
-            comebackStageTitle = overlay.second,
-            smokingSavings = overlay.third
+            pendingCelebration = overlay.celebration,
+            comebackStageTitle = overlay.comeback,
+            smokingSavings = overlay.savings,
+            photoVersion = overlay.photoVersion
         )
     }
 
@@ -311,6 +318,54 @@ class TodayViewModel(
             emptyList()
         }
 
+        val activeDaysSet = orderedTodayHabits
+            .flatMap { it.allLogs }
+            .filter {
+                it.status == HabitLogStatus.FULL ||
+                    it.status == HabitLogStatus.TWO_MINUTE ||
+                    it.status == HabitLogStatus.AVOIDED
+            }
+            .map { it.dateEpochDay }
+            .toSet()
+
+        val longestStreakAll = orderedTodayHabits.maxOfOrNull { item ->
+            val positiveDays = item.allLogs
+                .filter {
+                    it.status == HabitLogStatus.FULL ||
+                        it.status == HabitLogStatus.TWO_MINUTE ||
+                        it.status == HabitLogStatus.AVOIDED
+                }
+                .map { it.dateEpochDay }
+                .distinct()
+                .sorted()
+            var maxRun = item.activeStreakDays
+            var currentRun = 0
+            var prevDay = Long.MIN_VALUE
+            for (d in positiveDays) {
+                currentRun = if (d == prevDay + 1L) currentRun + 1 else 1
+                if (currentRun > maxRun) maxRun = currentRun
+                prevDay = d
+            }
+            maxRun
+        } ?: 0
+
+        val todayCal = java.util.Calendar.getInstance()
+        val currentYear = todayCal.get(java.util.Calendar.YEAR)
+        val currentMonth = todayCal.get(java.util.Calendar.MONTH)
+        val monthScores = evolution.dailyRecords.filter { dayScore ->
+            val cal = java.util.Calendar.getInstance().apply {
+                timeInMillis = dayScore.epochDay * 86_400_000L
+            }
+            cal.get(java.util.Calendar.YEAR) == currentYear &&
+                cal.get(java.util.Calendar.MONTH) == currentMonth &&
+                dayScore.activeHabitsCount > 0
+        }
+        val thisMonthAvgScore = if (monthScores.isEmpty()) {
+            evolution.todaySuccessPercent
+        } else {
+            monthScores.map { it.dailySuccessPercent }.average().toInt().coerceIn(0, 100)
+        }
+
         TodayUiState(
             identities = identities,
             totalVotes = totalVotes,
@@ -339,6 +394,10 @@ class TodayViewModel(
             isUrgeSheetOpen = extra.urgeId != null || extra.isGeneralUrgeOpen,
             votePulseEvent = extra.pulse,
             highlightedHabitId = extra.highlightId,
+            activeDaysCount = activeDaysSet.size,
+            longestStreakAllHabits = longestStreakAll,
+            thisMonthAverageDailyScore = thisMonthAvgScore,
+            photoVersion = extra.photoVersion,
             preferences = extra.prefs
         )
     }.stateIn(
@@ -884,6 +943,58 @@ class TodayViewModel(
         }
     }
 
+    fun saveHabitReminderSchedule(
+        habitId: Long,
+        enabled: Boolean,
+        timesMinutes: List<Int>,
+        daysMask: Int
+    ) {
+        viewModelScope.launch {
+            habitRepository.saveHabitReminderSchedule(
+                habitId = habitId,
+                enabled = enabled,
+                minutes = timesMinutes,
+                activeDaysMask = daysMask
+            )
+        }
+    }
+
+    fun updateDisplayName(name: String) {
+        viewModelScope.launch {
+            preferencesStore.setDisplayName(name)
+            showPositiveToast("Profil güncellendi")
+        }
+    }
+
+    fun updateProfilePhoto(context: android.content.Context, uri: android.net.Uri) {
+        viewModelScope.launch {
+            val saved = com.example.domain.backup.ProfilePhotoStorage.saveFromUri(context, uri)
+            saved.onSuccess { path ->
+                preferencesStore.setProfilePhotoPath(path)
+                photoVersionFlow.value = System.currentTimeMillis()
+                showPositiveToast("Profil fotoğrafı güncellendi")
+            }.onFailure {
+                showCoachingMessage("Fotoğraf kaydedilemedi")
+            }
+        }
+    }
+
+    fun removeProfilePhoto(context: android.content.Context) {
+        viewModelScope.launch {
+            val currentPath = uiState.value.preferences.profilePhotoPath.orEmpty()
+            com.example.domain.backup.ProfilePhotoStorage.deletePhoto(context, currentPath)
+            preferencesStore.setProfilePhotoPath("")
+            photoVersionFlow.value = System.currentTimeMillis()
+            showPositiveToast("Profil fotoğrafı kaldırıldı")
+        }
+    }
+
+    fun markHabitMasteryCelebrated(habitId: Long, tierLevel: Int) {
+        viewModelScope.launch {
+            preferencesStore.markHabitMasteryCelebrated(habitId, tierLevel)
+        }
+    }
+
     fun archiveHabit(habitId: Long) {
         viewModelScope.launch {
             habitRepository.archiveHabit(habitId)
@@ -982,6 +1093,13 @@ class TodayViewModel(
         }
     }
 
+    private data class MotivationOverlayBundle(
+        val celebration: IdentityStageSpec?,
+        val comeback: String?,
+        val savings: SmokingSavingsSummary?,
+        val photoVersion: Long
+    )
+
     private data class ExtraTodayState(
         val filterId: Long?,
         val selectedDateEpochDay: Long,
@@ -992,7 +1110,8 @@ class TodayViewModel(
         val prefs: UserPreferences,
         val pendingCelebration: IdentityStageSpec?,
         val comebackStageTitle: String?,
-        val smokingSavings: SmokingSavingsSummary?
+        val smokingSavings: SmokingSavingsSummary?,
+        val photoVersion: Long
     )
 
     class Factory(

@@ -8,7 +8,7 @@ enum class HabitLogStatus { FULL, TWO_MINUTE, SKIPPED, AVOIDED }
 
 enum class ScorecardRating { POSITIVE, NEGATIVE, NEUTRAL }
 
-enum class ReminderMode { HABIT, AWARENESS_INTERVAL, AWARENESS_FIXED, AWARENESS_RANDOM }
+enum class ReminderMode { HABIT, FIXED, AWARENESS_INTERVAL, AWARENESS_FIXED, AWARENESS_RANDOM }
 
 enum class GoalTimeframe(val label: String, val defaultDays: Int) {
     WEEKLY("Haftalık", 7),

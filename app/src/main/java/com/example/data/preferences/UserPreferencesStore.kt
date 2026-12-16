@@ -129,7 +129,11 @@ data class UserPreferences(
     val smartEveningReminderEnabled: Boolean = true,
     val smartEveningReminderMinute: Int = 21 * 60,
     val dailyNotifCountEpochDay: Long = 0L,
-    val dailyNotifSentCount: Int = 0
+    val dailyNotifSentCount: Int = 0,
+    val defaultSnoozeMinutes: Int = 30,
+    val displayName: String = "",
+    val profilePhotoPath: String? = null,
+    val celebratedHabitMasteryKeys: Set<String> = emptySet()
 )
 
 class UserPreferencesStore(private val context: Context) {
@@ -185,6 +189,10 @@ class UserPreferencesStore(private val context: Context) {
         val SMART_EVENING_REMINDER_MINUTE = intPreferencesKey("smart_evening_reminder_minute")
         val DAILY_NOTIF_COUNT_EPOCH_DAY = longPreferencesKey("daily_notif_count_epoch_day")
         val DAILY_NOTIF_SENT_COUNT = intPreferencesKey("daily_notif_sent_count")
+        val DEFAULT_SNOOZE_MINUTES = intPreferencesKey("default_snooze_minutes")
+        val DISPLAY_NAME = stringPreferencesKey("display_name")
+        val PROFILE_PHOTO_PATH = stringPreferencesKey("profile_photo_path")
+        val CELEBRATED_HABIT_MASTERY_KEYS = stringPreferencesKey("celebrated_habit_mastery_keys")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.userPreferencesDataStore.data
@@ -285,7 +293,15 @@ class UserPreferencesStore(private val context: Context) {
             smartEveningReminderEnabled = prefs[Keys.SMART_EVENING_REMINDER_ENABLED] ?: true,
             smartEveningReminderMinute = (prefs[Keys.SMART_EVENING_REMINDER_MINUTE] ?: (21 * 60)).coerceIn(7 * 60, 22 * 60 + 59),
             dailyNotifCountEpochDay = prefs[Keys.DAILY_NOTIF_COUNT_EPOCH_DAY] ?: 0L,
-            dailyNotifSentCount = prefs[Keys.DAILY_NOTIF_SENT_COUNT] ?: 0
+            dailyNotifSentCount = prefs[Keys.DAILY_NOTIF_SENT_COUNT] ?: 0,
+            defaultSnoozeMinutes = (prefs[Keys.DEFAULT_SNOOZE_MINUTES] ?: 30).coerceIn(5, 180),
+            displayName = prefs[Keys.DISPLAY_NAME] ?: "",
+            profilePhotoPath = prefs[Keys.PROFILE_PHOTO_PATH]?.takeIf { it.isNotBlank() },
+            celebratedHabitMasteryKeys = (prefs[Keys.CELEBRATED_HABIT_MASTERY_KEYS] ?: "")
+                .split("|")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .toSet()
         )
     }
 
@@ -604,6 +620,41 @@ class UserPreferencesStore(private val context: Context) {
     suspend fun setSmartEveningReminderMinute(minuteOfDay: Int) {
         context.userPreferencesDataStore.edit {
             it[Keys.SMART_EVENING_REMINDER_MINUTE] = minuteOfDay.coerceIn(7 * 60, 22 * 60 + 59)
+        }
+    }
+
+    suspend fun setDefaultSnoozeMinutes(minutes: Int) {
+        context.userPreferencesDataStore.edit {
+            it[Keys.DEFAULT_SNOOZE_MINUTES] = minutes.coerceIn(5, 180)
+        }
+    }
+
+    suspend fun setDisplayName(name: String) {
+        context.userPreferencesDataStore.edit {
+            it[Keys.DISPLAY_NAME] = name.trim().take(40)
+        }
+    }
+
+    suspend fun setProfilePhotoPath(path: String?) {
+        context.userPreferencesDataStore.edit {
+            if (path.isNullOrBlank()) {
+                it.remove(Keys.PROFILE_PHOTO_PATH)
+            } else {
+                it[Keys.PROFILE_PHOTO_PATH] = path
+            }
+        }
+    }
+
+    suspend fun markHabitMasteryCelebrated(habitId: Long, tierLevel: Int) {
+        val key = "${habitId}_$tierLevel"
+        context.userPreferencesDataStore.edit { prefs ->
+            val current = (prefs[Keys.CELEBRATED_HABIT_MASTERY_KEYS] ?: "")
+                .split("|")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .toMutableSet()
+            current.add(key)
+            prefs[Keys.CELEBRATED_HABIT_MASTERY_KEYS] = current.sorted().joinToString("|")
         }
     }
 

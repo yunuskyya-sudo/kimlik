@@ -184,6 +184,13 @@ class SettingsViewModel(
         }
     }
 
+    fun setDefaultSnoozeMinutes(minutes: Int) {
+        viewModelScope.launch {
+            preferencesStore.setDefaultSnoozeMinutes(minutes)
+            _statusMessage.value = "Varsayılan erteleme süresi $minutes dakika olarak ayarlandı."
+        }
+    }
+
     fun setCelebrationsEnabled(enabled: Boolean) {
         viewModelScope.launch {
             preferencesStore.setCelebrationsEnabled(enabled)

@@ -87,7 +87,7 @@ import com.example.notification.NotificationHelper
 import com.example.ui.components.BatteryChecklistCard
 import kotlinx.coroutines.launch
 
-private enum class SettingsSectionTab(val label: String, val testTag: String) {
+enum class SettingsSectionTab(val label: String, val testTag: String) {
     THEME("Tema", "settings_tab_theme"),
     ACCOUNT("Hesap", "settings_tab_account"),
     NOTIFICATIONS("Bildirim", "settings_tab_notifications"),
@@ -102,6 +102,7 @@ fun SettingsScreen(
     onOpenInsights: () -> Unit = {},
     onOpenWeeklySummary: () -> Unit = {},
     onNavigateBack: (() -> Unit)? = null,
+    initialTab: SettingsSectionTab? = null,
     modifier: Modifier = Modifier
 ) {
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
@@ -121,7 +122,7 @@ fun SettingsScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    var activeTab by rememberSaveable { mutableStateOf(SettingsSectionTab.THEME) }
+    var activeTab by rememberSaveable(initialTab) { mutableStateOf(initialTab ?: SettingsSectionTab.THEME) }
     var showImportHubSheet by remember { mutableStateOf(false) }
     var pickerUnavailableReason by remember { mutableStateOf<String?>(null) }
 
@@ -396,6 +397,13 @@ fun SettingsScreen(
                         )
                     }
 
+                    item(key = "default_snooze_duration") {
+                        DefaultSnoozeDurationCard(
+                            defaultSnoozeMinutes = prefs.defaultSnoozeMinutes,
+                            onSelectMinutes = viewModel::setDefaultSnoozeMinutes
+                        )
+                    }
+
                     item(key = "persistent_sound_notifications") {
                         PersistentSoundNotificationsCard(
                             enabled = prefs.persistentRepeatNotificationsEnabled,
@@ -600,6 +608,51 @@ private fun AdvancedFeaturesCard(
                 onCheckedChange = onToggle,
                 modifier = Modifier.testTag("settings_advanced_features_switch")
             )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DefaultSnoozeDurationCard(
+    defaultSnoozeMinutes: Int,
+    onSelectMinutes: (Int) -> Unit
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        shape = RoundedCornerShape(22.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("settings_default_snooze_card")
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = "Varsayılan erteleme süresi",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = "Alışkanlık bildiriminde \"Ertele\" açıldığında varsayılan seçili süre.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf(10, 15, 30, 60).forEach { mins ->
+                    FilterChip(
+                        selected = defaultSnoozeMinutes == mins,
+                        onClick = { onSelectMinutes(mins) },
+                        label = { Text(if (mins == 60) "1 saat" else "$mins dk") },
+                        modifier = Modifier.testTag("settings_default_snooze_$mins")
+                    )
+                }
+            }
         }
     }
 }

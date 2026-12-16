@@ -59,7 +59,7 @@ import com.example.data.local.entity.WeeklyReviewEntity
         HabitRoutineEntity::class,
         RewardVaultEntryEntity::class
     ],
-    version = 10,
+    version = 11,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -250,6 +250,12 @@ abstract class KimlikIzDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_10_11 = object : androidx.room.migration.Migration(10, 11) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE reminder_schedules ADD COLUMN activeDaysMask INTEGER NOT NULL DEFAULT 127")
+            }
+        }
+
         @Volatile
         private var INSTANCE: KimlikIzDatabase? = null
 
@@ -269,7 +275,8 @@ abstract class KimlikIzDatabase : RoomDatabase() {
                         MIGRATION_6_7,
                         MIGRATION_7_8,
                         MIGRATION_8_9,
-                        MIGRATION_9_10
+                        MIGRATION_9_10,
+                        MIGRATION_10_11
                     )
                     .build()
                     .also { INSTANCE = it }

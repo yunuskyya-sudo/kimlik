@@ -231,8 +231,18 @@ data class HabitDashboardItem(
             accumulatedDays = activeStreakDays.toDouble(),
             activeStreakDays = activeStreakDays
         )
-    }
-)
+    },
+    val reminderEnabled: Boolean = false,
+    val reminderMinutes: List<Int> = emptyList(),
+    val reminderActiveDaysMask: Int = habit.activeDaysMask
+) {
+    val effectiveReminderMinutes: List<Int>
+        get() = when {
+            reminderEnabled && reminderMinutes.isNotEmpty() -> reminderMinutes
+            habit.cueTimeMinute != null && (habit.type == HabitType.GOOD || habit.targetValue != null) -> listOf(habit.cueTimeMinute)
+            else -> emptyList()
+        }
+}
 
 data class ScorePoint(
     val epochDay: Long,
@@ -290,7 +300,8 @@ data class HabitDetailData(
         recent14RatePercent = last30DaysSuccessPercent,
         recent28RatePercent = last30DaysSuccessPercent,
         activeStreakDays = currentStreakDays
-    )
+    ),
+    val reminderSchedule: com.example.data.local.entity.ReminderScheduleEntity? = null
 )
 
 data class HabitEditDraft(
@@ -310,7 +321,10 @@ data class HabitEditDraft(
     val targetUnit: String,
     val frequencyPerWeek: Int,
     val iconKey: String = "",
-    val activeDaysMask: Int = HabitEntity.ALL_DAYS_MASK
+    val activeDaysMask: Int = HabitEntity.ALL_DAYS_MASK,
+    val reminderEnabled: Boolean? = null,
+    val reminderTimesMinutes: List<Int>? = null,
+    val reminderDaysMask: Int? = null
 )
 
 data class EmotionIntensityBadge(
@@ -367,5 +381,6 @@ data class CreateHabitDraft(
     val iconKey: String = "",
     val targetValue: Double? = null,
     val targetUnit: String = "",
-    val activeDaysMask: Int = HabitEntity.ALL_DAYS_MASK
+    val activeDaysMask: Int = HabitEntity.ALL_DAYS_MASK,
+    val reminderTimesMinutes: List<Int> = emptyList()
 )

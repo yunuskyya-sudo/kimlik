@@ -1,7 +1,11 @@
 package com.example.ui.motivation
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -10,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -17,15 +22,25 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.Insights
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Savings
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.TableChart
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -34,6 +49,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -48,7 +64,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -57,6 +75,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.entity.HabitEntity
 import com.example.domain.model.MilestoneCategory
+import com.example.ui.components.ProfileAvatar
+import com.example.ui.settings.SettingsSectionTab
 import com.example.ui.today.FourPillarsTabContent
 import com.example.ui.today.HabitAuditSheet
 import com.example.ui.today.LevelHeroSummaryCard
@@ -66,9 +86,14 @@ import com.example.ui.today.RewardAndRulesTabContent
 import com.example.ui.today.TodayViewModel
 
 /**
- * Asama 2: "Ben" sekmesi.
- * Seviye paneli (tam sayfa), haftalik ozet, sira bekleyen aliskanliklar,
- * kilometre taslari ve odul kutusunu tek temiz akista birlestirir.
+ * Asama 3: "Ben" Profil Merkezi.
+ * Yukaridan asagiya:
+ * 1) Profil ust karti (72dp evre cerceveli avatar, ad, kimlik ifadeleri, "Profili duzenle")
+ * 2) Evre karti + yol haritasi sekmeleri
+ * 3) Rozetler ve oduller (kazanilanlar renkli, kilitliler soluk + kilit ikonu)
+ * 4) Kazanimlar (tasarruf edilen para / kazanilan zaman + haftalik ozet)
+ * 5) Istatistikler (aktif gun sayisi, en uzun seri, bu ay ortalama Gunluk Puan)
+ * 6) Ayarlar listesi (Ayarlar, Bildirimler, Veri ve Yedek, Gizlilik)
  */
 @Composable
 fun MeScreen(
@@ -77,24 +102,40 @@ fun MeScreen(
     onOpenWeeklySummary: () -> Unit,
     onOpenInsights: () -> Unit,
     onOpenAllDataHub: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenSettingsTab: (SettingsSectionTab) -> Unit = { onOpenSettings() }
 ) {
     val state by todayViewModel.uiState.collectAsStateWithLifecycle()
     val rewardVaultEntries by todayViewModel.rewardVaultEntries.collectAsStateWithLifecycle()
     val haptic = LocalHapticFeedback.current
+    val context = LocalContext.current
     val advanced = state.preferences.advancedFeaturesEnabled
 
     var selectedLevelTab by remember { mutableStateOf(LevelPanelTab.LEVELS) }
-    var selectedAchievementsTab by remember { mutableIntStateOf(0) } // 0: Kilometre Taslari, 1: Odul Kutusu
+    var selectedAchievementsTab by remember { mutableIntStateOf(0) } // 0: Rozetler, 1: Odul Kutusu
     var rewardInput by remember(state.preferences.nextRankRewardText) {
         mutableStateOf(state.preferences.nextRankRewardText)
     }
     var showHabitAudit by remember { mutableStateOf(false) }
+    var showEditProfileDialog by remember { mutableStateOf(false) }
+
+    // Android Photo Picker (sifir depolama izni)
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            todayViewModel.updateProfilePhoto(context, uri)
+        }
+    }
 
     val groupedMilestones = remember(state.milestones) {
         MilestoneCategory.entries
             .map { category -> category to state.milestones.allBadges.filter { it.category == category } }
             .filter { it.second.isNotEmpty() }
+    }
+
+    val identityStatementLine = remember(state.identities) {
+        state.identities.map { it.title.trim() }.filter { it.isNotEmpty() }.joinToString(" · ")
     }
 
     Column(
@@ -111,38 +152,82 @@ fun MeScreen(
             contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // 1. Ust Baslik + Ayarlar Butonu
-            item(key = "me_header") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+            // 1. Profil Ust Karti (72dp Evre Cerceveli Avatar + Ad + Kimlik ifadeleri + Profili Duzenle)
+            item(key = "me_profile_header") {
+                Card(
+                    shape = RoundedCornerShape(22.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("me_profile_header_card")
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Ben",
-                            style = MaterialTheme.typography.headlineLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "Kimlik seviyen, kazanımların ve ayarların",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    FilledTonalButton(
-                        onClick = onOpenSettings,
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                        modifier = Modifier.testTag("me_open_settings_btn")
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        Icon(Icons.Rounded.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Ayarlar")
+                        ProfileAvatar(
+                            displayName = state.preferences.displayName,
+                            photoPath = state.preferences.profilePhotoPath.orEmpty(),
+                            stageLevel = state.evolution.currentStage.level,
+                            size = 72.dp,
+                            photoVersion = state.photoVersion,
+                            onClick = { showEditProfileDialog = true },
+                            contentDescription = "Profil fotoğrafını düzenle",
+                            modifier = Modifier.testTag("me_profile_avatar")
+                        )
+
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = state.preferences.displayName.ifBlank { "Profilini oluştur" },
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("me_profile_display_name")
+                            )
+                            Text(
+                                text = identityStatementLine.ifBlank {
+                                    "Evre ${state.evolution.currentStage.romanNumeral} · ${state.evolution.currentStage.title}"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            OutlinedButton(
+                                onClick = { showEditProfileDialog = true },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .heightIn(min = 40.dp)
+                                    .testTag("me_edit_profile_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Edit,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = "Profili düzenle",
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                            }
+                        }
                     }
                 }
             }
 
-            // 2. Asama 3: Eski sifre kullanicilari icin tek seferlik kilit kaldirma hatirlatmasi
+            // Eski sifre kullanicilari icin tek seferlik kilit kaldirma hatirlatmasi
             if (state.preferences.isLegacyPasswordLock && !state.preferences.legacyLockPromptDismissed) {
                 item(key = "me_legacy_lock_prompt") {
                     Card(
@@ -205,7 +290,7 @@ fun MeScreen(
                 }
             }
 
-            // 3. Asama 5: 7'den fazla aktif aliskanligi olan eski kullanicilara tek seferlik sadeleştirme onerisi
+            // 7'den fazla aktif aliskanligi olan eski kullanicilara sadeleştirme onerisi
             if (state.suggestedHabitsToQueue.isNotEmpty()) {
                 item(key = "me_over_seven_suggestion") {
                     Card(
@@ -272,7 +357,7 @@ fun MeScreen(
                 }
             }
 
-            // 4. Tam Sayfa Kimlik Seviye Paneli
+            // 2. Evre Karti + Yol Haritasi
             item(key = "me_level_hero") {
                 LevelHeroSummaryCard(evolution = state.evolution)
             }
@@ -323,50 +408,7 @@ fun MeScreen(
                 }
             }
 
-            // 5. Haftalik Ozet Karti
-            item(key = "me_weekly_summary") {
-                Card(
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Text(
-                                text = "Haftalık Özet & Kazanımlar",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = "Bu hafta ortalama %${state.weeklySummary.averageScore} · +${state.weeklySummary.totalVotesThisWeek} oy",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Spacer(Modifier.width(10.dp))
-                        FilledTonalButton(
-                            onClick = onOpenWeeklySummary,
-                            modifier = Modifier.testTag("me_open_weekly_summary_btn")
-                        ) {
-                            Icon(Icons.Rounded.BarChart, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Özeti Gör")
-                        }
-                    }
-                }
-            }
-
-            // 6. Asama 5: Siradaki (Kuyruktaki) Aliskanliklar
+            // Siradaki (Kuyruktaki) Aliskanliklar
             if (state.queuedHabits.isNotEmpty()) {
                 item(key = "me_queued_habits") {
                     QueuedHabitsSectionCard(
@@ -376,7 +418,7 @@ fun MeScreen(
                 }
             }
 
-            // 7. Rozetler ve Odul Kutusu (Tek alanda birlestirilmis)
+            // 3. Rozetler ve Oduller (Tek alanda; kazanilanlar renkli, kilitliler soluk + kilit ikonu)
             item(key = "me_achievements_header") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
@@ -420,7 +462,7 @@ fun MeScreen(
                             shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
                             modifier = Modifier.testTag("me_tab_badges")
                         ) {
-                            Text("Kilometre Taşları", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("Rozetler", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         SegmentedButton(
                             selected = selectedAchievementsTab == 1,
@@ -474,7 +516,176 @@ fun MeScreen(
                 }
             }
 
-            // 8. Gelismis Mod Aciksa Analiz & Tum Verilerim kisayollari
+            // 4. Kazanimlar (Tasarruf edilen para, kazanilan zaman + Haftalik ozet)
+            item(key = "me_gains_card") {
+                Card(
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("me_gains_card")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Savings,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                                Column {
+                                    Text(
+                                        text = "Kazanımlar",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = "Bu hafta ortalama %${state.weeklySummary.averageScore} · +${state.weeklySummary.totalVotesThisWeek} oy",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            FilledTonalButton(
+                                onClick = onOpenWeeklySummary,
+                                modifier = Modifier.testTag("me_open_weekly_summary_btn")
+                            ) {
+                                Icon(Icons.Rounded.BarChart, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Özet")
+                            }
+                        }
+
+                        state.smokingSavings?.let { savings ->
+                            if (savings.totalMoneySavedTl > 0.0 || savings.totalCigarettesAvoided > 0) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    ProfileMetricBox(
+                                        value = "${savings.totalMoneySavedTl.toInt()} ₺",
+                                        label = "Tasarruf",
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    val reclaimedMinutes = savings.totalCigarettesAvoided * 7
+                                    val hours = reclaimedMinutes / 60
+                                    val mins = reclaimedMinutes % 60
+                                    val timeStr = if (hours > 0) "${hours}sa ${mins}dk" else "${mins} dk"
+                                    ProfileMetricBox(
+                                        value = timeStr,
+                                        label = "Kazanılan zaman",
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 5. Istatistikler Karti (Aktif gun, En uzun seri, Bu ay ortalama Gunluk Puan)
+            item(key = "me_stats_card") {
+                Card(
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("me_stats_card")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "İstatistikler",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ProfileMetricBox(
+                                value = "${state.activeDaysCount}",
+                                label = "Aktif gün",
+                                modifier = Modifier.weight(1f)
+                            )
+                            ProfileMetricBox(
+                                value = "${state.longestStreakAllHabits}g",
+                                label = "En uzun seri",
+                                modifier = Modifier.weight(1f)
+                            )
+                            ProfileMetricBox(
+                                value = "%${state.thisMonthAverageDailyScore}",
+                                label = "Bu ay ort.",
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 6. Ayarlar Listesi (Ayarlar, Bildirimler, Veri ve Yedek, Gizlilik)
+            item(key = "me_settings_list") {
+                Card(
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("me_settings_list_card")
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        MeSettingsListRow(
+                            icon = Icons.Rounded.Settings,
+                            title = "Ayarlar",
+                            subtitle = "Tema, görünüm ve gelişmiş seçenekler",
+                            onClick = { onOpenSettingsTab(SettingsSectionTab.THEME) },
+                            testTag = "me_open_settings_btn"
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                        MeSettingsListRow(
+                            icon = Icons.Rounded.NotificationsActive,
+                            title = "Bildirimler",
+                            subtitle = "Erteleme süresi, pil kontrolü ve akıllı saatler",
+                            onClick = { onOpenSettingsTab(SettingsSectionTab.NOTIFICATIONS) },
+                            testTag = "me_open_notifications_settings_btn"
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                        MeSettingsListRow(
+                            icon = Icons.Rounded.Backup,
+                            title = "Veri ve Yedek",
+                            subtitle = "Gece yedekleri, geri yükleme ve arşiv",
+                            onClick = { onOpenSettingsTab(SettingsSectionTab.DATA) },
+                            testTag = "me_open_data_settings_btn"
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                        MeSettingsListRow(
+                            icon = Icons.Rounded.Security,
+                            title = "Gizlilik",
+                            subtitle = "PIN / biyometrik kilit ve ekran gizliliği",
+                            onClick = { onOpenSettingsTab(SettingsSectionTab.ACCOUNT) },
+                            testTag = "me_open_privacy_settings_btn"
+                        )
+                    }
+                }
+            }
+
+            // Gelismis Mod Aciksa Analiz & Tum Verilerim kisayollari
             if (advanced) {
                 item(key = "me_advanced_shortcuts") {
                     Card(
@@ -518,9 +729,31 @@ fun MeScreen(
             }
 
             item(key = "me_bottom_spacer") {
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(20.dp))
             }
         }
+    }
+
+    if (showEditProfileDialog) {
+        EditProfileDialog(
+            currentName = state.preferences.displayName,
+            photoPath = state.preferences.profilePhotoPath.orEmpty(),
+            stageLevel = state.evolution.currentStage.level,
+            photoVersion = state.photoVersion,
+            onPickPhoto = {
+                photoPickerLauncher.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                )
+            },
+            onRemovePhoto = {
+                todayViewModel.removeProfilePhoto(context)
+            },
+            onSaveName = { newName ->
+                todayViewModel.updateDisplayName(newName)
+                showEditProfileDialog = false
+            },
+            onDismiss = { showEditProfileDialog = false }
+        )
     }
 
     if (showHabitAudit) {
@@ -535,6 +768,184 @@ fun MeScreen(
                 todayViewModel.archiveHabit(habitId)
             },
             onDismiss = { showHabitAudit = false }
+        )
+    }
+}
+
+@Composable
+private fun EditProfileDialog(
+    currentName: String,
+    photoPath: String,
+    stageLevel: Int,
+    photoVersion: Long,
+    onPickPhoto: () -> Unit,
+    onRemovePhoto: () -> Unit,
+    onSaveName: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var nameDraft by remember(currentName) { mutableStateOf(currentName) }
+    val hasPhoto = photoPath.isNotBlank()
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = "Profili düzenle",
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                ProfileAvatar(
+                    displayName = nameDraft,
+                    photoPath = photoPath,
+                    stageLevel = stageLevel,
+                    size = 72.dp,
+                    photoVersion = photoVersion,
+                    onClick = onPickPhoto
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilledTonalButton(
+                        onClick = onPickPhoto,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("profile_change_photo_btn")
+                    ) {
+                        Icon(Icons.Rounded.PhotoCamera, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Fotoğrafı değiştir", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (hasPhoto) {
+                        OutlinedButton(
+                            onClick = onRemovePhoto,
+                            modifier = Modifier.testTag("profile_remove_photo_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteOutline,
+                                contentDescription = "Fotoğrafı kaldır",
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text("Kaldır")
+                        }
+                    }
+                }
+
+                OutlinedTextField(
+                    value = nameDraft,
+                    onValueChange = { if (it.length <= 40) nameDraft = it },
+                    label = { Text("Görünen adın") },
+                    placeholder = { Text("Örn. Ahmet") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("profile_display_name_input")
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSaveName(nameDraft) },
+                modifier = Modifier.testTag("profile_save_btn")
+            ) {
+                Text("Kaydet")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Vazgeç")
+            }
+        }
+    )
+}
+
+@Composable
+private fun ProfileMetricBox(
+    value: String,
+    label: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f),
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun MeSettingsListRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 58.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(22.dp)
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp)
         )
     }
 }

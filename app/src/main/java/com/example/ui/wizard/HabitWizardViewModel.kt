@@ -32,6 +32,7 @@ data class HabitWizardUiState(
     val cueHour: Int = 8,
     val cueMinute: Int = 30,
     val enableReminder: Boolean = false,
+    val reminderTimesMinutes: List<Int> = emptyList(),
     val cueLocation: String = "",
     val anchorHabitText: String = "",
     val triggerEnvironmentNote: String = "",
@@ -87,10 +88,35 @@ class HabitWizardViewModel(
     fun updateActiveDaysMask(mask: Int) = _uiState.update { it.copy(activeDaysMask = mask) }
 
     fun updateCueTime(hour: Int, minute: Int) = _uiState.update {
-        it.copy(cueHour = hour.coerceIn(0, 23), cueMinute = minute.coerceIn(0, 59))
+        val h = hour.coerceIn(0, 23)
+        val m = minute.coerceIn(0, 59)
+        val mins = h * 60 + m
+        it.copy(
+            cueHour = h,
+            cueMinute = m,
+            reminderTimesMinutes = if (it.reminderTimesMinutes.isEmpty()) listOf(mins) else listOf(mins) + it.reminderTimesMinutes.drop(1)
+        )
     }
 
-    fun setEnableReminder(enabled: Boolean) = _uiState.update { it.copy(enableReminder = enabled) }
+    fun setEnableReminder(enabled: Boolean) = _uiState.update {
+        val times = if (enabled && it.reminderTimesMinutes.isEmpty()) {
+            listOf(it.cueHour * 60 + it.cueMinute)
+        } else {
+            it.reminderTimesMinutes
+        }
+        it.copy(enableReminder = enabled, reminderTimesMinutes = times)
+    }
+
+    fun updateReminderTimes(times: List<Int>) = _uiState.update {
+        val clean = times.filter { m -> m in 0..1439 }.distinct().sorted().take(6)
+        val first = clean.firstOrNull()
+        it.copy(
+            reminderTimesMinutes = clean,
+            enableReminder = clean.isNotEmpty() && it.enableReminder,
+            cueHour = first?.div(60) ?: it.cueHour,
+            cueMinute = first?.rem(60) ?: it.cueMinute
+        )
+    }
 
     fun updateCueLocation(value: String) = _uiState.update { it.copy(cueLocation = value) }
 
@@ -180,13 +206,22 @@ class HabitWizardViewModel(
         } else {
             null
         }
+        val canHaveTimedReminder = state.type == HabitType.GOOD || parsedTarget != null
+        val effectiveReminderTimes = if (canHaveTimedReminder && state.enableReminder) {
+            state.reminderTimesMinutes.ifEmpty { listOf(state.cueHour * 60 + state.cueMinute) }
+                .filter { it in 0..1439 }
+                .distinct()
+                .sorted()
+        } else {
+            emptyList()
+        }
         viewModelScope.launch {
             val createdId = habitRepository.createHabit(
                 CreateHabitDraft(
                     identityId = resolvedIdentityId,
                     type = state.type,
                     title = state.title,
-                    cueTimeMinute = if (state.enableReminder) state.cueHour * 60 + state.cueMinute else null,
+                    cueTimeMinute = effectiveReminderTimes.firstOrNull(),
                     cueLocation = state.cueLocation,
                     anchorHabitText = state.anchorHabitText,
                     triggerEnvironmentNote = state.triggerEnvironmentNote,
@@ -201,7 +236,8 @@ class HabitWizardViewModel(
                     microRewardText = state.microRewardText,
                     contractPartnerName = state.contractPartnerName,
                     contractConsequence = state.contractConsequence,
-                    enableReminder = state.enableReminder,
+                    enableReminder = effectiveReminderTimes.isNotEmpty(),
+                    reminderTimesMinutes = effectiveReminderTimes,
                     iconKey = state.iconKey,
                     targetValue = parsedTarget,
                     targetUnit = if (parsedTarget != null) state.targetUnit else "",

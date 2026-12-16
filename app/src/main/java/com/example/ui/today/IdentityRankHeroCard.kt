@@ -68,6 +68,9 @@ import com.example.domain.model.CharacterPillarType
 import com.example.domain.model.IdentityEvolutionSnapshot
 import com.example.domain.model.IdentityStageSpec
 import com.example.domain.model.LocalDayHelper
+import com.example.ui.components.identityStageSurface
+import com.example.ui.components.rememberAnimatedStageVisualSpec
+import com.example.ui.components.rememberAnimationsAllowed
 
 internal fun stageIcon(stage: IdentityStageSpec): ImageVector = when (stage.level) {
     1 -> Icons.Rounded.Timeline
@@ -116,11 +119,10 @@ fun IdentityRankHeroCard(
         ((LocalDayHelper.todayEpochDay() - monkModeStartEpochDay).toInt() + 1).coerceIn(1, 21)
     } else 0
 
-    val gradient = Brush.linearGradient(
-        colors = listOf(
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isExpanded) 0.68f else 0.50f),
-            MaterialTheme.colorScheme.surfaceContainerLow
-        )
+    val animationsAllowed = rememberAnimationsAllowed()
+    val stageSpec = rememberAnimatedStageVisualSpec(
+        stageLevel = currentStage.level,
+        animationsAllowed = animationsAllowed
     )
 
     val isEroding = evolution.isEroding
@@ -161,15 +163,7 @@ fun IdentityRankHeroCard(
             .fillMaxWidth()
             .testTag("identity_rank_hero_card"),
         shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        border = BorderStroke(
-            width = if (cardStyle == CardDesignStyle.CRISP_OUTLINED) 1.2.dp else 1.dp,
-            color = if (isEroding) {
-                MaterialTheme.colorScheme.error.copy(alpha = 0.45f)
-            } else {
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
-            }
-        ),
+        colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
         elevation = CardDefaults.cardElevation(
             defaultElevation = if (cardStyle == CardDesignStyle.SOFT_ELEVATED) 1.5.dp else 0.dp
         )
@@ -177,7 +171,12 @@ fun IdentityRankHeroCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(gradient)
+                .clip(MaterialTheme.shapes.extraLarge)
+                .identityStageSurface(
+                    spec = stageSpec,
+                    cornerRadius = 24.dp,
+                    animationsAllowed = animationsAllowed
+                )
         ) {
             // Her zaman gorunen kompakt Seviye Baslik Satiri (dokununca acilir/kapanir)
             Column(

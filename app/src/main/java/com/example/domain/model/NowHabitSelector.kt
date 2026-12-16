@@ -62,29 +62,37 @@ object NowHabitSelector {
         }
 
         val missedWithCue = unlogged
-            .filter { item ->
-                val cue = item.habit.cueTimeMinute
-                cue != null && cue < nowMinuteOfDay
+            .mapNotNull { item ->
+                val missedMinute = item.effectiveReminderMinutes.filter { it < nowMinuteOfDay }.minOrNull()
+                if (missedMinute != null) item to missedMinute else null
             }
-            .minByOrNull { it.habit.cueTimeMinute ?: Int.MAX_VALUE }
+            .minByOrNull { it.second }
 
         val chosen: HabitDashboardItem
+        val chosenCueMinute: Int?
         val isMissed: Boolean
         if (missedWithCue != null) {
-            chosen = missedWithCue
+            chosen = missedWithCue.first
+            chosenCueMinute = missedWithCue.second
             isMissed = true
         } else {
             val upcomingWithCue = unlogged
-                .filter { item ->
-                    val cue = item.habit.cueTimeMinute
-                    cue != null && cue >= nowMinuteOfDay
+                .mapNotNull { item ->
+                    val nextMinute = item.effectiveReminderMinutes.filter { it >= nowMinuteOfDay }.minOrNull()
+                    if (nextMinute != null) item to nextMinute else null
                 }
-                .minByOrNull { it.habit.cueTimeMinute ?: Int.MAX_VALUE }
-            chosen = upcomingWithCue ?: unlogged.first()
+                .minByOrNull { it.second }
+            if (upcomingWithCue != null) {
+                chosen = upcomingWithCue.first
+                chosenCueMinute = upcomingWithCue.second
+            } else {
+                chosen = unlogged.first()
+                chosenCueMinute = chosen.effectiveReminderMinutes.firstOrNull()
+            }
             isMissed = false
         }
 
-        val cueLabel = chosen.habit.cueTimeMinute?.let { LocalDayHelper.formatMinuteOfDay(it) }
+        val cueLabel = chosenCueMinute?.let { LocalDayHelper.formatMinuteOfDay(it) }
         val stepHint = extractFirstSentence(
             chosen.habit.twoMinuteVersion,
             chosen.habit.drivingReasons,

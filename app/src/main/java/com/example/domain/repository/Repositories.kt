@@ -57,6 +57,13 @@ interface HabitRepository {
         dateEpochDay: Long
     )
     suspend fun completeHabitFromNotification(habitId: Long, status: HabitLogStatus): Boolean
+    suspend fun incrementReduceHabitFromNotification(habitId: Long): Double?
+    suspend fun saveHabitReminderSchedule(
+        habitId: Long,
+        enabled: Boolean,
+        minutes: List<Int>,
+        activeDaysMask: Int
+    )
     suspend fun adjustHabitStage(habitId: Long, newStageIndex: Int)
     suspend fun archiveHabit(habitId: Long)
     fun observeArchivedHabits(): Flow<List<HabitEntity>>

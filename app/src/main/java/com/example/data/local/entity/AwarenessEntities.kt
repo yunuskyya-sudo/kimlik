@@ -218,6 +218,7 @@ data class ReminderScheduleEntity(
     val quietStartMinute: Int = 22 * 60 + 30, // 22:30
     val quietEndMinute: Int = 8 * 60,         // 08:00
     val quietDaysMask: Int = 0,          // Bitmask (Bit 0 = Pzt .. Bit 6 = Paz) tam gun sessiz
+    val activeDaysMask: Int = 127,       // Bitmask (Bit 0 = Pzt .. Bit 6 = Paz) aktif gunler
     val isEnabled: Boolean = true
 )
 

@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -38,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -46,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalFocusManager
@@ -63,9 +66,13 @@ import com.example.data.local.HabitType
 import com.example.data.preferences.CardDesignStyle
 import com.example.domain.model.HabitDashboardItem
 import com.example.domain.model.LocalDayHelper
+import com.example.ui.components.HabitCheckInBurstOverlay
 import com.example.ui.components.HabitIconBadge
 import com.example.ui.components.HabitMasteryBadge
+import com.example.ui.components.RecoveryRiskDot
+import com.example.ui.components.habitMasteryCardSurface
 import com.example.ui.components.resolveHabitMasteryPalette
+import java.util.Calendar
 import kotlinx.coroutines.delay
 
 /**
@@ -140,7 +147,9 @@ fun DirectInputHabitRow(
     onMarkNo: () -> Unit,
     onAutoSaveNumericValue: (Double) -> Unit,
     modifier: Modifier = Modifier,
-    onOpenDetail: () -> Unit = {}
+    onOpenDetail: () -> Unit = {},
+    allowContinuousAnimation: Boolean = true,
+    onOpenMasteryPreview: (() -> Unit)? = null
 ) {
     val isBad = item.habit.type == HabitType.BAD
     val isNumeric = item.habit.targetValue != null
@@ -159,25 +168,32 @@ fun DirectInputHabitRow(
         isYesToday = isYesToday
     )
 
-    val accentColor by animateColorAsState(
-        targetValue = when {
-            isNoToday -> MaterialTheme.colorScheme.error
-            else -> masteryPalette.accentBarColor
-        },
-        label = "direct_accent"
-    )
-
-    val containerColor by animateColorAsState(
-        targetValue = masteryPalette.containerColor,
-        label = "direct_container"
-    )
-
-    val borderStroke = when {
-        isHighlighted -> BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
-        else -> BorderStroke(masteryPalette.borderWidthDp.dp, masteryPalette.borderColor)
+    // Check-in patlama efekti yalnizca pozitif tamamlamaya gecildiginde tetiklenir
+    var wasYesToday by remember(item.habit.id) { mutableStateOf(isYesToday) }
+    var burstToken by remember(item.habit.id) { mutableLongStateOf(0L) }
+    LaunchedEffect(isYesToday) {
+        if (isYesToday && !wasYesToday) {
+            burstToken += 1L
+        }
+        wasYesToday = isYesToday
     }
 
-    val subtitleText = remember(item.habit, item.activeStreakDays, item.totalAvoidanceDays, mastery, todayEpochDay) {
+    // Asama 1: Hatirlatma/ipucu saati (Insa ve sayili Azaltma icin kucuk 12sp saat)
+    val nowMinuteOfDay = remember(item.todayStatus) {
+        val cal = Calendar.getInstance()
+        cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+    }
+    val cueMinutes = item.effectiveReminderMinutes
+    val nextOrOverdueCueMinute = remember(cueMinutes, nowMinuteOfDay) {
+        if (cueMinutes.isEmpty()) null
+        else cueMinutes.firstOrNull { it >= nowMinuteOfDay } ?: cueMinutes.last()
+    }
+    val isCuePastDue = nextOrOverdueCueMinute != null &&
+        !isYesToday &&
+        !isNoToday &&
+        cueMinutes.any { it <= nowMinuteOfDay }
+
+    val fullSubtitleText = remember(item.habit, item.activeStreakDays, item.totalAvoidanceDays, mastery, todayEpochDay) {
         val parts = mutableListOf<String>()
         when {
             item.habit.isPausedOnEpochDay(todayEpochDay) -> {
@@ -192,10 +208,7 @@ fun DirectInputHabitRow(
                 }
             }
         }
-        parts += "${mastery.accumulatedDaysRounded}g"
-        if (mastery.peakTier.level > mastery.tier.level) {
-            parts += "Zirve: ${mastery.peakTier.title}"
-        }
+        parts += "${mastery.accumulatedDaysRounded} gün"
         when {
             item.habit.targetValue != null -> {
                 val targetStr = LocalDayHelper.formatDecimalCompact(item.habit.targetValue)
@@ -203,135 +216,181 @@ fun DirectInputHabitRow(
                 val prefix = if (isBad) "≤" else "Hedef"
                 parts += "$prefix $targetStr $unit".trim()
             }
-            item.activeStreakDays > 0 -> parts += "Seri ${item.activeStreakDays}g"
+            item.activeStreakDays > 0 -> parts += "${item.activeStreakDays}g seri"
         }
         parts.joinToString(" · ")
     }
+    val compactFallbackSubtitle = remember(item.activeStreakDays, mastery.accumulatedDaysRounded) {
+        if (item.activeStreakDays > 0) "${item.activeStreakDays} gün"
+        else "${mastery.accumulatedDaysRounded} gün"
+    }
+    var useCompactSubtitle by remember(fullSubtitleText) { mutableStateOf(false) }
 
     Card(
         modifier = modifier
             .fillMaxWidth()
             .testTag("direct_input_habit_${item.habit.id}"),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = containerColor),
-        border = borderStroke,
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
         elevation = CardDefaults.cardElevation(
             defaultElevation = if (cardStyle == CardDesignStyle.SOFT_ELEVATED) 1.5.dp else 0.dp
         )
     ) {
-        Row(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .habitMasteryCardSurface(
+                    palette = masteryPalette,
+                    tier = mastery.tier,
+                    cornerRadius = 16.dp,
+                    isHighlighted = isHighlighted,
+                    allowContinuousAnimation = allowContinuousAnimation
+                )
         ) {
-            // Sol bolge: durum cubugu + ikon + net aliskanlik adi
-            // Tek dokunus: not / 2 dk / hizli duzenleme modali; uzun basinca detay; sagdaki kapsul ise aninda 1-dokunus girdi!
-            val haptic = LocalHapticFeedback.current
             Row(
                 modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .combinedClickable(
-                        onClick = onOpenQuickModal,
-                        onLongClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onOpenDetail()
-                        }
-                    )
-                    .padding(vertical = 2.dp)
-                    .testTag("direct_habit_info_${item.habit.id}"),
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Box(
+                // Sol bolge: ikon + net aliskanlik adi + 12sp saat + risk noktasi + ustalik rozeti
+                val haptic = LocalHapticFeedback.current
+                Row(
                     modifier = Modifier
-                        .width(4.dp)
-                        .height(38.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(accentColor)
-                )
-
-                HabitIconBadge(
-                    iconKey = item.habit.iconKey,
-                    habitTitle = item.habit.title,
-                    habitType = item.habit.type,
-                    isCompleted = isYesToday,
-                    size = 36.dp,
-                    iconSize = 18.dp
-                )
-
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .combinedClickable(
+                            onClick = onOpenQuickModal,
+                            onLongClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onOpenDetail()
+                            }
+                        )
+                        .padding(vertical = 2.dp)
+                        .testTag("direct_habit_info_${item.habit.id}"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            text = item.habit.title,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = masteryPalette.titleColor,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        if (item.todayNote.isNotBlank()) {
-                            Icon(
-                                imageVector = Icons.Rounded.EditNote,
-                                contentDescription = "Bugün not var",
-                                tint = masteryPalette.badgeFg,
-                                modifier = Modifier.size(14.dp)
-                            )
-                        }
-                    }
+                    HabitIconBadge(
+                        iconKey = item.habit.iconKey,
+                        habitTitle = item.habit.title,
+                        habitType = item.habit.type,
+                        isCompleted = isYesToday,
+                        size = 36.dp,
+                        iconSize = 18.dp
+                    )
 
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        HabitMasteryBadge(
-                            mastery = mastery,
-                            badgeBg = masteryPalette.badgeBg,
-                            badgeFg = masteryPalette.badgeFg,
-                            showMeter = false
-                        )
-                        if (subtitleText.isNotBlank()) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
                             Text(
-                                text = subtitleText,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = masteryPalette.subtitleColor,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                text = item.habit.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = masteryPalette.titleColor,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
                             )
+                            if (item.isInRecoveryMode && !isYesToday) {
+                                RecoveryRiskDot(habitTitle = item.habit.title)
+                            }
+                            if (nextOrOverdueCueMinute != null) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                    modifier = Modifier.testTag("habit_cue_time_${item.habit.id}")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Schedule,
+                                        contentDescription = "Hatırlatma saati",
+                                        tint = if (isCuePastDue) MaterialTheme.colorScheme.primary else masteryPalette.subtitleColor,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                    Text(
+                                        text = LocalDayHelper.formatMinuteOfDay(nextOrOverdueCueMinute),
+                                        fontSize = 12.sp,
+                                        lineHeight = 14.sp,
+                                        fontWeight = if (isCuePastDue) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isCuePastDue) MaterialTheme.colorScheme.primary else masteryPalette.subtitleColor,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                            if (item.todayNote.isNotBlank()) {
+                                Icon(
+                                    imageVector = Icons.Rounded.EditNote,
+                                    contentDescription = "Bugün not var",
+                                    tint = masteryPalette.badgeFg,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            HabitMasteryBadge(
+                                mastery = mastery,
+                                badgeBg = masteryPalette.badgeBg,
+                                badgeFg = masteryPalette.badgeFg,
+                                showMeter = false,
+                                onClick = onOpenMasteryPreview
+                            )
+                            val displayedSubtitle = if (useCompactSubtitle) compactFallbackSubtitle else fullSubtitleText
+                            if (displayedSubtitle.isNotBlank()) {
+                                Text(
+                                    text = displayedSubtitle,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = masteryPalette.subtitleColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    onTextLayout = { result ->
+                                        if (!useCompactSubtitle && result.hasVisualOverflow) {
+                                            useCompactSubtitle = true
+                                        }
+                                    }
+                                )
+                            }
                         }
                     }
                 }
+
+                // Sag bolge: dogrudan aninda girdi alani
+                if (isNumeric) {
+                    DirectInlineNumericField(
+                        habitId = item.habit.id,
+                        measuredValue = item.todayMeasuredValue,
+                        targetValue = item.habit.targetValue,
+                        targetUnit = item.habit.targetUnit,
+                        isBad = isBad,
+                        onAutoSave = onAutoSaveNumericValue
+                    )
+                } else {
+                    DirectInlineBinaryToggle(
+                        habitId = item.habit.id,
+                        isBad = isBad,
+                        isYes = isYesToday,
+                        isNo = isNoToday,
+                        onYes = onCompletePrimary,
+                        onNo = onMarkNo
+                    )
+                }
             }
 
-            // Sag bolge: dogrudan aninda girdi alani
-            if (isNumeric) {
-                DirectInlineNumericField(
-                    habitId = item.habit.id,
-                    measuredValue = item.todayMeasuredValue,
-                    targetValue = item.habit.targetValue,
-                    targetUnit = item.habit.targetUnit,
-                    isBad = isBad,
-                    onAutoSave = onAutoSaveNumericValue
-                )
-            } else {
-                DirectInlineBinaryToggle(
-                    habitId = item.habit.id,
-                    isBad = isBad,
-                    isYes = isYesToday,
-                    isNo = isNoToday,
-                    onYes = onCompletePrimary,
-                    onNo = onMarkNo
-                )
-            }
+            HabitCheckInBurstOverlay(
+                triggerToken = burstToken,
+                tier = mastery.tier,
+                modifier = Modifier.matchParentSize()
+            )
         }
     }
 }

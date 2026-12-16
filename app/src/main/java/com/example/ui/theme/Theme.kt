@@ -740,7 +740,7 @@ fun palettePreviewSwatches(palette: AppColorPalette): Triple<Color, Color, Color
     AppColorPalette.OBSIDIAN_GOLD -> Triple(Color(0xFFE5BE5C), Color(0xFF0C111D), Color(0xFFFEF3C7))
 }
 
-private fun resolvePaletteScheme(palette: AppColorPalette, darkTheme: Boolean): ColorScheme = when (palette) {
+internal fun resolvePaletteScheme(palette: AppColorPalette, darkTheme: Boolean): ColorScheme = when (palette) {
     AppColorPalette.GLOBAL_SLATE -> if (darkTheme) GlobalSlateDarkColors else GlobalSlateLightColors
     AppColorPalette.CRIMSON_SLATE -> if (darkTheme) CrimsonSlateDarkColors else CrimsonSlateLightColors
     AppColorPalette.MIDNIGHT_INDIGO -> if (darkTheme) IndigoDarkColors else IndigoLightColors

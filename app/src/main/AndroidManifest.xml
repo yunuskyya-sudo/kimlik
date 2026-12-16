@@ -58,6 +58,14 @@
                 android:resource="@xml/shortcuts" />
         </activity>
 
+        <activity
+            android:name=".notification.ReminderSnoozeDialogActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleInstance"
+            android:taskAffinity=""
+            android:theme="@style/Theme.KimlikIz.SnoozeDialog" />
+
         <receiver
             android:name=".notification.ReminderAlarmReceiver"
             android:exported="false" />

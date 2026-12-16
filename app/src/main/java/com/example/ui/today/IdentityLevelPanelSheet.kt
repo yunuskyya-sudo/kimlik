@@ -63,6 +63,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.example.ui.components.identityStageSurface
+import com.example.ui.components.rememberAnimatedStageVisualSpec
+import com.example.ui.components.rememberAnimationsAllowed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -224,25 +227,26 @@ internal fun LevelHeroSummaryCard(
 ) {
     val currentStage = evolution.currentStage
     val nextStage = evolution.nextStage
-    val heroGradient = Brush.linearGradient(
-        colors = listOf(
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
-            MaterialTheme.colorScheme.surfaceContainerLow
-        )
+    val animationsAllowed = rememberAnimationsAllowed()
+    val stageSpec = rememberAnimatedStageVisualSpec(
+        stageLevel = currentStage.level,
+        animationsAllowed = animationsAllowed
     )
 
-    Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.30f)),
+    Box(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .identityStageSurface(
+                spec = stageSpec,
+                cornerRadius = 22.dp,
+                animationsAllowed = animationsAllowed
+            )
             .testTag("level_panel_hero_card")
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(heroGradient)
                 .padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
@@ -277,15 +281,28 @@ internal fun LevelHeroSummaryCard(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(6.dp),
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                            color = stageSpec.badgeBg
                         ) {
-                            Text(
-                                text = "EVRE ${currentStage.romanNumeral} / VII",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                            )
+                            ) {
+                                if (stageSpec.hasStarEmblem) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AutoAwesome,
+                                        contentDescription = "Bütünlük yıldızı",
+                                        tint = stageSpec.badgeFg,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                }
+                                Text(
+                                    text = "EVRE ${currentStage.romanNumeral} / VII",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = stageSpec.badgeFg
+                                )
+                            }
                         }
                         Text(
                             text = "Zirve: ${evolution.peakStage.title}",

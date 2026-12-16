@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.domain.model.LocalDayHelper
+import com.example.ui.components.BatteryChecklistCard
 
 /**
  * Sade 3 adimli onboarding:
@@ -454,6 +455,9 @@ private fun ReminderConfirmationStep(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
+
+    Spacer(Modifier.height(14.dp))
+    BatteryChecklistCard()
 }
 
 @Composable

@@ -101,7 +101,10 @@ fun NowHabitCard(
                         }
                     }
 
-                    NowCompactRing(percent = todaySuccessPercent.coerceIn(0, 100))
+                    NowCompactRing(
+                        percent = todaySuccessPercent.coerceIn(0, 100),
+                        modifier = Modifier.testTag("today_daily_ring")
+                    )
                 }
             }
         }
@@ -130,10 +133,12 @@ fun NowHabitCard(
             val headlineText = buildString {
                 if (nowCardState.isMissed) {
                     append("Kaçırdığın: ")
+                } else {
+                    append("Sıradaki · ")
                 }
                 if (!nowCardState.cueTimeLabel.isNullOrBlank()) {
                     append(nowCardState.cueTimeLabel)
-                    append(" · ")
+                    append(" ")
                 }
                 append(item.habit.title)
             }
@@ -203,12 +208,21 @@ fun NowHabitCard(
                             }
                         }
 
-                        if (!nowCardState.cueTimeLabel.isNullOrBlank()) {
-                            Text(
-                                text = nowCardState.cueTimeLabel,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (!nowCardState.cueTimeLabel.isNullOrBlank()) {
+                                Text(
+                                    text = nowCardState.cueTimeLabel,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            NowCompactRing(
+                                percent = todaySuccessPercent.coerceIn(0, 100),
+                                modifier = Modifier.testTag("today_daily_ring")
                             )
                         }
                     }
@@ -282,12 +296,15 @@ fun NowHabitCard(
 }
 
 @Composable
-private fun NowCompactRing(percent: Int) {
+private fun NowCompactRing(
+    percent: Int,
+    modifier: Modifier = Modifier
+) {
     val track = MaterialTheme.colorScheme.surfaceContainerHighest
     val active = MaterialTheme.colorScheme.primary
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier.size(48.dp)
+        modifier = modifier.size(48.dp)
     ) {
         Canvas(modifier = Modifier.size(48.dp)) {
             val stroke = 5.dp.toPx()

@@ -74,6 +74,7 @@ import com.example.ui.security.AppLockTimeoutPolicy
 import com.example.ui.security.AppLoginScreen
 import com.example.ui.security.BiometricAuthHelper
 import com.example.ui.settings.SettingsScreen
+import com.example.ui.settings.SettingsSectionTab
 import com.example.ui.settings.SettingsViewModel
 import com.example.ui.theme.KimlikIzTheme
 import com.example.ui.today.TodayScreen
@@ -409,7 +410,7 @@ private fun KimlikIzRootApp(
     // Ayarlar disindaki bir ekrandayken disaridan paylasilan dosya ice aktarilirsa sonucu aninda snackbar ile goster
     LaunchedEffect(settingsStatusMsg, currentRoute) {
         val msg = settingsStatusMsg ?: return@LaunchedEffect
-        if (currentRoute != NavRoutes.SETTINGS) {
+        if (currentRoute?.startsWith(NavRoutes.SETTINGS) != true) {
             rootSnackbarHostState.showSnackbar(msg)
             settingsViewModel.consumeStatusMessage()
         }
@@ -543,6 +544,15 @@ private fun KimlikIzRootApp(
                                     launchSingleTop = true
                                 }
                             },
+                            onNavigateToMe = {
+                                navController.navigate(NavRoutes.ME) {
+                                    popUpTo(navController.graph.findStartDestination().id) {
+                                        saveState = true
+                                    }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            },
                             externalOpenRoutineTrigger = openRoutineNonce
                         )
                     }
@@ -566,6 +576,11 @@ private fun KimlikIzRootApp(
                             todayViewModel = todayViewModel,
                             onOpenSettings = {
                                 navController.navigate(NavRoutes.SETTINGS) {
+                                    launchSingleTop = true
+                                }
+                            },
+                            onOpenSettingsTab = { tab ->
+                                navController.navigate(NavRoutes.settings(tab.name)) {
                                     launchSingleTop = true
                                 }
                             },
@@ -655,7 +670,19 @@ private fun KimlikIzRootApp(
                         )
                     }
 
-                    composable(NavRoutes.SETTINGS) {
+                    composable(
+                        route = NavRoutes.SETTINGS_WITH_TAB,
+                        arguments = listOf(
+                            navArgument("tab") {
+                                type = NavType.StringType
+                                defaultValue = ""
+                            }
+                        )
+                    ) { entry ->
+                        val tabArg = entry.arguments?.getString("tab").orEmpty()
+                        val initialTab = runCatching {
+                            if (tabArg.isNotBlank()) SettingsSectionTab.valueOf(tabArg) else null
+                        }.getOrNull()
                         SettingsScreen(
                             viewModel = settingsViewModel,
                             onOpenAllDataHub = { showAllDataHub = true },
@@ -669,7 +696,8 @@ private fun KimlikIzRootApp(
                                     launchSingleTop = true
                                 }
                             },
-                            onNavigateBack = { navController.popBackStack() }
+                            onNavigateBack = { navController.popBackStack() },
+                            initialTab = initialTab
                         )
                     }
 

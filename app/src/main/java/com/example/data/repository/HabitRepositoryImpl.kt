@@ -73,23 +73,31 @@ class HabitRepositoryImpl(
     }
 
     override fun observeDashboardHabits(): Flow<List<HabitDashboardItem>> {
+        val logsAndSchedulesFlow = combine(
+            habitDao.observeAllLogs(),
+            reminderDao.observeHabitSchedules()
+        ) { logs, schedules -> logs to schedules }
+
         return combine(
             habitDao.observeActiveHabits(),
             habitDao.observeIdentities(),
             habitDao.observeAllStacks(),
             habitDao.observeAllStages(),
-            habitDao.observeAllLogs()
-        ) { habits, identities, stacks, stages, logs ->
+            logsAndSchedulesFlow
+        ) { habits, identities, stacks, stages, (logs, schedules) ->
             val today = LocalDayHelper.todayEpochDay()
             val identityMap = identities.associateBy { it.id }
             val stackMap = stacks.associateBy { it.newHabitId }
             val stageMap = stages.groupBy { it.habitId }
             val logsByHabit = logs.groupBy { it.habitId }
+            val scheduleByHabit = schedules.mapNotNull { s -> s.habitId?.let { it to s } }.toMap()
 
             habits.map { habit ->
                 val habitLogs = logsByHabit[habit.id].orEmpty()
                 val logByDay = habitLogs.associateBy { it.dateEpochDay }
                 val todayLog = logByDay[today]
+                val habitSchedule = scheduleByHabit[habit.id]
+                val parsedReminderMinutes = habitSchedule?.let { parseScheduleMinutes(it) }.orEmpty()
 
                 val isCompletedOn = { day: Long ->
                     HabitMasteryEngine.isDoneOnDay(habit, logByDay[day])
@@ -156,7 +164,10 @@ class HabitRepositoryImpl(
                     chainCells = chainCells,
                     totalAvoidanceDays = avoidanceCount,
                     allLogs = habitLogs,
-                    mastery = mastery
+                    mastery = mastery,
+                    reminderEnabled = habitSchedule?.isEnabled == true && parsedReminderMinutes.isNotEmpty(),
+                    reminderMinutes = parsedReminderMinutes,
+                    reminderActiveDaysMask = habitSchedule?.activeDaysMask ?: habit.activeDaysMask
                 )
             }
         }
@@ -181,9 +192,11 @@ class HabitRepositoryImpl(
 
         return combine(
             metaFlow,
-            habitDao.observeLogsForHabit(habitId)
-        ) { meta, logs ->
+            habitDao.observeLogsForHabit(habitId),
+            reminderDao.observeHabitSchedules()
+        ) { meta, logs, allHabitSchedules ->
             val habit = meta.habit ?: return@combine null
+            val habitSchedule = allHabitSchedules.firstOrNull { it.habitId == habitId }
             val today = LocalDayHelper.todayEpochDay()
             val logByDay = logs.associateBy { it.dateEpochDay }
             val todayLog = logByDay[today]
@@ -384,7 +397,8 @@ class HabitRepositoryImpl(
                 heatmap91Days = heatmap91,
                 recentLogs = logs.take(45),
                 allLogsByDay = logByDay,
-                mastery = mastery
+                mastery = mastery,
+                reminderSchedule = habitSchedule
             )
         }
     }
@@ -424,12 +438,23 @@ class HabitRepositoryImpl(
         } else {
             null
         }
+        val supportsTimedReminder = draft.type == HabitType.GOOD || draft.targetValue != null
+        val normalizedReminderTimes = if (supportsTimedReminder && draft.enableReminder) {
+            (draft.reminderTimesMinutes.ifEmpty { listOfNotNull(draft.cueTimeMinute) })
+                .filter { it in 0..1439 }
+                .distinct()
+                .sorted()
+        } else {
+            emptyList()
+        }
+        val effectiveCueMinute = normalizedReminderTimes.firstOrNull()
+            ?: if (supportsTimedReminder) draft.cueTimeMinute else null
         val habitId = habitDao.insertHabit(
             HabitEntity(
                 identityId = draft.identityId,
                 type = draft.type,
                 title = draft.title.trim(),
-                cueTimeMinute = draft.cueTimeMinute,
+                cueTimeMinute = effectiveCueMinute,
                 cueLocation = draft.cueLocation.trim(),
                 triggerEnvironmentNote = draft.triggerEnvironmentNote.trim(),
                 temptationBundle = draft.temptationBundle.trim(),
@@ -485,14 +510,18 @@ class HabitRepositoryImpl(
             )
         }
 
-        if (draft.enableReminder && draft.cueTimeMinute != null) {
+        if (supportsTimedReminder && draft.enableReminder && normalizedReminderTimes.isNotEmpty()) {
+            val effectiveMask = draft.activeDaysMask.takeIf { (it and HabitEntity.ALL_DAYS_MASK) != 0 }
+                ?: HabitEntity.ALL_DAYS_MASK
             reminderDao.upsertSchedule(
                 ReminderScheduleEntity(
-                    mode = ReminderMode.HABIT,
+                    mode = ReminderMode.FIXED,
                     habitId = habitId,
                     label = draft.title.trim(),
-                    startMinute = draft.cueTimeMinute,
-                    endMinute = draft.cueTimeMinute,
+                    startMinute = normalizedReminderTimes.first(),
+                    endMinute = normalizedReminderTimes.last(),
+                    fixedMinutesCsv = normalizedReminderTimes.joinToString(","),
+                    activeDaysMask = effectiveMask,
                     isEnabled = assignedQueuePosition == null
                 )
             )
@@ -507,9 +536,24 @@ class HabitRepositoryImpl(
 
     override suspend fun updateHabitDetails(habitId: Long, draft: HabitEditDraft) {
         val existing = habitDao.getHabitById(habitId) ?: return
+        val supportsTimedReminder = existing.type == HabitType.GOOD || draft.targetValue != null
+        val sanitizedMask = draft.activeDaysMask.takeIf { (it and HabitEntity.ALL_DAYS_MASK) != 0 }
+            ?: HabitEntity.ALL_DAYS_MASK
+        val normalizedTimes = draft.reminderTimesMinutes
+            ?.filter { it in 0..1439 }
+            ?.distinct()
+            ?.sorted()
+        val updatedCueMinute = when {
+            !supportsTimedReminder -> null
+            draft.reminderEnabled == false -> null
+            !normalizedTimes.isNullOrEmpty() -> normalizedTimes.first()
+            else -> existing.cueTimeMinute
+        }
+        val cleanTitle = draft.title.trim().ifBlank { existing.title }
         habitDao.updateHabit(
             existing.copy(
-                title = draft.title.trim().ifBlank { existing.title },
+                title = cleanTitle,
+                cueTimeMinute = updatedCueMinute,
                 promptQuestion = draft.promptQuestion.trim(),
                 drivingReasons = draft.drivingReasons.trim(),
                 obstaclePlan = draft.obstaclePlan.trim(),
@@ -523,13 +567,30 @@ class HabitRepositoryImpl(
                 microRewardText = draft.microRewardText.trim(),
                 targetValue = draft.targetValue,
                 targetUnit = draft.targetUnit.trim(),
-                activeDaysMask = draft.activeDaysMask.takeIf { (it and HabitEntity.ALL_DAYS_MASK) != 0 } ?: HabitEntity.ALL_DAYS_MASK,
-                frequencyPerWeek = Integer.bitCount(
-                    draft.activeDaysMask.takeIf { (it and HabitEntity.ALL_DAYS_MASK) != 0 } ?: HabitEntity.ALL_DAYS_MASK
-                ).coerceIn(1, 7),
+                activeDaysMask = sanitizedMask,
+                frequencyPerWeek = Integer.bitCount(sanitizedMask).coerceIn(1, 7),
                 iconKey = draft.iconKey.trim()
             )
         )
+        if (!supportsTimedReminder) {
+            reminderDao.deleteScheduleForHabit(habitId)
+            onRescheduleRequested()
+        } else if (draft.reminderEnabled != null || normalizedTimes != null || draft.reminderDaysMask != null) {
+            val existingSchedule = reminderDao.getScheduleForHabit(habitId)
+            val enabled = draft.reminderEnabled ?: (existingSchedule?.isEnabled == true)
+            val times = normalizedTimes
+                ?: existingSchedule?.let { parseScheduleMinutes(it) }
+                ?: listOfNotNull(updatedCueMinute)
+            val mask = (draft.reminderDaysMask ?: sanitizedMask)
+                .takeIf { (it and HabitEntity.ALL_DAYS_MASK) != 0 }
+                ?: HabitEntity.ALL_DAYS_MASK
+            saveHabitReminderSchedule(
+                habitId = habitId,
+                enabled = enabled && times.isNotEmpty(),
+                minutes = times,
+                activeDaysMask = mask
+            )
+        }
         onHabitsChanged()
     }
 
@@ -633,18 +694,114 @@ class HabitRepositoryImpl(
     ): Boolean {
         val habit = habitDao.getHabitById(habitId) ?: return false
         val today = LocalDayHelper.todayEpochDay()
+        val measuredValue: Double? = when {
+            habit.type == HabitType.GOOD && habit.targetValue != null && status == HabitLogStatus.FULL ->
+                habit.targetValue
+            habit.type == HabitType.GOOD && habit.targetValue != null && status == HabitLogStatus.TWO_MINUTE ->
+                com.example.domain.model.NowHabitSelector.computePartialNumericValue(habit.targetValue)
+            else -> null
+        }
         val result = habitDao.recordCompletionAndVote(
             log = HabitLogEntity(
                 habitId = habitId,
                 dateEpochDay = today,
                 status = status,
-                votesEarned = 1
+                votesEarned = if (status == HabitLogStatus.SKIPPED) 0 else 1,
+                measuredValue = measuredValue
             ),
             identityId = habit.identityId
         )
         onHabitsChanged()
         onHabitLogged(habitId)
         return result
+    }
+
+    override suspend fun incrementReduceHabitFromNotification(habitId: Long): Double? {
+        val habit = habitDao.getHabitById(habitId) ?: return null
+        val today = LocalDayHelper.todayEpochDay()
+        val existing = habitDao.getLogForDate(habitId, today)
+        val newValue = (existing?.measuredValue ?: 0.0) + 1.0
+        val target = habit.targetValue
+        val status = when {
+            target != null && habit.type == HabitType.BAD ->
+                if (newValue <= target) HabitLogStatus.AVOIDED else HabitLogStatus.SKIPPED
+            target != null ->
+                if (newValue >= target) HabitLogStatus.FULL else HabitLogStatus.TWO_MINUTE
+            else -> HabitLogStatus.AVOIDED
+        }
+        habitDao.recordCompletionAndVote(
+            log = HabitLogEntity(
+                habitId = habitId,
+                dateEpochDay = today,
+                status = status,
+                votesEarned = if (status == HabitLogStatus.SKIPPED) 0 else 1,
+                measuredValue = newValue,
+                note = existing?.note.orEmpty()
+            ),
+            identityId = habit.identityId
+        )
+        onHabitsChanged()
+        onHabitLogged(habitId)
+        return newValue
+    }
+
+    override suspend fun saveHabitReminderSchedule(
+        habitId: Long,
+        enabled: Boolean,
+        minutes: List<Int>,
+        activeDaysMask: Int
+    ) {
+        val habit = habitDao.getHabitById(habitId) ?: return
+        val supportsTimedReminder = habit.type == HabitType.GOOD || habit.targetValue != null
+        val sortedMinutes = minutes.filter { it in 0..1439 }.distinct().sorted()
+        val sanitizedMask = activeDaysMask.takeIf { (it and HabitEntity.ALL_DAYS_MASK) != 0 }
+            ?: HabitEntity.ALL_DAYS_MASK
+        val existing = reminderDao.getScheduleForHabit(habitId)
+        if (!supportsTimedReminder || !enabled || sortedMinutes.isEmpty()) {
+            if (existing != null) {
+                reminderDao.upsertSchedule(
+                    existing.copy(
+                        mode = ReminderMode.FIXED,
+                        fixedMinutesCsv = sortedMinutes.joinToString(","),
+                        activeDaysMask = sanitizedMask,
+                        isEnabled = false
+                    )
+                )
+            }
+            habitDao.updateHabit(habit.copy(cueTimeMinute = if (enabled) sortedMinutes.firstOrNull() else null))
+            onHabitLogged(habitId) // cancels any active notification for disabled habit
+        } else {
+            reminderDao.upsertSchedule(
+                ReminderScheduleEntity(
+                    id = existing?.id ?: 0L,
+                    mode = ReminderMode.FIXED,
+                    habitId = habitId,
+                    label = habit.title,
+                    startMinute = sortedMinutes.first(),
+                    endMinute = sortedMinutes.last(),
+                    fixedMinutesCsv = sortedMinutes.joinToString(","),
+                    activeDaysMask = sanitizedMask,
+                    isEnabled = habit.queuePosition == null && !habit.isArchived
+                )
+            )
+            habitDao.updateHabit(habit.copy(cueTimeMinute = sortedMinutes.first()))
+        }
+        onRescheduleRequested()
+        onHabitsChanged()
+    }
+
+    private fun parseScheduleMinutes(schedule: ReminderScheduleEntity): List<Int> {
+        val fromCsv = schedule.fixedMinutesCsv
+            .split(",")
+            .mapNotNull { it.trim().toIntOrNull() }
+            .filter { it in 0..1439 }
+            .distinct()
+            .sorted()
+        return if (fromCsv.isNotEmpty()) {
+            fromCsv
+        } else {
+            listOf(schedule.startMinute.coerceIn(0, 1439))
+        }
     }
 
     override suspend fun adjustHabitStage(habitId: Long, newStageIndex: Int) {
