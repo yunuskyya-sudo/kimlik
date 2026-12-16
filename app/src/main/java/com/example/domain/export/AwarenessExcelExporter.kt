@@ -265,8 +265,11 @@ object AwarenessExcelExporter {
         }
 
         val chooser = Intent.createChooser(shareIntent, "Excel (CSV) Olarak Kaydet / Paylaş").apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (context !is android.app.Activity) {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
         }
+        com.example.ui.security.AppLockTimeoutPolicy.markExternalFlowLaunching()
         context.startActivity(chooser)
         return csvFile
     }

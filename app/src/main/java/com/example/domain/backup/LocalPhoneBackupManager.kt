@@ -147,11 +147,13 @@ object LocalPhoneBackupManager {
             putExtra(Intent.EXTRA_SUBJECT, "Kimlik & İz — Telefon Yedeği (${file.name})")
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         val chooser = Intent.createChooser(intent, "Telefon Yedeğini Paylaş / Kaydet").apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (context !is android.app.Activity) {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
         }
+        com.example.ui.security.AppLockTimeoutPolicy.markExternalFlowLaunching()
         context.startActivity(chooser)
     }
 

@@ -623,11 +623,14 @@ object MonthlySummaryShareGenerator {
                 "${summary.monthYearLabel} • %${summary.avgCompletionPercent} ortalama • ${summary.activeDays} aktif gün"
             )
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        context.startActivity(Intent.createChooser(shareIntent, "Aylık özet kartını paylaş").apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        })
+        val chooser = Intent.createChooser(shareIntent, "Aylık özet kartını paylaş").apply {
+            if (context !is android.app.Activity) {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+        }
+        com.example.ui.security.AppLockTimeoutPolicy.markExternalFlowLaunching()
+        context.startActivity(chooser)
         file
     }
 }

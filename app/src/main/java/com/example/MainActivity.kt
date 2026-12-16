@@ -3,6 +3,7 @@ package com.example
 import android.content.Intent
 import android.os.Bundle
 import android.view.WindowManager
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.fragment.app.FragmentActivity
@@ -30,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -51,7 +53,9 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.data.preferences.AppColorPalette
+import com.example.data.preferences.ThemePreference
 import com.example.data.preferences.UserPreferences
+import com.example.domain.diagnostics.CrashReportManager
 import com.example.notification.NotificationHelper
 import com.example.ui.awareness.AwarenessScreen
 import com.example.ui.awareness.AwarenessViewModel
@@ -76,6 +80,7 @@ import com.example.ui.security.BiometricAuthHelper
 import com.example.ui.settings.SettingsScreen
 import com.example.ui.settings.SettingsSectionTab
 import com.example.ui.settings.SettingsViewModel
+import com.example.ui.showcase.LevelShowcaseScreen
 import com.example.ui.theme.KimlikIzTheme
 import com.example.ui.today.TodayScreen
 import com.example.ui.today.TodayViewModel
@@ -157,6 +162,9 @@ class MainActivity : FragmentActivity() {
                 if (prefs != null) {
                     Box(modifier = Modifier.fillMaxSize()) {
                         if (needsLogin) {
+                            LaunchedEffect(Unit) {
+                                CrashReportManager.currentScreen = "Kilit"
+                            }
                             val biometricAvailable = remember {
                                 BiometricAuthHelper.canAuthenticate(this@MainActivity)
                             }
@@ -407,6 +415,18 @@ private fun KimlikIzRootApp(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
 
+    // Cokme raporunda son aktif ekran adini kaydet
+    LaunchedEffect(currentRoute) {
+        CrashReportManager.currentScreen = currentRoute ?: "Başlangıç"
+    }
+
+    // Bir onceki oturumda cokme raporu olusturulduysa acilista kullaniciya bildir
+    LaunchedEffect(Unit) {
+        if (CrashReportManager.hasCrashReport(context)) {
+            rootSnackbarHostState.showSnackbar(CrashReportManager.STARTUP_SNACKBAR_MESSAGE)
+        }
+    }
+
     // Ayarlar disindaki bir ekrandayken disaridan paylasilan dosya ice aktarilirsa sonucu aninda snackbar ile goster
     LaunchedEffect(settingsStatusMsg, currentRoute) {
         val msg = settingsStatusMsg ?: return@LaunchedEffect
@@ -421,6 +441,27 @@ private fun KimlikIzRootApp(
         NavRoutes.PLAN_NOTES,
         NavRoutes.ME
     )
+
+    // Ana ekranda kazara tek geri basisiyla uygulamadan cikmayi onle
+    val rootScope = rememberCoroutineScope()
+    var lastBackPressedAtMs by remember { mutableLongStateOf(0L) }
+    BackHandler(
+        enabled = currentRoute == NavRoutes.TODAY &&
+            !showAllDataHub &&
+            !showGlobalSearch &&
+            pendingIncomingImport == null
+    ) {
+        val now = System.currentTimeMillis()
+        if (now - lastBackPressedAtMs <= 2_000L) {
+            (context as? android.app.Activity)?.finish()
+        } else {
+            lastBackPressedAtMs = now
+            rootScope.launch {
+                rootSnackbarHostState.currentSnackbarData?.dismiss()
+                rootSnackbarHostState.showSnackbar("Çıkmak için tekrar geri basın")
+            }
+        }
+    }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useNavigationRail = maxWidth >= 600.dp && showTopLevelNav
@@ -551,6 +592,11 @@ private fun KimlikIzRootApp(
                                     }
                                     launchSingleTop = true
                                     restoreState = true
+                                }
+                            },
+                            onOpenLevelShowcase = {
+                                navController.navigate(NavRoutes.LEVEL_SHOWCASE) {
+                                    launchSingleTop = true
                                 }
                             },
                             externalOpenRoutineTrigger = openRoutineNonce
@@ -696,8 +742,26 @@ private fun KimlikIzRootApp(
                                     launchSingleTop = true
                                 }
                             },
+                            onOpenLevelShowcase = {
+                                navController.navigate(NavRoutes.LEVEL_SHOWCASE) {
+                                    launchSingleTop = true
+                                }
+                            },
                             onNavigateBack = { navController.popBackStack() },
                             initialTab = initialTab
+                        )
+                    }
+
+                    composable(NavRoutes.LEVEL_SHOWCASE) {
+                        val isCurrentlyDark = when (settingsPrefs.themePreference) {
+                            ThemePreference.DARK -> true
+                            ThemePreference.LIGHT -> false
+                            ThemePreference.SYSTEM -> androidx.compose.foundation.isSystemInDarkTheme()
+                        }
+                        LevelShowcaseScreen(
+                            onNavigateBack = { navController.popBackStack() },
+                            initialPalette = settingsPrefs.colorPalette,
+                            initialDarkTheme = isCurrentlyDark
                         )
                     }
 

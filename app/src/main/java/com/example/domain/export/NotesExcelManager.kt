@@ -119,8 +119,11 @@ object NotesExcelManager {
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             val chooser = Intent.createChooser(shareIntent, "Notları Excel (CSV) Paylaş").apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                if (context !is android.app.Activity) {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
             }
+            com.example.ui.security.AppLockTimeoutPolicy.markExternalFlowLaunching()
             context.startActivity(chooser)
             csvFile
         }

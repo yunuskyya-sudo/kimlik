@@ -326,6 +326,7 @@ class KimlikIzApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        com.example.domain.diagnostics.CrashReportManager.install(this)
         container = AppContainer(this)
         NotificationHelper.createChannels(this)
         RescheduleRemindersWorker.ensureDailyPeriodic(this)

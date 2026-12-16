@@ -345,14 +345,14 @@ fun NumericProgressChart(
 
                     visible.forEachIndexed { idx, pt ->
                         val frac = (pt.value / maxVal).toFloat().coerceIn(0.03f, 1f)
-                        val barH = h * frac
+                        val barH = (h * frac).coerceAtLeast(0f)
                         val left = idx * slotW + (slotW - barW) / 2f
-                        val top = h - barH
+                        val top = (h - barH).coerceAtLeast(0f)
                         val color = if (pt.meetsTarget) goodColor else overLimitColor.copy(alpha = 0.78f)
                         drawRoundRect(
                             color = color,
                             topLeft = Offset(left, top),
-                            size = Size(barW, barH),
+                            size = Size(barW.coerceAtLeast(0f), barH),
                             cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
                         )
                     }
@@ -417,7 +417,7 @@ fun WeeklyMomentumChart(
                     .fillMaxWidth()
                     .height(126.dp)
             ) {
-                if (weeks.isEmpty()) return@Canvas
+                if (weeks.isEmpty() || size.width <= 0f || size.height <= 0f) return@Canvas
                 val w = size.width
                 val h = size.height
                 val slotW = w / weeks.size
@@ -430,16 +430,16 @@ fun WeeklyMomentumChart(
                     drawRoundRect(
                         color = trackColor,
                         topLeft = Offset(left, 0f),
-                        size = Size(barW, h),
+                        size = Size(barW.coerceAtLeast(0f), h.coerceAtLeast(0f)),
                         cornerRadius = CornerRadius(5.dp.toPx(), 5.dp.toPx())
                     )
-                    val filledH = (h * (wk.completedDays / maxDays).coerceIn(0f, 1f))
+                    val filledH = (h * (wk.completedDays / maxDays).coerceIn(0f, 1f)).coerceAtLeast(0f)
                     if (filledH > 0f) {
                         val color = if (wk.completedDays >= wk.targetDays) activeColor else activeColor.copy(alpha = 0.52f)
                         drawRoundRect(
                             color = color,
-                            topLeft = Offset(left, h - filledH),
-                            size = Size(barW, filledH),
+                            topLeft = Offset(left, (h - filledH).coerceAtLeast(0f)),
+                            size = Size(barW.coerceAtLeast(0f), filledH),
                             cornerRadius = CornerRadius(5.dp.toPx(), 5.dp.toPx())
                         )
                     }
@@ -520,7 +520,7 @@ fun WeekdayPerformanceChart(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height((84 * barFraction).dp)
+                                    .height((84 * barFraction).dp.coerceAtLeast(0.dp))
                                     .clip(RoundedCornerShape(6.dp))
                                     .background(if (isTop) accent else mutedAccent)
                             )

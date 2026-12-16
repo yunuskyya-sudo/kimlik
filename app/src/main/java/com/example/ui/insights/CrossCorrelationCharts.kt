@@ -233,11 +233,13 @@ private fun MoodComparisonChartSection(
                         .fillMaxWidth()
                         .height(116.dp)
                 ) {
+                    if (size.width <= 0f || size.height <= 0f) return@Canvas
                     val count = buckets.size.coerceAtLeast(1)
                     val groupWidth = size.width / count
                     val barWidth = (groupWidth * 0.24f).coerceIn(14.dp.toPx(), 28.dp.toPx())
                     val barGap = 6.dp.toPx()
-                    val maxBarHeight = size.height - 8.dp.toPx()
+                    val maxBarHeight = (size.height - 8.dp.toPx()).coerceAtLeast(0f)
+                    if (maxBarHeight <= 0f) return@Canvas
                     val corner = CornerRadius(6.dp.toPx(), 6.dp.toPx())
 
                     buckets.forEachIndexed { idx, bucket ->
@@ -249,31 +251,35 @@ private fun MoodComparisonChartSection(
                         drawRoundRect(
                             color = trackColor,
                             topLeft = Offset(leftBarX, 4.dp.toPx()),
-                            size = Size(barWidth, maxBarHeight),
+                            size = Size(barWidth.coerceAtLeast(0f), maxBarHeight),
                             cornerRadius = corner
                         )
                         drawRoundRect(
                             color = trackColor,
                             topLeft = Offset(rightBarX, 4.dp.toPx()),
-                            size = Size(barWidth, maxBarHeight),
+                            size = Size(barWidth.coerceAtLeast(0f), maxBarHeight),
                             cornerRadius = corner
                         )
 
                         // Tamamlama cubugu
-                        val compH = (maxBarHeight * (bucket.completionPercent / 100f)).coerceAtLeast(6.dp.toPx())
+                        val compH = (maxBarHeight * (bucket.completionPercent / 100f))
+                            .coerceIn(0f, maxBarHeight)
+                            .coerceAtLeast(6.dp.toPx().coerceAtMost(maxBarHeight))
                         drawRoundRect(
                             color = primaryColor,
                             topLeft = Offset(leftBarX, 4.dp.toPx() + (maxBarHeight - compH)),
-                            size = Size(barWidth, compH),
+                            size = Size(barWidth.coerceAtLeast(0f), compH),
                             cornerRadius = corner
                         )
 
                         // Kayma cubugu
-                        val slipH = (maxBarHeight * (bucket.slipRatePercent / 100f)).coerceAtLeast(6.dp.toPx())
+                        val slipH = (maxBarHeight * (bucket.slipRatePercent / 100f))
+                            .coerceIn(0f, maxBarHeight)
+                            .coerceAtLeast(6.dp.toPx().coerceAtMost(maxBarHeight))
                         drawRoundRect(
                             color = slipColor,
                             topLeft = Offset(rightBarX, 4.dp.toPx() + (maxBarHeight - slipH)),
-                            size = Size(barWidth, slipH),
+                            size = Size(barWidth.coerceAtLeast(0f), slipH),
                             cornerRadius = corner
                         )
                     }

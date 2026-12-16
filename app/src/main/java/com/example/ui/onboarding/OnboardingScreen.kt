@@ -40,12 +40,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,6 +63,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.domain.model.LocalDayHelper
 import com.example.ui.components.BatteryChecklistCard
+import com.example.ui.components.PermissionAndSettingsController
+import com.example.ui.components.rememberPermissionAndSettingsController
+import kotlinx.coroutines.launch
 
 /**
  * Sade 3 adimli onboarding:
@@ -73,10 +80,16 @@ fun OnboardingScreen(
     onCompleted: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val permissionController = rememberPermissionAndSettingsController(
+        onMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+    )
 
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
         containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
             Surface(
                 color = MaterialTheme.colorScheme.background,
@@ -194,7 +207,7 @@ fun OnboardingScreen(
                         when (step) {
                             0 -> IdentitySelectionStep(state, viewModel)
                             1 -> StarterHabitsStep(state, viewModel)
-                            else -> ReminderConfirmationStep(state, viewModel)
+                            else -> ReminderConfirmationStep(state, viewModel, permissionController)
                         }
                     }
                 }
@@ -315,7 +328,8 @@ private fun StarterHabitsStep(
 @Composable
 private fun ReminderConfirmationStep(
     state: OnboardingUiState,
-    viewModel: OnboardingViewModel
+    viewModel: OnboardingViewModel,
+    permissionController: PermissionAndSettingsController
 ) {
     Text(
         text = "Hatırlatma Saatleri",
@@ -457,7 +471,7 @@ private fun ReminderConfirmationStep(
     }
 
     Spacer(Modifier.height(14.dp))
-    BatteryChecklistCard()
+    BatteryChecklistCard(controller = permissionController)
 }
 
 @Composable

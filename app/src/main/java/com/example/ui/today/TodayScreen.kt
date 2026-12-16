@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -84,6 +86,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
@@ -137,6 +140,7 @@ fun TodayScreen(
     onOpenGlobalSearch: () -> Unit = {},
     onOpenInsights: () -> Unit = {},
     onNavigateToMe: () -> Unit = {},
+    onOpenLevelShowcase: () -> Unit = {},
     externalOpenRoutineTrigger: Int = 0
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -156,6 +160,7 @@ fun TodayScreen(
     var masteryPreviewHabitId by remember { mutableStateOf<Long?>(null) }
     var isReorderMode by remember { mutableStateOf(false) }
 
+    val listState = rememberLazyListState()
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
 
     androidx.compose.runtime.LaunchedEffect(externalOpenRoutineTrigger) {
@@ -282,10 +287,12 @@ fun TodayScreen(
                 }
 
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .widthIn(max = 640.dp),
+                        .widthIn(max = 640.dp)
+                        .testTag("today_lazy_list"),
                     contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 104.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
@@ -521,6 +528,7 @@ fun TodayScreen(
                                     onOpenDetail = { onOpenHabitDetail(item.habit.id) },
                                     allowContinuousAnimation = item.habit.id in animatedHighTierHabitIds,
                                     onOpenMasteryPreview = { masteryPreviewHabitId = item.habit.id },
+                                    onOpenLevelShowcase = onOpenLevelShowcase,
                                     modifier = Modifier.animateItem()
                                 )
                             }
@@ -1093,13 +1101,11 @@ private fun TodayCollapsibleTopBar(
     onToggleReorder: () -> Unit
 ) {
     var showOverflowMenu by remember { mutableStateOf(false) }
-    val collapsedFraction = scrollBehavior.state.collapsedFraction.coerceIn(0f, 1f)
-    val greetingVisible = collapsedFraction < 0.45f
-    val topBarHeight = androidx.compose.ui.unit.lerp(64.dp, 56.dp, collapsedFraction)
 
     TopAppBar(
-        expandedHeight = topBarHeight,
+        expandedHeight = 64.dp,
         scrollBehavior = scrollBehavior,
+        windowInsets = WindowInsets(0, 0, 0, 0),
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = MaterialTheme.colorScheme.background,
             scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
@@ -1129,23 +1135,34 @@ private fun TodayCollapsibleTopBar(
                     .padding(end = 4.dp),
                 verticalArrangement = Arrangement.Center
             ) {
-                if (greetingVisible) {
-                    Text(
-                        text = greetingLabel,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .alpha((1f - collapsedFraction * 2f).coerceIn(0f, 1f))
-                            .testTag("today_header_greeting")
-                    )
-                }
+                Text(
+                    text = greetingLabel,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .graphicsLayer {
+                            val f = scrollBehavior.state.collapsedFraction
+                                .takeIf { it.isFinite() }
+                                ?.coerceIn(0f, 1f) ?: 0f
+                            alpha = (1f - f * 1.6f).coerceIn(0f, 1f)
+                            translationY = -f * 6.dp.toPx()
+                        }
+                        .testTag("today_header_greeting")
+                )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(3.dp),
                     modifier = Modifier
+                        .graphicsLayer {
+                            val f = scrollBehavior.state.collapsedFraction
+                                .takeIf { it.isFinite() }
+                                ?.coerceIn(0f, 1f) ?: 0f
+                            translationY = -f * 4.dp.toPx()
+                            alpha = (1f - f * 0.25f).coerceIn(0.75f, 1f)
+                        }
                         .clip(RoundedCornerShape(8.dp))
                         .clickable(onClick = onOpenPastDaysPicker)
                         .padding(vertical = 2.dp)
@@ -1153,12 +1170,8 @@ private fun TodayCollapsibleTopBar(
                 ) {
                     Text(
                         text = dateLabel,
-                        style = if (greetingVisible) {
-                            MaterialTheme.typography.labelMedium
-                        } else {
-                            MaterialTheme.typography.titleSmall
-                        },
-                        fontWeight = if (greetingVisible) FontWeight.Medium else FontWeight.SemiBold,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Medium,
                         color = if (isEditingPastDay) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis

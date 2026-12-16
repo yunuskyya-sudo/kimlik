@@ -371,6 +371,7 @@ private fun WeeklyScoreBarChart(days: List<DailyIdentityScoreRecord>) {
                 .fillMaxWidth()
                 .height(140.dp)
         ) {
+            if (size.width <= 0f || size.height <= 0f) return@Canvas
             val count = days.size.coerceAtLeast(1)
             val gap = 12.dp.toPx()
             val barWidth = ((size.width - gap * (count - 1)) / count).coerceAtLeast(14.dp.toPx())
@@ -383,20 +384,20 @@ private fun WeeklyScoreBarChart(days: List<DailyIdentityScoreRecord>) {
                 drawRoundRect(
                     color = trackColor,
                     topLeft = Offset(x, 0f),
-                    size = Size(barWidth, size.height),
+                    size = Size(barWidth.coerceAtLeast(0f), size.height.coerceAtLeast(0f)),
                     cornerRadius = corner
                 )
                 val clamped = record.dailyScore.toFloat().coerceIn(0f, maxScore)
-                val barHeight = if (record.dailyScore < 0.0) {
+                val barHeight = (if (record.dailyScore < 0.0) {
                     (size.height * 0.12f)
                 } else {
                     (clamped / maxScore) * size.height
-                }
+                }).coerceAtLeast(0f)
                 if (barHeight > 0f) {
                     drawRoundRect(
                         color = if (record.dailyScore < 0.0) negativeColor else primaryColor,
-                        topLeft = Offset(x, size.height - barHeight),
-                        size = Size(barWidth, barHeight),
+                        topLeft = Offset(x, (size.height - barHeight).coerceAtLeast(0f)),
+                        size = Size(barWidth.coerceAtLeast(0f), barHeight),
                         cornerRadius = corner
                     )
                 }

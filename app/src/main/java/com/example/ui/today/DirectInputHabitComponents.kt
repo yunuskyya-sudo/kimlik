@@ -67,8 +67,9 @@ import com.example.data.preferences.CardDesignStyle
 import com.example.domain.model.HabitDashboardItem
 import com.example.domain.model.LocalDayHelper
 import com.example.ui.components.HabitCheckInBurstOverlay
-import com.example.ui.components.HabitIconBadge
-import com.example.ui.components.HabitMasteryBadge
+import com.example.ui.components.HabitLast7DaysMiniDots
+import com.example.ui.components.HabitMasteryEmblem
+import com.example.ui.components.HabitMasteryLadderRow
 import com.example.ui.components.RecoveryRiskDot
 import com.example.ui.components.habitMasteryCardSurface
 import com.example.ui.components.resolveHabitMasteryPalette
@@ -149,7 +150,10 @@ fun DirectInputHabitRow(
     modifier: Modifier = Modifier,
     onOpenDetail: () -> Unit = {},
     allowContinuousAnimation: Boolean = true,
-    onOpenMasteryPreview: (() -> Unit)? = null
+    onOpenMasteryPreview: (() -> Unit)? = null,
+    onOpenLevelShowcase: (() -> Unit)? = null,
+    overrideAnimationsAllowed: Boolean? = null,
+    externalBurstToken: Long = 0L
 ) {
     val isBad = item.habit.type == HabitType.BAD
     val isNumeric = item.habit.targetValue != null
@@ -168,7 +172,7 @@ fun DirectInputHabitRow(
         isYesToday = isYesToday
     )
 
-    // Check-in patlama efekti yalnizca pozitif tamamlamaya gecildiginde tetiklenir
+    // Check-in patlama efekti: pozitif tamamlamaya gecildiginde veya Vitrin'den tetiklendiginde
     var wasYesToday by remember(item.habit.id) { mutableStateOf(isYesToday) }
     var burstToken by remember(item.habit.id) { mutableLongStateOf(0L) }
     LaunchedEffect(isYesToday) {
@@ -176,6 +180,11 @@ fun DirectInputHabitRow(
             burstToken += 1L
         }
         wasYesToday = isYesToday
+    }
+    LaunchedEffect(externalBurstToken) {
+        if (externalBurstToken > 0L) {
+            burstToken += 1L
+        }
     }
 
     // Asama 1: Hatirlatma/ipucu saati (Insa ve sayili Azaltma icin kucuk 12sp saat)
@@ -193,38 +202,26 @@ fun DirectInputHabitRow(
         !isNoToday &&
         cueMinutes.any { it <= nowMinuteOfDay }
 
-    val fullSubtitleText = remember(item.habit, item.activeStreakDays, item.totalAvoidanceDays, mastery, todayEpochDay) {
-        val parts = mutableListOf<String>()
-        when {
-            item.habit.isPausedOnEpochDay(todayEpochDay) -> {
-                parts += "Ara Modunda"
-            }
-            item.habit.activeDaysMask != com.example.data.local.entity.HabitEntity.ALL_DAYS_MASK -> {
-                val scheduleLabel = item.habit.formattedScheduleLabel()
-                if (item.habit.isScheduledWeekdayOnly(todayEpochDay)) {
-                    parts += scheduleLabel
-                } else {
-                    parts += "$scheduleLabel • Dinlenme"
-                }
-            }
+    // Tek satir ek bilgi: seri + son 28 gun % (+ dar ekranda tasma olursa yalnizca seri)
+    val streakDays = item.activeStreakDays.coerceAtLeast(mastery.activeStreakDays)
+    val streakOnlyLabel = remember(streakDays, mastery.accumulatedDaysRounded) {
+        if (streakDays > 0) "\uD83D\uDD25 $streakDays gün" else "${mastery.accumulatedDaysRounded} gün"
+    }
+    val fullStatsLabel = remember(streakOnlyLabel, mastery.recent28RatePercent, item.habit, isBad, todayEpochDay) {
+        val parts = mutableListOf(streakOnlyLabel)
+        if (mastery.recent28RatePercent > 0) {
+            parts += "%${mastery.recent28RatePercent}"
         }
-        parts += "${mastery.accumulatedDaysRounded} gün"
-        when {
-            item.habit.targetValue != null -> {
-                val targetStr = LocalDayHelper.formatDecimalCompact(item.habit.targetValue)
-                val unit = item.habit.targetUnit
-                val prefix = if (isBad) "≤" else "Hedef"
-                parts += "$prefix $targetStr $unit".trim()
-            }
-            item.activeStreakDays > 0 -> parts += "${item.activeStreakDays}g seri"
+        if (item.habit.targetValue != null) {
+            val targetStr = LocalDayHelper.formatDecimalCompact(item.habit.targetValue)
+            val prefix = if (isBad) "≤" else ""
+            parts += "$prefix$targetStr ${item.habit.targetUnit}".trim()
+        } else if (item.habit.isPausedOnEpochDay(todayEpochDay)) {
+            parts += "Ara"
         }
         parts.joinToString(" · ")
     }
-    val compactFallbackSubtitle = remember(item.activeStreakDays, mastery.accumulatedDaysRounded) {
-        if (item.activeStreakDays > 0) "${item.activeStreakDays} gün"
-        else "${mastery.accumulatedDaysRounded} gün"
-    }
-    var useCompactSubtitle by remember(fullSubtitleText) { mutableStateOf(false) }
+    var useCompactStats by remember(fullStatsLabel) { mutableStateOf(false) }
 
     Card(
         modifier = modifier
@@ -239,28 +236,44 @@ fun DirectInputHabitRow(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
                 .habitMasteryCardSurface(
                     palette = masteryPalette,
                     tier = mastery.tier,
                     cornerRadius = 16.dp,
                     isHighlighted = isHighlighted,
-                    allowContinuousAnimation = allowContinuousAnimation
+                    allowContinuousAnimation = allowContinuousAnimation,
+                    overrideAnimationsAllowed = overrideAnimationsAllowed
                 )
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .padding(horizontal = 10.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Sol bolge: ikon + net aliskanlik adi + 12sp saat + risk noktasi + ustalik rozeti
+                // Sol bolge: 40dp seviye amblemi + aliskanlik adi + 5 segmentli basamak + tek satir ek bilgi
                 val haptic = LocalHapticFeedback.current
-                Row(
+                HabitMasteryEmblem(
+                    mastery = mastery,
+                    palette = masteryPalette,
+                    isCompletedToday = isYesToday,
+                    visualSize = 40.dp,
+                    allowContinuousAnimation = allowContinuousAnimation,
+                    overrideAnimationsAllowed = overrideAnimationsAllowed,
+                    onClick = onOpenMasteryPreview,
+                    onLongClick = onOpenLevelShowcase?.let { openShowcase ->
+                        {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            openShowcase()
+                        }
+                    }
+                )
+
+                Column(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(10.dp))
                         .combinedClickable(
                             onClick = onOpenQuickModal,
                             onLongClick = {
@@ -270,96 +283,86 @@ fun DirectInputHabitRow(
                         )
                         .padding(vertical = 2.dp)
                         .testTag("direct_habit_info_${item.habit.id}"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
-                    HabitIconBadge(
-                        iconKey = item.habit.iconKey,
-                        habitTitle = item.habit.title,
-                        habitType = item.habit.type,
-                        isCompleted = isYesToday,
-                        size = 36.dp,
-                        iconSize = 18.dp
-                    )
-
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(
-                                text = item.habit.title,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = masteryPalette.titleColor,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
-                            )
-                            if (item.isInRecoveryMode && !isYesToday) {
-                                RecoveryRiskDot(habitTitle = item.habit.title)
-                            }
-                            if (nextOrOverdueCueMinute != null) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                    modifier = Modifier.testTag("habit_cue_time_${item.habit.id}")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Schedule,
-                                        contentDescription = "Hatırlatma saati",
-                                        tint = if (isCuePastDue) MaterialTheme.colorScheme.primary else masteryPalette.subtitleColor,
-                                        modifier = Modifier.size(12.dp)
-                                    )
-                                    Text(
-                                        text = LocalDayHelper.formatMinuteOfDay(nextOrOverdueCueMinute),
-                                        fontSize = 12.sp,
-                                        lineHeight = 14.sp,
-                                        fontWeight = if (isCuePastDue) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (isCuePastDue) MaterialTheme.colorScheme.primary else masteryPalette.subtitleColor,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                            if (item.todayNote.isNotBlank()) {
+                        Text(
+                            text = item.habit.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = masteryPalette.titleColor,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (item.isInRecoveryMode && !isYesToday) {
+                            RecoveryRiskDot(habitTitle = item.habit.title)
+                        }
+                        if (nextOrOverdueCueMinute != null) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                modifier = Modifier.testTag("habit_cue_time_${item.habit.id}")
+                            ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.EditNote,
-                                    contentDescription = "Bugün not var",
-                                    tint = masteryPalette.badgeFg,
-                                    modifier = Modifier.size(14.dp)
+                                    imageVector = Icons.Rounded.Schedule,
+                                    contentDescription = "Hatırlatma saati",
+                                    tint = if (isCuePastDue) MaterialTheme.colorScheme.primary else masteryPalette.subtitleColor,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Text(
+                                    text = LocalDayHelper.formatMinuteOfDay(nextOrOverdueCueMinute),
+                                    fontSize = 12.sp,
+                                    lineHeight = 14.sp,
+                                    fontWeight = if (isCuePastDue) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isCuePastDue) MaterialTheme.colorScheme.primary else masteryPalette.subtitleColor,
+                                    maxLines = 1
                                 )
                             }
                         }
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            HabitMasteryBadge(
-                                mastery = mastery,
-                                badgeBg = masteryPalette.badgeBg,
-                                badgeFg = masteryPalette.badgeFg,
-                                showMeter = false,
-                                onClick = onOpenMasteryPreview
+                        if (item.todayNote.isNotBlank()) {
+                            Icon(
+                                imageVector = Icons.Rounded.EditNote,
+                                contentDescription = "Bugün not var",
+                                tint = masteryPalette.badgeFg,
+                                modifier = Modifier.size(14.dp)
                             )
-                            val displayedSubtitle = if (useCompactSubtitle) compactFallbackSubtitle else fullSubtitleText
-                            if (displayedSubtitle.isNotBlank()) {
-                                Text(
-                                    text = displayedSubtitle,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = masteryPalette.subtitleColor,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    onTextLayout = { result ->
-                                        if (!useCompactSubtitle && result.hasVisualOverflow) {
-                                            useCompactSubtitle = true
-                                        }
-                                    }
-                                )
-                            }
+                        }
+                    }
+
+                    // 5 segmentli ustalik basamagi + kisa sonraki seviye etiketi
+                    HabitMasteryLadderRow(
+                        mastery = mastery,
+                        palette = masteryPalette
+                    )
+
+                    // Tek satir ek bilgi: seri + son 28 gun % + son 7 gun mini nokta seridi (tasarsa yalnizca seri)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = if (useCompactStats) streakOnlyLabel else fullStatsLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = masteryPalette.subtitleColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            onTextLayout = { result ->
+                                if (!useCompactStats && result.hasVisualOverflow) {
+                                    useCompactStats = true
+                                }
+                            },
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (!useCompactStats && item.chainCells.isNotEmpty()) {
+                            HabitLast7DaysMiniDots(
+                                chainCells = item.chainCells,
+                                accentColor = masteryPalette.accentBarColor,
+                                emptyStrokeColor = masteryPalette.subtitleColor.copy(alpha = 0.45f)
+                            )
                         }
                     }
                 }
@@ -389,6 +392,7 @@ fun DirectInputHabitRow(
             HabitCheckInBurstOverlay(
                 triggerToken = burstToken,
                 tier = mastery.tier,
+                overrideAnimationsAllowed = overrideAnimationsAllowed,
                 modifier = Modifier.matchParentSize()
             )
         }

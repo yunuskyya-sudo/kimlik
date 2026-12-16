@@ -97,11 +97,7 @@ object MotionAndColorUtils {
         surface: Color,
         isDark: Boolean
     ): List<Color> {
-        val highlight = if (isDark) {
-            lerp(primary, Color.White, 0.42f)
-        } else {
-            lerp(primary, surface, 0.55f)
-        }
+        val highlight = shiftLightness(primary, if (isDark) 0.24f else 0.20f)
         val mid = lerp(primary, tertiary, 0.45f)
         return listOf(
             primary.copy(alpha = 0.72f),
@@ -109,6 +105,40 @@ object MotionAndColorUtils {
             mid.copy(alpha = 0.88f),
             tertiary.copy(alpha = 0.76f)
         )
+    }
+
+    /**
+     * Sv.5 Kimlik karti icin yalnizca primary ve surface uzerinden 135° acik->koyu metalik yuzey duraklari uretir.
+     * Sabit hex kullanmaz; kontrast her zaman ensureReadableForeground ile >= 4.5:1 korunur.
+     */
+    fun metallicSurfaceStops(
+        primary: Color,
+        tertiary: Color,
+        surface: Color,
+        isDark: Boolean
+    ): Pair<Color, Color> {
+        val lightTone = shiftLightness(primary, if (isDark) 0.14f else 0.18f)
+        val deepTone = shiftLightness(lerp(primary, tertiary, 0.35f), if (isDark) -0.14f else -0.10f)
+        val start = lerp(surface, lightTone, if (isDark) 0.24f else 0.16f)
+        val end = lerp(surface, deepTone, if (isDark) 0.32f else 0.22f)
+        return start to end
+    }
+
+    /**
+     * Verilen tema renginin HSL parlakligini kaydirarak turetilmis acik/koyu ton dondurur.
+     */
+    fun shiftLightness(color: Color, delta: Float): Color {
+        val hsl = FloatArray(3)
+        val argb = android.graphics.Color.argb(
+            (color.alpha * 255f).toInt().coerceIn(0, 255),
+            (color.red * 255f).toInt().coerceIn(0, 255),
+            (color.green * 255f).toInt().coerceIn(0, 255),
+            (color.blue * 255f).toInt().coerceIn(0, 255)
+        )
+        androidx.core.graphics.ColorUtils.colorToHSL(argb, hsl)
+        hsl[2] = (hsl[2] + delta).coerceIn(0.05f, 0.95f)
+        val shifted = androidx.core.graphics.ColorUtils.HSLToColor(hsl)
+        return Color(shifted).copy(alpha = color.alpha)
     }
 
     /**

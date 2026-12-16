@@ -98,15 +98,16 @@ fun HabitChainCalendar(
                         contentDescription = "Son 28 günde $completedCount gün tamamlandı"
                     }
             ) {
-                if (pastCells.isEmpty()) return@Canvas
+                if (pastCells.isEmpty() || size.width <= 0f || size.height <= 0f) return@Canvas
                 val columns = 9
                 val rows = 3
                 val gapPx = 5.dp.toPx()
                 val cellWidth = (size.width - gapPx * (columns - 1)) / columns
                 val cellHeight = (size.height - gapPx * (rows - 1)) / rows
-                val cellSide = minOf(cellWidth, cellHeight)
+                val cellSide = minOf(cellWidth, cellHeight).coerceAtLeast(0f)
+                if (cellSide <= 0f) return@Canvas
                 val totalGridHeight = rows * cellSide + (rows - 1) * gapPx
-                val startY = (size.height - totalGridHeight) / 2f
+                val startY = ((size.height - totalGridHeight) / 2f).coerceAtLeast(0f)
                 val corner = CornerRadius(4.dp.toPx(), 4.dp.toPx())
 
                 pastCells.forEachIndexed { index, cell ->

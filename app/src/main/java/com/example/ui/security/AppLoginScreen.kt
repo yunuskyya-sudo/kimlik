@@ -156,18 +156,19 @@ fun AppLoginScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .drawBehind {
+                    if (size.width <= 1f || size.height <= 1f) return@drawBehind
                     drawCircle(
                         brush = Brush.radialGradient(
                             colors = listOf(primaryGlow.copy(alpha = 0.16f), primaryGlow.copy(alpha = 0f)),
                             center = Offset(size.width * 0.2f, size.height * 0.12f),
-                            radius = size.width * 0.78f
+                            radius = (size.width * 0.78f).coerceAtLeast(1f)
                         )
                     )
                     drawCircle(
                         brush = Brush.radialGradient(
                             colors = listOf(tertiaryGlow.copy(alpha = 0.09f), tertiaryGlow.copy(alpha = 0f)),
                             center = Offset(size.width * 0.85f, size.height * 0.85f),
-                            radius = size.width * 0.65f
+                            radius = (size.width * 0.65f).coerceAtLeast(1f)
                         )
                     )
                 }

@@ -1,12 +1,14 @@
 package com.example.ui.settings
 
-import android.Manifest
-import android.os.Build
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -16,22 +18,30 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.VerifiedUser
@@ -82,9 +92,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.local.ReminderMode
 import com.example.data.local.entity.ReminderScheduleEntity
+import com.example.domain.diagnostics.CrashReportManager
 import com.example.domain.model.LocalDayHelper
 import com.example.notification.NotificationHelper
 import com.example.ui.components.BatteryChecklistCard
+import com.example.ui.components.rememberPermissionAndSettingsController
 import kotlinx.coroutines.launch
 
 enum class SettingsSectionTab(val label: String, val testTag: String) {
@@ -101,6 +113,7 @@ fun SettingsScreen(
     onOpenAllDataHub: () -> Unit = {},
     onOpenInsights: () -> Unit = {},
     onOpenWeeklySummary: () -> Unit = {},
+    onOpenLevelShowcase: () -> Unit = {},
     onNavigateBack: (() -> Unit)? = null,
     initialTab: SettingsSectionTab? = null,
     modifier: Modifier = Modifier
@@ -125,6 +138,13 @@ fun SettingsScreen(
     var activeTab by rememberSaveable(initialTab) { mutableStateOf(initialTab ?: SettingsSectionTab.THEME) }
     var showImportHubSheet by remember { mutableStateOf(false) }
     var pickerUnavailableReason by remember { mutableStateOf<String?>(null) }
+    var crashReportRefreshKey by remember { mutableStateOf(0) }
+    val latestCrashReport = remember(crashReportRefreshKey) { CrashReportManager.readCrashReport(context) }
+
+    // Ekran seviyesinde (LazyColumn disinda) tek bir bildirim izni ve sistem ayarlari denetleyicisi:
+    val permissionController = rememberPermissionAndSettingsController(
+        onMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+    )
 
     // 3 kademeli guvenli dosya secici (LazyColumn disinda ust seviyede kayitli):
     // 1. OpenDocument -> 2. GetContent -> 3. StartActivityForResult (Intent.createChooser)
@@ -218,7 +238,8 @@ fun SettingsScreen(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .widthIn(max = 660.dp),
+                .widthIn(max = 660.dp)
+                .testTag("settings_lazy_list"),
             contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
@@ -343,6 +364,10 @@ fun SettingsScreen(
                         )
                     }
 
+                    item(key = "level_showcase_entry") {
+                        LevelShowcaseEntryCard(onOpenLevelShowcase = onOpenLevelShowcase)
+                    }
+
                     item(key = "advanced_features_toggle") {
                         AdvancedFeaturesCard(
                             enabled = prefs.advancedFeaturesEnabled,
@@ -411,8 +436,8 @@ fun SettingsScreen(
                             onToggleEnabled = viewModel::setPersistentRepeatNotificationsEnabled,
                             onSelectInterval = viewModel::setNotificationRepeatIntervalMinutes,
                             onSendTest = { viewModel.triggerPersistentTestNotification(context) },
-                            onPermissionDeniedMessage = { msg ->
-                                scope.launch { snackbarHostState.showSnackbar(msg) }
+                            onRequestNotificationPermission = { onGranted ->
+                                permissionController.requestNotificationPermission(onGranted)
                             }
                         )
                     }
@@ -423,8 +448,8 @@ fun SettingsScreen(
                             enabled2230 = prefs.transition2230Enabled,
                             onToggle1730 = viewModel::setTransition1730Enabled,
                             onToggle2230 = viewModel::setTransition2230Enabled,
-                            onPermissionDeniedMessage = { msg ->
-                                scope.launch { snackbarHostState.showSnackbar(msg) }
+                            onRequestNotificationPermission = { onGranted ->
+                                permissionController.requestNotificationPermission(onGranted)
                             }
                         )
                     }
@@ -448,7 +473,7 @@ fun SettingsScreen(
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold
                             )
-                            BatteryChecklistCard()
+                            BatteryChecklistCard(controller = permissionController)
                         }
                     }
                 }
@@ -515,38 +540,34 @@ fun SettingsScreen(
                         )
                     }
 
-                    item(key = "disclaimer") {
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                            shape = RoundedCornerShape(22.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(16.dp),
-                                verticalAlignment = Alignment.Top
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Info,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.tertiary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Spacer(Modifier.width(12.dp))
-                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(
-                                        text = stringResource(R.string.settings_disclaimer_title),
-                                        style = MaterialTheme.typography.titleSmall
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.settings_disclaimer_body),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                }
+            }
+
+            item(key = "about_and_crash_report") {
+                AboutAndCrashReportCard(
+                    crashReportText = latestCrashReport,
+                    onCopyReport = { report ->
+                        val clipboard = context.applicationContext
+                            .getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        clipboard?.setPrimaryClip(ClipData.newPlainText("Kimlik & İz Hata Raporu", report))
+                        scope.launch { snackbarHostState.showSnackbar("Hata raporu panoya kopyalandı.") }
+                    },
+                    onShareReport = { report ->
+                        CrashReportManager.launchShareReport(context, report)
+                            .onFailure { err ->
+                                scope.launch {
+                                    snackbarHostState.showSnackbar(
+                                        "Paylaşım başlatılamadı: ${err.javaClass.simpleName}"
                                     )
                                 }
                             }
-                        }
+                    },
+                    onClearReport = {
+                        CrashReportManager.clearCrashReport(context)
+                        crashReportRefreshKey++
+                        scope.launch { snackbarHostState.showSnackbar("Son hata raporu temizlendi.") }
                     }
-                }
+                )
             }
 
             item(key = "bottom_spacer") {
@@ -665,31 +686,10 @@ private fun PersistentSoundNotificationsCard(
     onToggleEnabled: (Boolean) -> Unit,
     onSelectInterval: (Int) -> Unit,
     onSendTest: () -> Unit,
-    onPermissionDeniedMessage: (String) -> Unit
+    onRequestNotificationPermission: (onGranted: () -> Unit) -> Unit
 ) {
-    val context = LocalContext.current
-    var pendingAction by remember { mutableStateOf<(() -> Unit)?>(null) }
-
-    val permissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) {
-            pendingAction?.invoke()
-        } else {
-            onPermissionDeniedMessage("Bildirim izni verilmedi. Sistem ayarlarından bildirim iznini açabilirsin.")
-        }
-        pendingAction = null
-    }
-
     fun runWithPermission(action: () -> Unit) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            !NotificationHelper.hasNotificationPermission(context)
-        ) {
-            pendingAction = action
-            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        } else {
-            action()
-        }
+        onRequestNotificationPermission(action)
     }
 
     Card(
@@ -1415,6 +1415,263 @@ private fun AwarenessReminderPlannerCard(
                 Text("Test Farkındalık Bildirimi Gönder")
             }
         }
+    }
+}
+
+@Composable
+private fun LevelShowcaseEntryCard(
+    onOpenLevelShowcase: () -> Unit
+) {
+    Card(
+        onClick = onOpenLevelShowcase,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        shape = RoundedCornerShape(22.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("settings_open_level_showcase_btn")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                modifier = Modifier.size(40.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.AutoAwesome,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "Seviye Vitrini",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = "Tüm alışkanlık seviyelerini, kimlik evrelerini ve animasyonları örnek veriyle dene",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = "Seviye Vitrini ekranını aç",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun AboutAndCrashReportCard(
+    crashReportText: String?,
+    onCopyReport: (String) -> Unit,
+    onShareReport: (String) -> Unit,
+    onClearReport: () -> Unit
+) {
+    var showCrashDialog by remember { mutableStateOf(false) }
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        shape = RoundedCornerShape(22.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("settings_about_card")
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Info,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    text = "Hakkında",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            Surface(
+                onClick = { showCrashDialog = true },
+                shape = RoundedCornerShape(14.dp),
+                color = if (crashReportText != null) {
+                    MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerLow
+                },
+                border = BorderStroke(
+                    1.dp,
+                    if (crashReportText != null) {
+                        MaterialTheme.colorScheme.error.copy(alpha = 0.45f)
+                    } else {
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    }
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_last_crash_row")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.BugReport,
+                        contentDescription = null,
+                        tint = if (crashReportText != null) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Son hata raporu",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = if (crashReportText != null) {
+                                "Kayıtlı çökme raporu var · Görüntülemek için dokun"
+                            } else {
+                                "Kayıtlı hata yok"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = stringResource(R.string.settings_disclaimer_title),
+                    style = MaterialTheme.typography.titleSmall
+                )
+                Text(
+                    text = stringResource(R.string.settings_disclaimer_body),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+
+    if (showCrashDialog) {
+        AlertDialog(
+            onDismissRequest = { showCrashDialog = false },
+            title = { Text("Son hata raporu") },
+            text = {
+                if (crashReportText == null) {
+                    Text(
+                        text = "Kayıtlı bir çökme raporu bulunmuyor.",
+                        modifier = Modifier.testTag("crash_report_empty_text")
+                    )
+                } else {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 96.dp, max = 200.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(12.dp)
+                            ) {
+                                Text(
+                                    text = crashReportText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.testTag("crash_report_content_text")
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilledTonalButton(
+                                onClick = { onCopyReport(crashReportText) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("crash_report_copy_btn")
+                            ) {
+                                Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Kopyala")
+                            }
+                            OutlinedButton(
+                                onClick = { onShareReport(crashReportText) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("crash_report_share_btn")
+                            ) {
+                                Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Paylaş")
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                if (crashReportText != null) {
+                    TextButton(
+                        onClick = {
+                            onClearReport()
+                            showCrashDialog = false
+                        },
+                        modifier = Modifier.testTag("crash_report_clear_btn")
+                    ) {
+                        Text("Temizle", color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showCrashDialog = false },
+                    modifier = Modifier.testTag("crash_report_close_btn")
+                ) {
+                    Text("Kapat")
+                }
+            }
+        )
     }
 }
 

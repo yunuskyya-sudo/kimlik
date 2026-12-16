@@ -61,10 +61,11 @@ fun ProfileAvatar(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
     contentDescription: String = "Profil fotoğrafı",
-    photoVersion: Long = 0L
+    photoVersion: Long = 0L,
+    overrideAnimationsAllowed: Boolean? = null
 ) {
     val context = LocalContext.current
-    val animationsAllowed = rememberAnimationsAllowed()
+    val animationsAllowed = rememberAnimationsAllowed(overrideAllowed = overrideAnimationsAllowed)
     val spec = rememberAnimatedStageVisualSpec(stageLevel = stageLevel, animationsAllowed = animationsAllowed)
 
     val existingFile = remember(photoPath, photoVersion) {
@@ -102,15 +103,16 @@ fun ProfileAvatar(
         remember { mutableStateOf(45f) }
     }
 
-    val ringPadding = if (spec.avatarRingWidthDp > 0f) (spec.avatarRingWidthDp + 1.5f).dp else 0.dp
+    val safeSize = size.coerceAtLeast(0.dp)
+    val ringPadding = if (spec.avatarRingWidthDp > 0f) (spec.avatarRingWidthDp + 1.5f).coerceAtLeast(0f).dp else 0.dp
     val clickMod = if (onClick != null) {
         Modifier
             .minimumInteractiveComponentSize()
-            .size(size)
+            .size(safeSize)
             .clip(CircleShape)
             .clickable(onClickLabel = contentDescription, onClick = onClick)
     } else {
-        Modifier.size(size)
+        Modifier.size(safeSize)
     }
 
     val colorScheme = MaterialTheme.colorScheme
@@ -123,8 +125,9 @@ fun ProfileAvatar(
         // Evre II - VII tema uyumlu halka cercevesi
         if (spec.avatarRingWidthDp > 0f) {
             Canvas(modifier = Modifier.fillMaxSize()) {
+                if (this.size.width <= 1f || this.size.height <= 1f) return@Canvas
                 val strokePx = spec.avatarRingWidthDp.dp.toPx()
-                val radius = (this.size.minDimension - strokePx) / 2f
+                val radius = ((this.size.minDimension - strokePx) / 2f).coerceAtLeast(1f)
                 val center = Offset(this.size.width / 2f, this.size.height / 2f)
 
                 if (spec.avatarHasGlow) {
@@ -135,7 +138,7 @@ fun ProfileAvatar(
                                 Color.Transparent
                             ),
                             center = center,
-                            radius = this.size.minDimension * 0.56f
+                            radius = (this.size.minDimension * 0.56f).coerceAtLeast(1f)
                         )
                     )
                 }
@@ -214,7 +217,7 @@ fun ProfileAvatar(
                     imageVector = Icons.Rounded.Person,
                     contentDescription = contentDescription,
                     tint = colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(size * 0.52f)
+                    modifier = Modifier.size((safeSize * 0.52f).coerceAtLeast(0.dp))
                 )
             }
         }

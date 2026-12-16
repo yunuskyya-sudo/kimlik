@@ -1,9 +1,5 @@
 package com.example.ui.settings
 
-import android.Manifest
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -80,32 +76,13 @@ fun TransitionRemindersCard(
     enabled2230: Boolean,
     onToggle1730: (Boolean) -> Unit,
     onToggle2230: (Boolean) -> Unit,
-    onPermissionDeniedMessage: (String) -> Unit,
+    onRequestNotificationPermission: (onGranted: () -> Unit) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    var pendingAction by remember { mutableStateOf<(() -> Unit)?>(null) }
-
-    val permissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) {
-            pendingAction?.invoke()
-        } else {
-            onPermissionDeniedMessage("Bildirim izni verilmedi. Ayarlardan bildirim iznini açabilirsin.")
-        }
-        pendingAction = null
-    }
 
     fun runWithNotificationPermission(action: () -> Unit) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            !NotificationHelper.hasNotificationPermission(context)
-        ) {
-            pendingAction = action
-            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        } else {
-            action()
-        }
+        onRequestNotificationPermission(action)
     }
 
     Card(
@@ -937,7 +914,6 @@ fun ArchivedHabitsCard(
                             androidx.compose.material3.IconButton(
                                 onClick = { pendingDeleteHabit = habit },
                                 modifier = Modifier
-                                    .size(44.dp)
                                     .testTag("settings_delete_archived_habit_${habit.id}")
                             ) {
                                 Icon(

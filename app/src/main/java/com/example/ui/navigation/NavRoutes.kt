@@ -12,6 +12,7 @@ object NavRoutes {
     const val SETTINGS = "settings"
     const val SETTINGS_WITH_TAB = "settings?tab={tab}"
     const val WEEKLY_SUMMARY = "weekly_summary"
+    const val LEVEL_SHOWCASE = "level_showcase"
 
     fun habitDetail(habitId: Long): String = "habit_detail/$habitId"
     fun settings(tab: String = ""): String = if (tab.isBlank()) SETTINGS else "settings?tab=$tab"

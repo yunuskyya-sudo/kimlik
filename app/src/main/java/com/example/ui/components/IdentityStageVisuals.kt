@@ -263,7 +263,7 @@ fun rememberAnimatedStageVisualSpec(
         containerAccent = animAccent,
         borderStart = animBorderStart,
         borderEnd = animBorderEnd,
-        borderWidthDp = animBorderWidth
+        borderWidthDp = animBorderWidth.coerceAtLeast(0f)
     )
 }
 
@@ -321,9 +321,9 @@ fun Modifier.identityStageSurface(
     val colorScheme = MaterialTheme.colorScheme
 
     this.drawWithCache {
-        val radiusPx = cornerRadius.toPx()
+        val radiusPx = cornerRadius.toPx().coerceAtLeast(0f)
         val cr = CornerRadius(radiusPx, radiusPx)
-        val strokePx = spec.borderWidthDp.dp.toPx()
+        val strokePx = spec.borderWidthDp.coerceAtLeast(0f).dp.toPx().coerceAtLeast(0f)
 
         val bgBrush = Brush.horizontalGradient(
             colors = listOf(spec.containerBase, spec.containerAccent)
@@ -336,6 +336,7 @@ fun Modifier.identityStageSurface(
         )
 
         onDrawBehind {
+            if (size.width <= 1f || size.height <= 1f) return@onDrawBehind
             val breathPhase = breathPhaseState.value
             val sheenPhase = sheenPhaseState.value
             drawRoundRect(
@@ -353,7 +354,7 @@ fun Modifier.identityStageSurface(
                             Color.Transparent
                         ),
                         center = Offset(size.width * 0.14f, size.height * 0.32f),
-                        radius = size.maxDimension * 0.72f
+                        radius = (size.maxDimension * 0.72f).coerceAtLeast(1f)
                     ),
                     cornerRadius = cr
                 )
