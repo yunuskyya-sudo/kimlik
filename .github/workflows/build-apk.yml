@@ -38,6 +38,15 @@ jobs:
               -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           fi
 
+      - name: Onizleme kimligi (ana uygulamayla yan yana kurulsun)
+        if: startsWith(github.ref_name, 'claude/')
+        run: |
+          sed -i 's/applicationId = "com.aistudio.kimlikiz.vktmpr"/applicationId = "com.aistudio.kimlikiz.vktmpr.sade"/' app/build.gradle.kts
+          sed -i 's/targetPackage="com.aistudio.kimlikiz.vktmpr"/targetPackage="com.aistudio.kimlikiz.vktmpr.sade"/' app/src/main/res/xml/shortcuts.xml
+          sed -i 's|<string name="app_name">Kimlik \&amp; İz</string>|<string name="app_name">Kimlik \&amp; İz Sade</string>|' app/src/main/res/values/strings.xml
+          grep -n "applicationId" app/build.gradle.kts
+          grep -n "app_name" app/src/main/res/values/strings.xml
+
       - name: APK derle
         run: gradle assembleDebug --stacktrace
 

@@ -160,6 +160,9 @@ fun TodayScreen(
     var quickCheckInHabitId by remember { mutableStateOf<Long?>(null) }
     var masteryPreviewHabitId by remember { mutableStateOf<Long?>(null) }
     var isReorderMode by remember { mutableStateOf(false) }
+    var showCalmCompleted by remember { mutableStateOf(false) }
+    // Sade Bugun duzeni: varsayilan (DIRECT_INPUT) yerlesimde ozet kart + saat gruplari kullanilir
+    val calmLayout = (if (advanced) state.preferences.habitLayoutStyle else HabitLayoutStyle.DIRECT_INPUT) == HabitLayoutStyle.DIRECT_INPUT
 
     val listState = rememberLazyListState()
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
@@ -414,7 +417,44 @@ fun TodayScreen(
                     }
 
                     // Asama 4: "Simdi" karti (gecmis gun duzenlenmiyorsa ve insa aliskanligi varsa)
-                    if (!state.isEditingPastDay && state.nowCardState !is NowCardState.NoBuildHabits) {
+                    if (calmLayout && state.habits.isNotEmpty()) {
+                        item(key = "calm_summary_card") {
+                            val evo = state.evolution
+                            val nextStage = evo.nextStage
+                            val stageProgress = if (nextStage != null) {
+                                val accP = (evo.accumulationDays / nextStage.minAccumulationDays.coerceAtLeast(1).toDouble())
+                                    .toFloat().coerceIn(0f, 1f)
+                                val consP = (evo.consistencyPercent / nextStage.minConsistencyPercent.coerceAtLeast(1).toFloat())
+                                    .coerceIn(0f, 1f)
+                                minOf(accP, consP)
+                            } else 1f
+                            val etaText = if (nextStage != null) {
+                                val days = state.nextStageForecast.estimatedDaysRemaining
+                                if (days != null && days > 0) "${nextStage.title} · $days gün" else nextStage.title
+                            } else "Zirve evre"
+                            val nextLine = when (val now = state.nowCardState) {
+                                is NowCardState.Actionable -> {
+                                    val prefix = if (now.isMissed) "Kaçırdığın" else "Sıradaki"
+                                    val time = now.cueTimeLabel?.let { "$it " }.orEmpty()
+                                    "$prefix · $time${now.item.habit.title}"
+                                }
+                                is NowCardState.AllDone -> "Bugünü tamamladın"
+                                NowCardState.NoBuildHabits -> ""
+                            }
+                            CalmTodaySummaryCard(
+                                completedCount = state.completedTodayCount,
+                                totalCount = state.totalHabitsCount,
+                                nextLine = nextLine,
+                                stageRoman = evo.currentStage.romanNumeral,
+                                stageTitle = evo.currentStage.title,
+                                stageProgress = stageProgress,
+                                stageEtaText = etaText,
+                                onOpenRoadmap = { showRankRoadmap = true }
+                            )
+                        }
+                    }
+
+                    if (!calmLayout && !state.isEditingPastDay && state.nowCardState !is NowCardState.NoBuildHabits) {
                         item(key = "now_habit_card") {
                             NowHabitCard(
                                 nowCardState = state.nowCardState,
@@ -426,7 +466,7 @@ fun TodayScreen(
                     }
 
                     // Tek odakli "Bir sonraki evre" karti (dokununca IdentityLevelPanelSheet acilir)
-                    item(key = "identity_hero") {
+                    if (!calmLayout || state.habits.isEmpty()) item(key = "identity_hero") {
                         NextStageHeroCard(
                             evolution = state.evolution,
                             forecast = state.nextStageForecast,
@@ -505,42 +545,41 @@ fun TodayScreen(
                         val effectiveLayoutStyle = if (advanced) state.preferences.habitLayoutStyle else HabitLayoutStyle.DIRECT_INPUT
                         when (effectiveLayoutStyle) {
                         HabitLayoutStyle.DIRECT_INPUT -> {
-                            item(key = "direct_input_header") {
-                                DirectInputListHeader(
-                                    completedCount = state.completedTodayCount,
-                                    totalCount = state.totalHabitsCount,
-                                    onOpenRoutines = { showRoutineSheet = true }
-                                )
-                            }
-                            items(state.habits, key = { it.habit.id }) { item ->
-                                DirectInputHabitRow(
-                                    item = item,
-                                    cardStyle = state.preferences.cardDesignStyle,
-                                    visualStyle = state.preferences.habitVisualStyle,
-                                    isHighlighted = state.highlightedHabitId == item.habit.id,
-                                    onOpenQuickModal = { quickCheckInHabitId = item.habit.id },
-                                    onCompletePrimary = {
-                                        if (item.habit.targetValue != null) {
-                                            quickCheckInHabitId = item.habit.id
-                                        } else {
+                            val (calmGroups, calmDone) = buildCalmGroups(state.habits)
+                            calmGroups.forEach { group ->
+                                item(key = "calm_group_${group.part.name}") {
+                                    CalmHabitGroupCard(
+                                        group = group,
+                                        visualStyle = state.preferences.habitVisualStyle,
+                                        onToggle = { item ->
                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                             val status = if (item.habit.type == HabitType.BAD) HabitLogStatus.AVOIDED else HabitLogStatus.FULL
                                             viewModel.toggleHabit(item, status)
-                                        }
-                                    },
-                                    onMarkNo = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        viewModel.toggleHabitNo(item)
-                                    },
-                                    onAutoSaveNumericValue = { newVal ->
-                                        viewModel.saveTodayNumericValue(item, newVal)
-                                    },
-                                    onOpenDetail = { onOpenHabitDetail(item.habit.id) },
-                                    allowContinuousAnimation = item.habit.id in animatedHabitIds,
-                                    onOpenMasteryPreview = { masteryPreviewHabitId = item.habit.id },
-                                    onOpenLevelShowcase = onOpenLevelShowcase,
-                                    modifier = Modifier.animateItem()
-                                )
+                                        },
+                                        onSetCounterValue = { item, newVal ->
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            viewModel.saveTodayNumericValue(item, newVal)
+                                        },
+                                        onOpenQuickModal = { item -> quickCheckInHabitId = item.habit.id },
+                                        onOpenDetail = { item -> onOpenHabitDetail(item.habit.id) },
+                                        modifier = Modifier.animateItem()
+                                    )
+                                }
+                            }
+                            if (calmDone.isNotEmpty()) {
+                                item(key = "calm_completed_section") {
+                                    CalmCompletedSection(
+                                        items = calmDone,
+                                        expanded = showCalmCompleted,
+                                        onToggleExpanded = { showCalmCompleted = !showCalmCompleted },
+                                        onUndo = { item ->
+                                            val status = item.todayStatus ?: HabitLogStatus.FULL
+                                            viewModel.toggleHabit(item, status)
+                                        },
+                                        visualStyle = state.preferences.habitVisualStyle,
+                                        modifier = Modifier.animateItem()
+                                    )
+                                }
                             }
                         }
 
