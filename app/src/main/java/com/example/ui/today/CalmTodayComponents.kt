@@ -294,7 +294,8 @@ fun CalmHabitGroupCard(
     onSetCounterValue: (HabitDashboardItem, Double) -> Unit,
     onOpenQuickModal: (HabitDashboardItem) -> Unit,
     onOpenDetail: (HabitDashboardItem) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenLevel: (HabitDashboardItem) -> Unit = {}
 ) {
     val cs = MaterialTheme.colorScheme
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -336,7 +337,8 @@ fun CalmHabitGroupCard(
                         onToggle = { onToggle(item) },
                         onSetCounterValue = { v -> onSetCounterValue(item, v) },
                         onOpenQuickModal = { onOpenQuickModal(item) },
-                        onOpenDetail = { onOpenDetail(item) }
+                        onOpenDetail = { onOpenDetail(item) },
+                        onOpenLevel = { onOpenLevel(item) }
                     )
                 }
             }
@@ -357,7 +359,8 @@ fun CalmHabitRow(
     onSetCounterValue: (Double) -> Unit,
     onOpenQuickModal: () -> Unit,
     onOpenDetail: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenLevel: () -> Unit = {}
 ) {
     val cs = MaterialTheme.colorScheme
     val mastery = item.mastery
@@ -396,11 +399,19 @@ fun CalmHabitRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        CalmTierEmblem(
-            tier = tier,
-            progress = if (mastery.nextTier == null) 1f else mastery.progressToNext,
-            visualStyle = visualStyle
-        )
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .clickable(onClickLabel = "Seviye ayrıntısını aç", onClick = onOpenLevel),
+            contentAlignment = Alignment.Center
+        ) {
+            CalmTierEmblem(
+                tier = tier,
+                progress = if (mastery.nextTier == null) 1f else mastery.progressToNext,
+                visualStyle = visualStyle
+            )
+        }
 
         Column(
             modifier = Modifier

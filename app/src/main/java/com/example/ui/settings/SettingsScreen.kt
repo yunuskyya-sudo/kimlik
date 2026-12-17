@@ -268,7 +268,7 @@ fun SettingsScreen(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Tema, oturum, bildirim ve veri merkezi",
+                            text = if (prefs.advancedFeaturesEnabled) "Tüm ayarlar" else "Görünüm, bildirimler, yedek ve güvenlik",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -326,207 +326,69 @@ fun SettingsScreen(
                 }
             }
 
-            // 4 Sekmeli Profesyonel Ayarlar Gezinme Cubugu
-            item(key = "section_tabs") {
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    SettingsSectionTab.entries.forEachIndexed { index, tab ->
-                        SegmentedButton(
-                            selected = activeTab == tab,
-                            onClick = { activeTab = tab },
-                            shape = SegmentedButtonDefaults.itemShape(
-                                index = index,
-                                count = SettingsSectionTab.entries.size
-                            ),
-                            icon = {},
-                            modifier = Modifier.testTag(tab.testTag)
-                        ) {
-                            Text(
-                                text = tab.label,
-                                style = MaterialTheme.typography.labelLarge,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
-            }
-
-            when (activeTab) {
-                SettingsSectionTab.THEME -> {
-                    item(key = "theme_studio") {
-                        SettingsThemeStudioSection(
-                            preferences = prefs,
-                            onSelectThemeMode = viewModel::setThemePreference,
-                            onSelectPalette = viewModel::setColorPalette,
-                            onToggleDynamicColor = viewModel::setDynamicColor,
-                            onSelectLayout = viewModel::setHabitLayoutStyle,
-                            onSelectCardStyle = viewModel::setCardDesignStyle,
-                            onSelectVisualStyle = viewModel::setHabitVisualStyle
-                        )
-                    }
-
-                    item(key = "level_showcase_entry") {
-                        LevelShowcaseEntryCard(onOpenLevelShowcase = onOpenLevelShowcase)
-                    }
-
-                    item(key = "advanced_features_toggle") {
-                        AdvancedFeaturesCard(
-                            enabled = prefs.advancedFeaturesEnabled,
-                            onToggle = viewModel::setAdvancedFeaturesEnabled
-                        )
-                    }
+            if (!prefs.advancedFeaturesEnabled) {
+                // SADE AYARLAR: tek sayfa, dort net bolum. Diger her sey "Gelismis ozellikler" altinda.
+                item(key = "simple_label_appearance") { SimpleSettingsLabel("Görünüm") }
+                item(key = "theme_studio") {
+                    SettingsThemeStudioSection(
+                        preferences = prefs,
+                        onSelectThemeMode = viewModel::setThemePreference,
+                        onSelectPalette = viewModel::setColorPalette,
+                        onToggleDynamicColor = viewModel::setDynamicColor,
+                        onSelectLayout = viewModel::setHabitLayoutStyle,
+                        onSelectCardStyle = viewModel::setCardDesignStyle,
+                        onSelectVisualStyle = viewModel::setHabitVisualStyle
+                    )
                 }
 
-                SettingsSectionTab.ACCOUNT -> {
-                    item(key = "personal_manifesto") {
-                        PersonalManifestoCard(
-                            manifestoText = prefs.personalManifesto,
-                            onSaveManifesto = viewModel::setPersonalManifesto
-                        )
-                    }
-
-                    item(key = "account_and_privacy") {
-                        AccountAndPrivacySection(
-                            loginEnabled = prefs.loginEnabled,
-                            loginUsername = prefs.loginUsername,
-                            loginPasswordHash = prefs.loginPasswordHash,
-                            screenPrivacyEnabled = prefs.screenPrivacyEnabled,
-                            onCreateLoginAccount = viewModel::setupLoginAccount,
-                            onLogout = viewModel::logoutSession,
-                            onChangePassword = viewModel::updateLoginPassword,
-                            onDisableLoginAccount = viewModel::disableLoginAccount,
-                            onToggleScreenPrivacy = viewModel::setScreenPrivacy,
-                            biometricUnlockEnabled = prefs.biometricUnlockEnabled,
-                            onToggleBiometricUnlock = viewModel::setBiometricUnlockEnabled,
-                            isLegacyPasswordLock = prefs.isLegacyPasswordLock,
-                            legacyLockPromptDismissed = prefs.legacyLockPromptDismissed,
-                            lockPinHash = prefs.lockPinHash,
-                            onSetupPinLock = viewModel::setupPinLock,
-                            onEnableBiometricLockOnly = viewModel::enableBiometricLockOnly,
-                            onDismissLegacyPrompt = viewModel::dismissLegacyLockPrompt
-                        )
-                    }
+                item(key = "simple_label_notifications") {
+                    SimpleSettingsLabel(
+                        title = "Bildirimler",
+                        subtitle = "Hatırlatmaların zamanında gelmesi için aşağıdakilerin hepsi ✓ olmalı."
+                    )
+                }
+                item(key = "battery_section") {
+                    BatteryChecklistCard(controller = permissionController)
+                }
+                item(key = "default_snooze_duration") {
+                    DefaultSnoozeDurationCard(
+                        defaultSnoozeMinutes = prefs.defaultSnoozeMinutes,
+                        onSelectMinutes = viewModel::setDefaultSnoozeMinutes
+                    )
                 }
 
-                SettingsSectionTab.NOTIFICATIONS -> {
-                    item(key = "motivation_and_ethical_notifications") {
-                        MotivationAndEthicalNotificationsCard(
-                            celebrationsEnabled = prefs.celebrationsEnabled,
-                            weeklySummaryEnabled = prefs.weeklySummaryEnabled,
-                            smartEveningEnabled = prefs.smartEveningReminderEnabled,
-                            smartEveningMinute = prefs.smartEveningReminderMinute,
-                            onToggleCelebrations = viewModel::setCelebrationsEnabled,
-                            onToggleWeeklySummary = viewModel::setWeeklySummaryEnabled,
-                            onToggleSmartEvening = viewModel::setSmartEveningReminderEnabled,
-                            onSelectSmartEveningMinute = viewModel::setSmartEveningReminderMinute,
-                            onOpenWeeklySummary = onOpenWeeklySummary
-                        )
-                    }
-
-                    item(key = "default_snooze_duration") {
-                        DefaultSnoozeDurationCard(
-                            defaultSnoozeMinutes = prefs.defaultSnoozeMinutes,
-                            onSelectMinutes = viewModel::setDefaultSnoozeMinutes
-                        )
-                    }
-
-                    item(key = "persistent_sound_notifications") {
-                        PersistentSoundNotificationsCard(
-                            enabled = prefs.persistentRepeatNotificationsEnabled,
-                            repeatIntervalMinutes = prefs.notificationRepeatIntervalMinutes,
-                            onToggleEnabled = viewModel::setPersistentRepeatNotificationsEnabled,
-                            onSelectInterval = viewModel::setNotificationRepeatIntervalMinutes,
-                            onSendTest = { viewModel.triggerPersistentTestNotification(context) },
-                            onRequestNotificationPermission = { onGranted ->
-                                permissionController.requestNotificationPermission(onGranted)
-                            }
-                        )
-                    }
-
-                    item(key = "transition_reminders") {
-                        TransitionRemindersCard(
-                            enabled1730 = prefs.transition1730Enabled,
-                            enabled2230 = prefs.transition2230Enabled,
-                            onToggle1730 = viewModel::setTransition1730Enabled,
-                            onToggle2230 = viewModel::setTransition2230Enabled,
-                            onRequestNotificationPermission = { onGranted ->
-                                permissionController.requestNotificationPermission(onGranted)
-                            }
-                        )
-                    }
-
-                    item(key = "awareness_reminders") {
-                        AwarenessReminderPlannerCard(
-                            schedule = schedule,
-                            estimatedDailyCount = estimatedDailyCount,
-                            persistentEnabled = prefs.persistentRepeatNotificationsEnabled,
-                            onUpdateSchedule = viewModel::updateAwarenessSchedule,
-                            onApplyPresencePreset = viewModel::applyPresencePreset,
-                            onAddFixedSlot = viewModel::addFixedTimeSlot,
-                            onRemoveFixedSlot = viewModel::removeFixedTimeSlot
-                        )
-                    }
-
-                    item(key = "battery_section") {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                text = stringResource(R.string.settings_battery_section),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            BatteryChecklistCard(controller = permissionController)
-                        }
-                    }
+                item(key = "simple_label_data") {
+                    SimpleSettingsLabel(
+                        title = "Yedek ve veri",
+                        subtitle = "Verilerin yalnızca bu telefonda durur. Düzenli yedek al."
+                    )
                 }
-
-                SettingsSectionTab.DATA -> {
-                    item(key = "phone_backup_card") {
-                        PhoneBackupCard(
-                            autoBackupEnabled = prefs.autoBackupEnabled,
-                            lastBackupAtMillis = prefs.lastBackupAtMillis,
-                            localBackups = localBackups,
-                            isBusy = isBackupBusy,
-                            onToggleAutoBackup = viewModel::setAutoBackupEnabled,
-                            onCreateLocalBackupNow = viewModel::createLocalPhoneBackupNow,
-                            onExportToUri = viewModel::exportBackupToPhoneUri,
-                            onRestoreFromUri = viewModel::restoreFromPhoneUri,
-                            onRestoreFromLocal = viewModel::restoreFromLocalBackup,
-                            onDeleteLocal = viewModel::deleteLocalBackup,
-                            onShareError = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
-                        )
-                    }
-
-                    item(key = "archive_device_migration") {
-                        ArchiveDeviceMigrationCard(
-                            totalRecords = habitLogs.size + personalNotes.size + reflections.size + awarenessEntries.size,
-                            isBusy = isBackupBusy,
-                            mergeMode = importMergeMode,
-                            onExportAll = { viewModel.exportAllDataToExcel(context) },
-                            onOpenImportHub = openImportHub,
-                            onPickSaveTemplate = launchSafeSaveTemplate
-                        )
-                    }
-
-                    item(key = "sample_data_management") {
-                        SampleDataManagementCard(
-                            onLoadSampleData = viewModel::loadSampleDataNow,
-                            onRemoveSampleData = viewModel::removeSampleDataNow,
-                            onClearAllData = viewModel::clearAllUserDataNow
-                        )
-                    }
-
-                    if (prefs.advancedFeaturesEnabled) {
-                        item(key = "unified_data_viewer") {
-                            UnifiedDataHubCard(
-                                habitLogsCount = habitLogs.size,
-                                notesCount = personalNotes.size + reflections.size,
-                                awarenessCount = awarenessEntries.size,
-                                onOpenAllDataHub = onOpenAllDataHub,
-                                onOpenInsights = onOpenInsights
-                            )
-                        }
-                    }
-
+                item(key = "phone_backup_card") {
+                    PhoneBackupCard(
+                        autoBackupEnabled = prefs.autoBackupEnabled,
+                        lastBackupAtMillis = prefs.lastBackupAtMillis,
+                        localBackups = localBackups,
+                        isBusy = isBackupBusy,
+                        onToggleAutoBackup = viewModel::setAutoBackupEnabled,
+                        onCreateLocalBackupNow = viewModel::createLocalPhoneBackupNow,
+                        onExportToUri = viewModel::exportBackupToPhoneUri,
+                        onRestoreFromUri = viewModel::restoreFromPhoneUri,
+                        onRestoreFromLocal = viewModel::restoreFromLocalBackup,
+                        onDeleteLocal = viewModel::deleteLocalBackup,
+                        onShareError = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                    )
+                }
+                item(key = "archive_device_migration") {
+                    ArchiveDeviceMigrationCard(
+                        totalRecords = habitLogs.size + personalNotes.size + reflections.size + awarenessEntries.size,
+                        isBusy = isBackupBusy,
+                        mergeMode = importMergeMode,
+                        onExportAll = { viewModel.exportAllDataToExcel(context) },
+                        onOpenImportHub = openImportHub,
+                        onPickSaveTemplate = launchSafeSaveTemplate
+                    )
+                }
+                if (archivedHabits.isNotEmpty()) {
                     item(key = "archived_habits") {
                         ArchivedHabitsCard(
                             archivedHabits = archivedHabits,
@@ -534,13 +396,260 @@ fun SettingsScreen(
                             onDeleteHabitPermanently = viewModel::deleteArchivedHabitPermanently
                         )
                     }
+                }
 
-                    item(key = "clear_all_data") {
-                        ClearAllDataCard(
-                            onClearAllData = viewModel::clearAllUserDataNow
-                        )
+                item(key = "simple_label_security") { SimpleSettingsLabel("Güvenlik") }
+                item(key = "account_and_privacy") {
+                    AccountAndPrivacySection(
+                        loginEnabled = prefs.loginEnabled,
+                        loginUsername = prefs.loginUsername,
+                        loginPasswordHash = prefs.loginPasswordHash,
+                        screenPrivacyEnabled = prefs.screenPrivacyEnabled,
+                        onCreateLoginAccount = viewModel::setupLoginAccount,
+                        onLogout = viewModel::logoutSession,
+                        onChangePassword = viewModel::updateLoginPassword,
+                        onDisableLoginAccount = viewModel::disableLoginAccount,
+                        onToggleScreenPrivacy = viewModel::setScreenPrivacy,
+                        biometricUnlockEnabled = prefs.biometricUnlockEnabled,
+                        onToggleBiometricUnlock = viewModel::setBiometricUnlockEnabled,
+                        isLegacyPasswordLock = prefs.isLegacyPasswordLock,
+                        legacyLockPromptDismissed = prefs.legacyLockPromptDismissed,
+                        lockPinHash = prefs.lockPinHash,
+                        onSetupPinLock = viewModel::setupPinLock,
+                        onEnableBiometricLockOnly = viewModel::enableBiometricLockOnly,
+                        onDismissLegacyPrompt = viewModel::dismissLegacyLockPrompt
+                    )
+                }
+
+                item(key = "simple_label_more") {
+                    SimpleSettingsLabel(
+                        title = "Daha fazlası",
+                        subtitle = "Renk paletleri, farkındalık hatırlatmaları, kart düzenleri ve diğer araçlar."
+                    )
+                }
+                item(key = "advanced_features_toggle") {
+                    AdvancedFeaturesCard(
+                        enabled = prefs.advancedFeaturesEnabled,
+                        onToggle = viewModel::setAdvancedFeaturesEnabled
+                    )
+                }
+            } else {
+                // 4 Sekmeli Profesyonel Ayarlar Gezinme Cubugu
+                item(key = "section_tabs") {
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        SettingsSectionTab.entries.forEachIndexed { index, tab ->
+                            SegmentedButton(
+                                selected = activeTab == tab,
+                                onClick = { activeTab = tab },
+                                shape = SegmentedButtonDefaults.itemShape(
+                                    index = index,
+                                    count = SettingsSectionTab.entries.size
+                                ),
+                                icon = {},
+                                modifier = Modifier.testTag(tab.testTag)
+                            ) {
+                                Text(
+                                    text = tab.label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+
+                when (activeTab) {
+                    SettingsSectionTab.THEME -> {
+                        item(key = "theme_studio") {
+                            SettingsThemeStudioSection(
+                                preferences = prefs,
+                                onSelectThemeMode = viewModel::setThemePreference,
+                                onSelectPalette = viewModel::setColorPalette,
+                                onToggleDynamicColor = viewModel::setDynamicColor,
+                                onSelectLayout = viewModel::setHabitLayoutStyle,
+                                onSelectCardStyle = viewModel::setCardDesignStyle,
+                                onSelectVisualStyle = viewModel::setHabitVisualStyle
+                            )
+                        }
+
+                        item(key = "level_showcase_entry") {
+                            LevelShowcaseEntryCard(onOpenLevelShowcase = onOpenLevelShowcase)
+                        }
+
+                        item(key = "advanced_features_toggle") {
+                            AdvancedFeaturesCard(
+                                enabled = prefs.advancedFeaturesEnabled,
+                                onToggle = viewModel::setAdvancedFeaturesEnabled
+                            )
+                        }
                     }
 
+                    SettingsSectionTab.ACCOUNT -> {
+                        item(key = "personal_manifesto") {
+                            PersonalManifestoCard(
+                                manifestoText = prefs.personalManifesto,
+                                onSaveManifesto = viewModel::setPersonalManifesto
+                            )
+                        }
+
+                        item(key = "account_and_privacy") {
+                            AccountAndPrivacySection(
+                                loginEnabled = prefs.loginEnabled,
+                                loginUsername = prefs.loginUsername,
+                                loginPasswordHash = prefs.loginPasswordHash,
+                                screenPrivacyEnabled = prefs.screenPrivacyEnabled,
+                                onCreateLoginAccount = viewModel::setupLoginAccount,
+                                onLogout = viewModel::logoutSession,
+                                onChangePassword = viewModel::updateLoginPassword,
+                                onDisableLoginAccount = viewModel::disableLoginAccount,
+                                onToggleScreenPrivacy = viewModel::setScreenPrivacy,
+                                biometricUnlockEnabled = prefs.biometricUnlockEnabled,
+                                onToggleBiometricUnlock = viewModel::setBiometricUnlockEnabled,
+                                isLegacyPasswordLock = prefs.isLegacyPasswordLock,
+                                legacyLockPromptDismissed = prefs.legacyLockPromptDismissed,
+                                lockPinHash = prefs.lockPinHash,
+                                onSetupPinLock = viewModel::setupPinLock,
+                                onEnableBiometricLockOnly = viewModel::enableBiometricLockOnly,
+                                onDismissLegacyPrompt = viewModel::dismissLegacyLockPrompt
+                            )
+                        }
+                    }
+
+                    SettingsSectionTab.NOTIFICATIONS -> {
+                        item(key = "motivation_and_ethical_notifications") {
+                            MotivationAndEthicalNotificationsCard(
+                                celebrationsEnabled = prefs.celebrationsEnabled,
+                                weeklySummaryEnabled = prefs.weeklySummaryEnabled,
+                                smartEveningEnabled = prefs.smartEveningReminderEnabled,
+                                smartEveningMinute = prefs.smartEveningReminderMinute,
+                                onToggleCelebrations = viewModel::setCelebrationsEnabled,
+                                onToggleWeeklySummary = viewModel::setWeeklySummaryEnabled,
+                                onToggleSmartEvening = viewModel::setSmartEveningReminderEnabled,
+                                onSelectSmartEveningMinute = viewModel::setSmartEveningReminderMinute,
+                                onOpenWeeklySummary = onOpenWeeklySummary
+                            )
+                        }
+
+                        item(key = "default_snooze_duration") {
+                            DefaultSnoozeDurationCard(
+                                defaultSnoozeMinutes = prefs.defaultSnoozeMinutes,
+                                onSelectMinutes = viewModel::setDefaultSnoozeMinutes
+                            )
+                        }
+
+                        item(key = "persistent_sound_notifications") {
+                            PersistentSoundNotificationsCard(
+                                enabled = prefs.persistentRepeatNotificationsEnabled,
+                                repeatIntervalMinutes = prefs.notificationRepeatIntervalMinutes,
+                                onToggleEnabled = viewModel::setPersistentRepeatNotificationsEnabled,
+                                onSelectInterval = viewModel::setNotificationRepeatIntervalMinutes,
+                                onSendTest = { viewModel.triggerPersistentTestNotification(context) },
+                                onRequestNotificationPermission = { onGranted ->
+                                    permissionController.requestNotificationPermission(onGranted)
+                                }
+                            )
+                        }
+
+                        item(key = "transition_reminders") {
+                            TransitionRemindersCard(
+                                enabled1730 = prefs.transition1730Enabled,
+                                enabled2230 = prefs.transition2230Enabled,
+                                onToggle1730 = viewModel::setTransition1730Enabled,
+                                onToggle2230 = viewModel::setTransition2230Enabled,
+                                onRequestNotificationPermission = { onGranted ->
+                                    permissionController.requestNotificationPermission(onGranted)
+                                }
+                            )
+                        }
+
+                        item(key = "awareness_reminders") {
+                            AwarenessReminderPlannerCard(
+                                schedule = schedule,
+                                estimatedDailyCount = estimatedDailyCount,
+                                persistentEnabled = prefs.persistentRepeatNotificationsEnabled,
+                                onUpdateSchedule = viewModel::updateAwarenessSchedule,
+                                onApplyPresencePreset = viewModel::applyPresencePreset,
+                                onAddFixedSlot = viewModel::addFixedTimeSlot,
+                                onRemoveFixedSlot = viewModel::removeFixedTimeSlot
+                            )
+                        }
+
+                        item(key = "battery_section") {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    text = stringResource(R.string.settings_battery_section),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                BatteryChecklistCard(controller = permissionController)
+                            }
+                        }
+                    }
+
+                    SettingsSectionTab.DATA -> {
+                        item(key = "phone_backup_card") {
+                            PhoneBackupCard(
+                                autoBackupEnabled = prefs.autoBackupEnabled,
+                                lastBackupAtMillis = prefs.lastBackupAtMillis,
+                                localBackups = localBackups,
+                                isBusy = isBackupBusy,
+                                onToggleAutoBackup = viewModel::setAutoBackupEnabled,
+                                onCreateLocalBackupNow = viewModel::createLocalPhoneBackupNow,
+                                onExportToUri = viewModel::exportBackupToPhoneUri,
+                                onRestoreFromUri = viewModel::restoreFromPhoneUri,
+                                onRestoreFromLocal = viewModel::restoreFromLocalBackup,
+                                onDeleteLocal = viewModel::deleteLocalBackup,
+                                onShareError = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                            )
+                        }
+
+                        item(key = "archive_device_migration") {
+                            ArchiveDeviceMigrationCard(
+                                totalRecords = habitLogs.size + personalNotes.size + reflections.size + awarenessEntries.size,
+                                isBusy = isBackupBusy,
+                                mergeMode = importMergeMode,
+                                onExportAll = { viewModel.exportAllDataToExcel(context) },
+                                onOpenImportHub = openImportHub,
+                                onPickSaveTemplate = launchSafeSaveTemplate
+                            )
+                        }
+
+                        item(key = "sample_data_management") {
+                            SampleDataManagementCard(
+                                onLoadSampleData = viewModel::loadSampleDataNow,
+                                onRemoveSampleData = viewModel::removeSampleDataNow,
+                                onClearAllData = viewModel::clearAllUserDataNow
+                            )
+                        }
+
+                        if (prefs.advancedFeaturesEnabled) {
+                            item(key = "unified_data_viewer") {
+                                UnifiedDataHubCard(
+                                    habitLogsCount = habitLogs.size,
+                                    notesCount = personalNotes.size + reflections.size,
+                                    awarenessCount = awarenessEntries.size,
+                                    onOpenAllDataHub = onOpenAllDataHub,
+                                    onOpenInsights = onOpenInsights
+                                )
+                            }
+                        }
+
+                        item(key = "archived_habits") {
+                            ArchivedHabitsCard(
+                                archivedHabits = archivedHabits,
+                                onRestoreHabit = viewModel::restoreArchivedHabit,
+                                onDeleteHabitPermanently = viewModel::deleteArchivedHabitPermanently
+                            )
+                        }
+
+                        item(key = "clear_all_data") {
+                            ClearAllDataCard(
+                                onClearAllData = viewModel::clearAllUserDataNow
+                            )
+                        }
+
+                    }
                 }
             }
 
@@ -1683,4 +1792,28 @@ private fun parseHourMinute(raw: String): Int? {
     val m = parts[1].toIntOrNull() ?: return null
     if (h !in 0..23 || m !in 0..59) return null
     return h * 60 + m
+}
+
+
+@Composable
+private fun SimpleSettingsLabel(title: String, subtitle: String? = null) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 4.dp, top = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold
+        )
+        if (subtitle != null) {
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
 }

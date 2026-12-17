@@ -562,6 +562,7 @@ fun TodayScreen(
                                         },
                                         onOpenQuickModal = { item -> quickCheckInHabitId = item.habit.id },
                                         onOpenDetail = { item -> onOpenHabitDetail(item.habit.id) },
+                                        onOpenLevel = { item -> masteryPreviewHabitId = item.habit.id },
                                         modifier = Modifier.animateItem()
                                     )
                                 }

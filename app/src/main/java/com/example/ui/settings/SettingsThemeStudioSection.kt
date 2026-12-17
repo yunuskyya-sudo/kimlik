@@ -105,11 +105,11 @@ fun SettingsThemeStudioSection(
             ) {
                 SectionHeaderRow(
                     icon = Icons.Rounded.Palette,
-                    title = if (preferences.advancedFeaturesEnabled) "Renk Atmosferi & Işık Modu" else "Görünüm · Işık Modu",
+                    title = if (preferences.advancedFeaturesEnabled) "Renk Atmosferi & Işık Modu" else "Tema",
                     subtitle = if (preferences.advancedFeaturesEnabled) {
                         "Global kontrast dengeli temalar tek dokunuşla uygulanır"
                     } else {
-                        "Sistem açık ve koyu temasına uyumlu tek sade palet"
+                        "Telefonunla aynı, açık ya da koyu"
                     }
                 )
 
@@ -194,11 +194,13 @@ fun SettingsThemeStudioSection(
         }
 
         // 2b. Seviye gorsel tarzi (her zaman gorunur - 5 yatay kart + canli Sv.5 Kimlik mini onizleme)
-        HabitVisualStylePickerCard(
-            selectedStyle = preferences.habitVisualStyle,
-            cardDesignStyle = preferences.cardDesignStyle,
-            onSelectStyle = onSelectVisualStyle
-        )
+        if (preferences.advancedFeaturesEnabled) {
+            HabitVisualStylePickerCard(
+                selectedStyle = preferences.habitVisualStyle,
+                cardDesignStyle = preferences.cardDesignStyle,
+                onSelectStyle = onSelectVisualStyle
+            )
+        }
 
         if (preferences.advancedFeaturesEnabled) {
             // 3. Aliskanlik Ekran Duzeni & Kart Yuzey Stili
