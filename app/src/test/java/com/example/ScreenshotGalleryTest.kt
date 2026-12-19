@@ -1,0 +1,212 @@
+package com.example
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.dp
+import com.example.data.local.HabitLogStatus
+import com.example.data.local.HabitType
+import com.example.data.local.entity.HabitEntity
+import com.example.data.preferences.AppColorPalette
+import com.example.data.preferences.HabitVisualStyle
+import com.example.data.preferences.LevelEffectsMode
+import com.example.data.preferences.ThemePreference
+import com.example.data.preferences.UserPreferences
+import com.example.domain.model.GoldilocksSuggestion
+import com.example.domain.model.HabitDashboardItem
+import com.example.domain.model.HabitMasteryInfo
+import com.example.domain.model.HabitMasteryTier
+import com.example.ui.settings.AppearanceContent
+import com.example.ui.theme.KimlikIzTheme
+import com.example.ui.today.CalmCompletedSection
+import com.example.ui.today.CalmHabitGroupCard
+import com.example.ui.today.CalmTodaySummaryCard
+import com.example.ui.today.buildCalmGroups
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.io.FileOutputStream
+
+/**
+ * Ekran goruntusu galerisi: uygulamanin gercek bilesenlerini ornek veriyle cizer ve
+ * build/screenshots/ altina PNG olarak kaydeder. CI bu dosyalari "screenshots" dalina koyar.
+ * Testler hicbir sey dogrulamaz; yalnizca goruntu uretir.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34])
+class ScreenshotGalleryTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private fun save(name: String) {
+        composeRule.waitForIdle()
+        val bitmap = composeRule.onRoot().captureToImage().asAndroidBitmap()
+        val dir = File("build/screenshots").apply { mkdirs() }
+        FileOutputStream(File(dir, "$name.png")).use { out ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+        }
+    }
+
+    private fun item(
+        id: Long,
+        title: String,
+        tier: HabitMasteryTier,
+        next: HabitMasteryTier?,
+        progress: Float,
+        streak: Int,
+        minute: Int?,
+        type: HabitType = HabitType.GOOD,
+        target: Double? = null,
+        status: HabitLogStatus? = null,
+        value: Double? = null
+    ) = HabitDashboardItem(
+        habit = HabitEntity(id = id, title = title, type = type, targetValue = target, targetUnit = if (target != null) "dal" else ""),
+        identity = null,
+        stack = null,
+        stages = emptyList(),
+        todayStatus = status,
+        todayMeasuredValue = value,
+        activeStreakDays = streak,
+        isInRecoveryMode = false,
+        goldilocksSuggestion = GoldilocksSuggestion.NONE,
+        chainCells = emptyList(),
+        totalAvoidanceDays = 0,
+        mastery = HabitMasteryInfo(
+            tier = tier,
+            nextTier = next,
+            accumulatedDays = streak.toDouble(),
+            activeStreakDays = streak,
+            recent28RatePercent = 60,
+            progressToNext = progress
+        ),
+        reminderEnabled = minute != null,
+        reminderMinutes = listOfNotNull(minute)
+    )
+
+    private val sampleHabits by lazy {
+        listOf(
+            item(1, "Meditasyon", HabitMasteryTier.SPROUT, HabitMasteryTier.ROOT, 0.6f, 4, 7 * 60 + 15, status = HabitLogStatus.FULL),
+            item(2, "Kendini sevmek", HabitMasteryTier.ROOT, HabitMasteryTier.TRUNK, 0.45f, 9, 7 * 60 + 30, status = HabitLogStatus.FULL),
+            item(3, "Diksiyon", HabitMasteryTier.SEED, HabitMasteryTier.SPROUT, 0.66f, 2, 8 * 60 + 30),
+            item(4, "Sigara", HabitMasteryTier.TRUNK, HabitMasteryTier.IDENTITY, 0.36f, 24, 9 * 60, type = HabitType.BAD, target = 10.0, value = 6.0),
+            item(5, "Hareket", HabitMasteryTier.ROOT, HabitMasteryTier.TRUNK, 0.43f, 9, 17 * 60 + 30),
+            item(6, "Eğlence ekranı", HabitMasteryTier.SPROUT, HabitMasteryTier.ROOT, 0.7f, 5, 20 * 60, status = HabitLogStatus.FULL),
+            item(7, "Kitap", HabitMasteryTier.SPROUT, HabitMasteryTier.ROOT, 0.57f, 4, 20 * 60 + 30),
+            item(8, "Akşam kapanışı", HabitMasteryTier.SEED, HabitMasteryTier.SPROUT, 0.2f, 0, 21 * 60 + 30, status = HabitLogStatus.SKIPPED),
+            item(9, "Uyku", HabitMasteryTier.SEED, HabitMasteryTier.SPROUT, 0.33f, 1, 22 * 60),
+            item(10, "MSP", HabitMasteryTier.IDENTITY, null, 1f, 70, 22 * 60 + 45)
+        )
+    }
+
+    @Composable
+    private fun TodayMock(style: HabitVisualStyle, effects: LevelEffectsMode) {
+        val (groups, done) = buildCalmGroups(sampleHabits)
+        Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                CalmTodaySummaryCard(
+                    completedCount = 3,
+                    totalCount = 10,
+                    nextLine = "Sıradaki · 17:30 Hareket",
+                    stageRoman = "II",
+                    stageTitle = "Uyanan",
+                    stageProgress = 0.4f,
+                    stageEtaText = "Gözlemci · 20 gün",
+                    onOpenRoadmap = {}
+                )
+                groups.forEach { g ->
+                    CalmHabitGroupCard(
+                        group = g,
+                        visualStyle = style,
+                        onToggle = {},
+                        onSetCounterValue = { _, _ -> },
+                        onOpenQuickModal = {},
+                        onOpenDetail = {},
+                        levelEffects = effects
+                    )
+                }
+                CalmCompletedSection(
+                    items = done,
+                    expanded = false,
+                    onToggleExpanded = {},
+                    onUndo = {},
+                    visualStyle = style
+                )
+            }
+        }
+    }
+
+    private fun today(name: String, theme: ThemePreference, palette: AppColorPalette, style: HabitVisualStyle = HabitVisualStyle.TREE) {
+        composeRule.setContent {
+            KimlikIzTheme(themePreference = theme, colorPalette = palette) {
+                TodayMock(style, LevelEffectsMode.SUBTLE)
+            }
+        }
+        save(name)
+    }
+
+    private fun appearance(name: String, theme: ThemePreference, palette: AppColorPalette) {
+        val prefs = UserPreferences(themePreference = theme, colorPalette = palette)
+        composeRule.setContent {
+            KimlikIzTheme(themePreference = theme, colorPalette = palette) {
+                Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+                    AppearanceContent(
+                        prefs = prefs,
+                        systemMotionAllowed = true,
+                        onNavigateBack = {},
+                        onReset = {},
+                        onSelectTheme = {},
+                        onSelectPalette = {},
+                        onToggleDynamicColor = {},
+                        onSelectVisualStyle = {},
+                        onSelectLevelEffects = {},
+                        onToggleHaptics = {}
+                    )
+                }
+            }
+        }
+        save(name)
+    }
+
+    @Test
+    @Config(qualifiers = "w400dp-h1240dp-xhdpi")
+    fun bugun_koyu() = today("01_bugun_koyu", ThemePreference.DARK, AppColorPalette.GLOBAL_SLATE)
+
+    @Test
+    @Config(qualifiers = "w400dp-h1240dp-xhdpi")
+    fun bugun_acik() = today("02_bugun_acik", ThemePreference.LIGHT, AppColorPalette.GLOBAL_SLATE)
+
+    @Test
+    @Config(qualifiers = "w400dp-h880dp-xhdpi")
+    fun gorunum_koyu() = appearance("03_gorunum_koyu", ThemePreference.DARK, AppColorPalette.GLOBAL_SLATE)
+
+    @Test
+    @Config(qualifiers = "w400dp-h880dp-xhdpi")
+    fun gorunum_acik() = appearance("04_gorunum_acik", ThemePreference.LIGHT, AppColorPalette.GLOBAL_SLATE)
+
+    @Test
+    @Config(qualifiers = "w400dp-h1240dp-xhdpi")
+    fun bugun_zumrut_zirve_koyu() =
+        today("05_bugun_zumrut_zirve_koyu", ThemePreference.DARK, AppColorPalette.EMERALD_FOREST, HabitVisualStyle.SUMMIT)
+}

@@ -67,6 +67,7 @@ import com.example.data.preferences.AppColorPalette
 import com.example.data.preferences.HabitVisualStyle
 import com.example.data.preferences.LevelEffectsMode
 import com.example.data.preferences.ThemePreference
+import com.example.data.preferences.UserPreferences
 import com.example.domain.model.HabitMasteryTier
 import com.example.ui.components.HabitTierEmblemIcon
 import com.example.ui.components.MotionAndColorUtils
@@ -85,9 +86,37 @@ fun AppearanceScreen(
     onNavigateBack: () -> Unit
 ) {
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
-    val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
     val systemMotionAllowed = remember { MotionAndColorUtils.isSystemAnimationAllowed(context) }
+    AppearanceContent(
+        prefs = prefs,
+        systemMotionAllowed = systemMotionAllowed,
+        onNavigateBack = onNavigateBack,
+        onReset = viewModel::resetAppearanceDefaults,
+        onSelectTheme = viewModel::setThemePreference,
+        onSelectPalette = viewModel::setColorPalette,
+        onToggleDynamicColor = viewModel::setDynamicColor,
+        onSelectVisualStyle = viewModel::setHabitVisualStyle,
+        onSelectLevelEffects = viewModel::setLevelEffects,
+        onToggleHaptics = viewModel::setHapticFeedbackEnabled
+    )
+}
+
+/** Durumsuz icerik: ekran goruntusu testleri ve onizleme icin dogrudan cagrilabilir. */
+@Composable
+fun AppearanceContent(
+    prefs: UserPreferences,
+    systemMotionAllowed: Boolean,
+    onNavigateBack: () -> Unit,
+    onReset: () -> Unit,
+    onSelectTheme: (ThemePreference) -> Unit,
+    onSelectPalette: (AppColorPalette) -> Unit,
+    onToggleDynamicColor: (Boolean) -> Unit,
+    onSelectVisualStyle: (HabitVisualStyle) -> Unit,
+    onSelectLevelEffects: (LevelEffectsMode) -> Unit,
+    onToggleHaptics: (Boolean) -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
 
     // Onizleme durumu (yalnizca bellekte)
     val previewDone = remember { mutableStateMapOf(0 to false, 1 to true, 3 to false) }
@@ -117,7 +146,7 @@ fun AppearanceScreen(
                 modifier = Modifier.weight(1f)
             )
             TextButton(
-                onClick = viewModel::resetAppearanceDefaults,
+                onClick = onReset,
                 modifier = Modifier.testTag("appearance_reset_btn")
             ) { Text("Varsayılan") }
         }
@@ -214,7 +243,7 @@ fun AppearanceScreen(
                         modes.forEachIndexed { index, (mode, label, icon) ->
                             SegmentedButton(
                                 selected = prefs.themePreference == mode,
-                                onClick = { viewModel.setThemePreference(mode) },
+                                onClick = { onSelectTheme(mode) },
                                 shape = SegmentedButtonDefaults.itemShape(index = index, count = modes.size),
                                 icon = { Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
                                 modifier = Modifier.testTag("appearance_theme_${mode.name.lowercase()}")
@@ -238,8 +267,8 @@ fun AppearanceScreen(
                                 palette = palette,
                                 selected = !prefs.dynamicColorEnabled && prefs.colorPalette == palette,
                                 onClick = {
-                                    if (prefs.dynamicColorEnabled) viewModel.setDynamicColor(false)
-                                    viewModel.setColorPalette(palette)
+                                    if (prefs.dynamicColorEnabled) onToggleDynamicColor(false)
+                                    onSelectPalette(palette)
                                 }
                             )
                         }
@@ -249,7 +278,7 @@ fun AppearanceScreen(
                             title = "Duvar kağıdına uy",
                             subtitle = "Renkler telefonunun duvar kağıdından alınır",
                             checked = prefs.dynamicColorEnabled,
-                            onCheckedChange = viewModel::setDynamicColor,
+                            onCheckedChange = onToggleDynamicColor,
                             testTag = "appearance_dynamic_color"
                         )
                     }
@@ -269,7 +298,7 @@ fun AppearanceScreen(
                             VisualStyleChip(
                                 style = style,
                                 selected = prefs.habitVisualStyle == style,
-                                onClick = { viewModel.setHabitVisualStyle(style) }
+                                onClick = { onSelectVisualStyle(style) }
                             )
                         }
                     }
@@ -296,7 +325,7 @@ fun AppearanceScreen(
                                         .selectable(
                                             selected = prefs.levelEffects == mode,
                                             role = Role.RadioButton,
-                                            onClick = { viewModel.setLevelEffects(mode) }
+                                            onClick = { onSelectLevelEffects(mode) }
                                         )
                                         .padding(horizontal = 12.dp)
                                         .testTag("appearance_effects_${mode.name.lowercase()}"),
@@ -325,7 +354,7 @@ fun AppearanceScreen(
                         title = "Titreşim",
                         subtitle = "İşaretlerken kısa bir titreşim",
                         checked = prefs.hapticFeedbackEnabled,
-                        onCheckedChange = viewModel::setHapticFeedbackEnabled,
+                        onCheckedChange = onToggleHaptics,
                         testTag = "appearance_haptics"
                     )
                 }
