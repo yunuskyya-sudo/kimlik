@@ -17,6 +17,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.example.data.preferences.LevelEffectsMode
 import com.example.ui.components.rememberAnimationsAllowed
+import com.example.ui.components.contentColorOn
+import androidx.compose.ui.graphics.compositeOver
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -463,10 +465,11 @@ fun CalmHabitRowContent(
     onOpenQuickModal: () -> Unit,
     onOpenDetail: () -> Unit,
     onOpenLevel: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    tint: Color? = null
 ) {
     val cs = MaterialTheme.colorScheme
-    val accent = tierAccent(tier)
+    val accent = tint ?: tierAccent(tier)
     val motionAllowed = rememberAnimationsAllowed()
     val vivid = levelEffects == LevelEffectsMode.VIVID && motionAllowed
 
@@ -500,7 +503,8 @@ fun CalmHabitRowContent(
                 tier = tier,
                 progress = levelProgress,
                 visualStyle = visualStyle,
-                vivid = vivid
+                vivid = vivid,
+                tint = tint
             )
         }
 
@@ -547,7 +551,8 @@ fun CalmHabitRowContent(
                 isBad = isBad,
                 tierLevel = tier.level,
                 levelEffects = if (motionAllowed) levelEffects else LevelEffectsMode.OFF,
-                onClick = onToggle
+                onClick = onToggle,
+                tint = tint
             )
         }
     }
@@ -558,17 +563,21 @@ private fun CalmTierEmblem(
     tier: HabitMasteryTier,
     progress: Float,
     visualStyle: HabitVisualStyle,
-    vivid: Boolean = false
+    vivid: Boolean = false,
+    tint: Color? = null
 ) {
     val cs = MaterialTheme.colorScheme
-    val ringColor = if (tier.level == 5) cs.tertiary else cs.primary
+    val ringColor = tint ?: if (tier.level == 5) cs.tertiary else cs.primary
     val track = cs.outlineVariant.copy(alpha = 0.45f)
-    val innerBg = when (tier.level) {
+    // Alisanliga ozel renk: seviye arttikca zemin tonu koyulasir (Tohum %12 ... Kimlik %32)
+    val innerBg = if (tint != null) {
+        tint.copy(alpha = 0.10f + 0.055f * tier.level).compositeOver(cs.surfaceContainerLow)
+    } else when (tier.level) {
         1 -> cs.surfaceContainerHigh
         5 -> cs.tertiaryContainer
         else -> cs.primaryContainer.copy(alpha = 0.55f)
     }
-    val iconColor = when (tier.level) {
+    val iconColor = tint ?: when (tier.level) {
         1 -> cs.onSurfaceVariant
         5 -> cs.onTertiaryContainer
         else -> cs.onPrimaryContainer
@@ -643,9 +652,12 @@ private fun CalmCheckButton(
     isBad: Boolean,
     tierLevel: Int,
     levelEffects: LevelEffectsMode,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    tint: Color? = null
 ) {
     val cs = MaterialTheme.colorScheme
+    val fill = tint ?: cs.primary
+    val onFill = if (tint != null) contentColorOn(tint) else cs.onPrimary
     val label = when {
         isDone -> "$title işaretini kaldır"
         isBad -> "$title korundu olarak işaretle"
@@ -661,7 +673,7 @@ private fun CalmCheckButton(
     val sparkCount = if (levelEffects == LevelEffectsMode.VIVID) {
         when (tierLevel) { 1 -> 4; 2 -> 6; 3 -> 8; 4 -> 10; else -> 14 }
     } else 0
-    val sparkColor = if (tierLevel == 5) cs.tertiary else cs.primary
+    val sparkColor = tint ?: if (tierLevel == 5) cs.tertiary else cs.primary
 
     Box(modifier = Modifier.size(44.dp), contentAlignment = Alignment.Center) {
         if (sparkCount > 0 && burstKey > 0) {
@@ -673,11 +685,12 @@ private fun CalmCheckButton(
             modifier = Modifier
                 .size(44.dp)
                 .clip(CircleShape)
-                .background(if (isDone) cs.primary else Color.Transparent)
+                .background(if (isDone) fill else Color.Transparent)
                 .border(
                     width = 2.dp,
                     color = when {
-                        isDone -> cs.primary
+                        isDone -> fill
+                        tint != null && !isSkipped -> tint.copy(alpha = 0.55f)
                         isSkipped -> cs.error.copy(alpha = 0.7f)
                         else -> cs.outline.copy(alpha = 0.7f)
                     },
@@ -689,7 +702,7 @@ private fun CalmCheckButton(
         ) {
             if (levelEffects == LevelEffectsMode.OFF) {
                 if (isDone) {
-                    Icon(Icons.Rounded.Check, contentDescription = null, tint = cs.onPrimary, modifier = Modifier.size(22.dp))
+                    Icon(Icons.Rounded.Check, contentDescription = null, tint = onFill, modifier = Modifier.size(22.dp))
                 }
             } else {
                 AnimatedVisibility(
@@ -703,7 +716,7 @@ private fun CalmCheckButton(
                     Icon(
                         imageVector = Icons.Rounded.Check,
                         contentDescription = null,
-                        tint = cs.onPrimary,
+                        tint = onFill,
                         modifier = Modifier.size(22.dp)
                     )
                 }

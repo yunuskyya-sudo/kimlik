@@ -28,6 +28,11 @@ import com.example.domain.model.HabitMasteryTier
 import com.example.ui.settings.AppearanceContent
 import com.example.ui.theme.KimlikIzTheme
 import com.example.ui.today.CalmCompletedSection
+import com.example.ui.today.CalmGroupSurface
+import com.example.ui.today.CalmHabitRowContent
+import com.example.ui.components.HabitColor
+import com.example.ui.components.HabitColorPickerRow
+import com.example.ui.components.resolve
 import com.example.ui.today.CalmHabitGroupCard
 import com.example.ui.today.CalmTodaySummaryCard
 import com.example.ui.today.buildCalmGroups
@@ -191,6 +196,72 @@ class ScreenshotGalleryTest {
         }
         save(name)
     }
+
+    private data class ColorRow(
+        val title: String, val tier: HabitMasteryTier, val progress: Float, val detail: String,
+        val color: HabitColor, val done: Boolean = false, val counter: Boolean = false
+    )
+
+    private val colorRows = listOf(
+        ColorRow("Meditasyon", HabitMasteryTier.SPROUT, 0.6f, "4 gün · 07:15", HabitColor.TEAL, done = true),
+        ColorRow("Kendini sevmek", HabitMasteryTier.IDENTITY, 1f, "70 gün · 07:30", HabitColor.PINK),
+        ColorRow("Diksiyon", HabitMasteryTier.SEED, 0.66f, "2 gün · 08:30", HabitColor.PURPLE),
+        ColorRow("Sigara", HabitMasteryTier.TRUNK, 0.36f, "24 gün · sınır 10", HabitColor.RED, counter = true),
+        ColorRow("Hareket", HabitMasteryTier.ROOT, 0.43f, "9 gün · 17:30", HabitColor.GREEN, done = true),
+        ColorRow("Eğlence ekranı", HabitMasteryTier.SPROUT, 0.7f, "5 gün · 20:00", HabitColor.ORANGE),
+        ColorRow("Kitap", HabitMasteryTier.ROOT, 0.57f, "12 gün · 20:30", HabitColor.AMBER),
+        ColorRow("Uyku", HabitMasteryTier.SEED, 0.33f, "1 gün · 22:00", HabitColor.INDIGO),
+        ColorRow("Bakım rutini", HabitMasteryTier.TRUNK, 0.2f, "30 gün · 22:30", HabitColor.BLUE, done = true),
+        ColorRow("MSP", HabitMasteryTier.IDENTITY, 1f, "70 gün · 22:45", HabitColor.SLATE)
+    )
+
+    @Composable
+    private fun ColorsMock() {
+        Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                androidx.compose.material3.Text(
+                    "Alışkanlık rengi",
+                    style = MaterialTheme.typography.titleMedium
+                )
+                HabitColorPickerRow(selected = HabitColor.PINK, onSelect = {})
+                CalmGroupSurface {
+                    colorRows.forEachIndexed { i, r ->
+                        if (i > 0) androidx.compose.material3.HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                        )
+                        CalmHabitRowContent(
+                            title = r.title, tier = r.tier, levelProgress = r.progress, detail = r.detail,
+                            isCounter = r.counter, counterValue = 6.0, counterTarget = 10.0,
+                            isDone = r.done, isSkipped = false, isBad = r.counter,
+                            visualStyle = HabitVisualStyle.TREE, levelEffects = LevelEffectsMode.SUBTLE,
+                            onToggle = {}, onSetCounterValue = {}, onOpenQuickModal = {}, onOpenDetail = {}, onOpenLevel = {},
+                            tint = r.color.resolve()
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun colors(name: String, theme: ThemePreference) {
+        composeRule.setContent {
+            KimlikIzTheme(themePreference = theme, colorPalette = AppColorPalette.GLOBAL_SLATE) { ColorsMock() }
+        }
+        save(name)
+    }
+
+    @Test
+    @Config(qualifiers = "w400dp-h980dp-xhdpi")
+    fun renkler_koyu() = colors("06_renkler_koyu", ThemePreference.DARK)
+
+    @Test
+    @Config(qualifiers = "w400dp-h980dp-xhdpi")
+    fun renkler_acik() = colors("07_renkler_acik", ThemePreference.LIGHT)
 
     @Test
     @Config(qualifiers = "w400dp-h1240dp-xhdpi")
