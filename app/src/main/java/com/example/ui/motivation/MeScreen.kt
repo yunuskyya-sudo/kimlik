@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material3.AlertDialog
@@ -103,7 +104,8 @@ fun MeScreen(
     onOpenInsights: () -> Unit,
     onOpenAllDataHub: () -> Unit,
     modifier: Modifier = Modifier,
-    onOpenSettingsTab: (SettingsSectionTab) -> Unit = { onOpenSettings() }
+    onOpenSettingsTab: (SettingsSectionTab) -> Unit = { onOpenSettings() },
+    onOpenAppearance: () -> Unit = {}
 ) {
     val state by todayViewModel.uiState.collectAsStateWithLifecycle()
     val rewardVaultEntries by todayViewModel.rewardVaultEntries.collectAsStateWithLifecycle()
@@ -651,9 +653,17 @@ fun MeScreen(
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         MeSettingsListRow(
+                            icon = Icons.Rounded.Palette,
+                            title = "Görünüm",
+                            subtitle = "Tema, renk, seviye simgeleri ve animasyonlar",
+                            onClick = onOpenAppearance,
+                            testTag = "me_open_appearance_btn"
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                        MeSettingsListRow(
                             icon = Icons.Rounded.Settings,
                             title = "Ayarlar",
-                            subtitle = "Tema, görünüm ve gelişmiş seçenekler",
+                            subtitle = "Bildirimler, yedek, güvenlik ve diğer seçenekler",
                             onClick = { onOpenSettingsTab(SettingsSectionTab.THEME) },
                             testTag = "me_open_settings_btn"
                         )

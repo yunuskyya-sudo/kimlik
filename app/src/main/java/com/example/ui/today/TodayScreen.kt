@@ -1,5 +1,6 @@
 package com.example.ui.today
 
+import kotlinx.coroutines.launch
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
@@ -161,6 +162,8 @@ fun TodayScreen(
     var masteryPreviewHabitId by remember { mutableStateOf<Long?>(null) }
     var isReorderMode by remember { mutableStateOf(false) }
     var showCalmCompleted by remember { mutableStateOf(false) }
+    var calmRecentlyDoneIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    val calmScope = androidx.compose.runtime.rememberCoroutineScope()
     // Sade Bugun duzeni: varsayilan (DIRECT_INPUT) yerlesimde ozet kart + saat gruplari kullanilir
     val calmLayout = (if (advanced) state.preferences.habitLayoutStyle else HabitLayoutStyle.DIRECT_INPUT) == HabitLayoutStyle.DIRECT_INPUT
 
@@ -545,24 +548,38 @@ fun TodayScreen(
                         val effectiveLayoutStyle = if (advanced) state.preferences.habitLayoutStyle else HabitLayoutStyle.DIRECT_INPUT
                         when (effectiveLayoutStyle) {
                         HabitLayoutStyle.DIRECT_INPUT -> {
-                            val (calmGroups, calmDone) = buildCalmGroups(state.habits)
+                            val (calmGroups, calmDone) = buildCalmGroups(state.habits, calmRecentlyDoneIds)
                             calmGroups.forEach { group ->
                                 item(key = "calm_group_${group.part.name}") {
                                     CalmHabitGroupCard(
                                         group = group,
                                         visualStyle = state.preferences.habitVisualStyle,
                                         onToggle = { item ->
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            if (state.preferences.hapticFeedbackEnabled) {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            }
                                             val status = if (item.habit.type == HabitType.BAD) HabitLogStatus.AVOIDED else HabitLogStatus.FULL
+                                            val willBeDone = !isCalmDone(item)
                                             viewModel.toggleHabit(item, status)
+                                            if (willBeDone) {
+                                                val id = item.habit.id
+                                                calmRecentlyDoneIds = calmRecentlyDoneIds + id
+                                                calmScope.launch {
+                                                    kotlinx.coroutines.delay(1100)
+                                                    calmRecentlyDoneIds = calmRecentlyDoneIds - id
+                                                }
+                                            }
                                         },
                                         onSetCounterValue = { item, newVal ->
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            if (state.preferences.hapticFeedbackEnabled) {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            }
                                             viewModel.saveTodayNumericValue(item, newVal)
                                         },
                                         onOpenQuickModal = { item -> quickCheckInHabitId = item.habit.id },
                                         onOpenDetail = { item -> onOpenHabitDetail(item.habit.id) },
                                         onOpenLevel = { item -> masteryPreviewHabitId = item.habit.id },
+                                        levelEffects = state.preferences.levelEffects,
                                         modifier = Modifier.animateItem()
                                     )
                                 }

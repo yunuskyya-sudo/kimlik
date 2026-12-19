@@ -1,6 +1,25 @@
 package com.example.ui.today
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.example.data.preferences.LevelEffectsMode
+import com.example.ui.components.rememberAnimationsAllowed
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -112,9 +131,16 @@ data class CalmHabitGroup(
     val items: List<HabitDashboardItem>
 )
 
-fun buildCalmGroups(habits: List<HabitDashboardItem>): Pair<List<CalmHabitGroup>, List<HabitDashboardItem>> {
-    val open = habits.filterNot { isCalmDone(it) }
-    val done = habits.filter { isCalmDone(it) }
+/**
+ * @param keepOpenIds az once isaretlenen alisanliklar: onay animasyonu gorunsun diye
+ * kisa bir sure grubunda kalir, sonra Tamamlananlar'a iner.
+ */
+fun buildCalmGroups(
+    habits: List<HabitDashboardItem>,
+    keepOpenIds: Set<Long> = emptySet()
+): Pair<List<CalmHabitGroup>, List<HabitDashboardItem>> {
+    val open = habits.filter { !isCalmDone(it) || it.habit.id in keepOpenIds }
+    val done = habits.filter { isCalmDone(it) && it.habit.id !in keepOpenIds }
     val groups = CalmDayPart.values().mapNotNull { part ->
         val inPart = open.filter { calmDayPartOf(it) == part }
             .sortedBy { it.effectiveReminderMinutes.minOrNull() ?: Int.MAX_VALUE }
@@ -295,7 +321,8 @@ fun CalmHabitGroupCard(
     onOpenQuickModal: (HabitDashboardItem) -> Unit,
     onOpenDetail: (HabitDashboardItem) -> Unit,
     modifier: Modifier = Modifier,
-    onOpenLevel: (HabitDashboardItem) -> Unit = {}
+    onOpenLevel: (HabitDashboardItem) -> Unit = {},
+    levelEffects: LevelEffectsMode = LevelEffectsMode.SUBTLE
 ) {
     val cs = MaterialTheme.colorScheme
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -318,31 +345,40 @@ fun CalmHabitGroupCard(
                 color = cs.onSurfaceVariant.copy(alpha = 0.8f)
             )
         }
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = cs.surfaceContainerLow,
-            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("calm_group_${group.part.name}")
-        ) {
-            Column {
-                group.items.forEachIndexed { index, item ->
-                    if (index > 0) {
-                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
-                    }
-                    CalmHabitRow(
-                        item = item,
-                        visualStyle = visualStyle,
-                        onToggle = { onToggle(item) },
-                        onSetCounterValue = { v -> onSetCounterValue(item, v) },
-                        onOpenQuickModal = { onOpenQuickModal(item) },
-                        onOpenDetail = { onOpenDetail(item) },
-                        onOpenLevel = { onOpenLevel(item) }
-                    )
+        CalmGroupSurface(modifier = Modifier.testTag("calm_group_${group.part.name}")) {
+            group.items.forEachIndexed { index, item ->
+                if (index > 0) {
+                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
                 }
+                CalmHabitRow(
+                    item = item,
+                    visualStyle = visualStyle,
+                    levelEffects = levelEffects,
+                    onToggle = { onToggle(item) },
+                    onSetCounterValue = { v -> onSetCounterValue(item, v) },
+                    onOpenQuickModal = { onOpenQuickModal(item) },
+                    onOpenDetail = { onOpenDetail(item) },
+                    onOpenLevel = { onOpenLevel(item) }
+                )
             }
         }
+    }
+}
+
+/** Grup kutusu yuzeyi: sade, tek kenarlik. Gorunum onizlemesi de ayni yuzeyi kullanir. */
+@Composable
+fun CalmGroupSurface(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column { content() }
     }
 }
 
@@ -350,7 +386,6 @@ fun CalmHabitGroupCard(
 // Tek satir
 // ---------------------------------------------------------------------------------------------
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun CalmHabitRow(
     item: HabitDashboardItem,
@@ -360,16 +395,13 @@ fun CalmHabitRow(
     onOpenQuickModal: () -> Unit,
     onOpenDetail: () -> Unit,
     modifier: Modifier = Modifier,
-    onOpenLevel: () -> Unit = {}
+    onOpenLevel: () -> Unit = {},
+    levelEffects: LevelEffectsMode = LevelEffectsMode.SUBTLE
 ) {
-    val cs = MaterialTheme.colorScheme
     val mastery = item.mastery
-    val tier = mastery.tier
-    val accent = tierAccent(tier)
     val isCounter = isCalmCounter(item)
-    val isDone = isCalmDone(item)
     val isSkipped = item.todayStatus == HabitLogStatus.SKIPPED
-
+    val isBad = item.habit.type == HabitType.BAD
     val streak = item.activeStreakDays.coerceAtLeast(mastery.activeStreakDays)
     val timeLabel = item.effectiveReminderMinutes.minOrNull()?.let { LocalDayHelper.formatMinuteOfDay(it) }
     val detail = buildList {
@@ -378,26 +410,84 @@ fun CalmHabitRow(
             streak > 0 -> add("$streak gün")
             else -> add("Yeniden başla")
         }
-        if (isCounter && item.habit.type == HabitType.BAD) {
+        if (isCounter && isBad) {
             add("sınır ${LocalDayHelper.formatDecimalCompact(item.habit.targetValue ?: 0.0)}")
         } else if (timeLabel != null) {
             add(timeLabel)
         }
     }.joinToString(" · ")
 
+    CalmHabitRowContent(
+        title = item.habit.title,
+        tier = mastery.tier,
+        levelProgress = if (mastery.nextTier == null) 1f else mastery.progressToNext,
+        detail = detail,
+        isCounter = isCounter,
+        counterValue = item.todayMeasuredValue ?: 0.0,
+        counterTarget = item.habit.targetValue ?: 0.0,
+        isDone = isCalmDone(item),
+        isSkipped = isSkipped,
+        isBad = isBad,
+        visualStyle = visualStyle,
+        levelEffects = levelEffects,
+        onToggle = onToggle,
+        onSetCounterValue = onSetCounterValue,
+        onOpenQuickModal = onOpenQuickModal,
+        onOpenDetail = onOpenDetail,
+        onOpenLevel = onOpenLevel,
+        modifier = modifier.testTag("calm_habit_${item.habit.id}")
+    )
+}
+
+/**
+ * Satirin yalnizca gorunumu: veri modelinden bagimsiz, ilkel degerlerle calisir.
+ * Bugun listesi ve Gorunum ekranindaki canli onizleme ayni bileseni kullanir.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun CalmHabitRowContent(
+    title: String,
+    tier: HabitMasteryTier,
+    levelProgress: Float,
+    detail: String,
+    isCounter: Boolean,
+    counterValue: Double,
+    counterTarget: Double,
+    isDone: Boolean,
+    isSkipped: Boolean,
+    isBad: Boolean,
+    visualStyle: HabitVisualStyle,
+    levelEffects: LevelEffectsMode,
+    onToggle: () -> Unit,
+    onSetCounterValue: (Double) -> Unit,
+    onOpenQuickModal: () -> Unit,
+    onOpenDetail: () -> Unit,
+    onOpenLevel: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val cs = MaterialTheme.colorScheme
+    val accent = tierAccent(tier)
+    val motionAllowed = rememberAnimationsAllowed()
+    val vivid = levelEffects == LevelEffectsMode.VIVID && motionAllowed
+
     val subtitle = buildAnnotatedString {
         withStyle(SpanStyle(color = accent, fontWeight = FontWeight.SemiBold)) { append(tier.title) }
         withStyle(SpanStyle(color = if (isSkipped) cs.error else cs.onSurfaceVariant)) { append(" · $detail") }
     }
 
+    // Canli modda en ust seviyede cok hafif bir zemin tonu
+    val rowBg = if (levelEffects == LevelEffectsMode.VIVID && tier.level == 5) {
+        cs.tertiary.copy(alpha = 0.06f)
+    } else Color.Transparent
+
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .background(rowBg)
             .heightIn(min = 64.dp)
-            .padding(start = 14.dp, end = 10.dp, top = 8.dp, bottom = 8.dp)
-            .testTag("calm_habit_${item.habit.id}"),
+            .padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Box(
             modifier = Modifier
@@ -408,8 +498,9 @@ fun CalmHabitRow(
         ) {
             CalmTierEmblem(
                 tier = tier,
-                progress = if (mastery.nextTier == null) 1f else mastery.progressToNext,
-                visualStyle = visualStyle
+                progress = levelProgress,
+                visualStyle = visualStyle,
+                vivid = vivid
             )
         }
 
@@ -426,7 +517,7 @@ fun CalmHabitRow(
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Text(
-                text = item.habit.title,
+                text = title,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = cs.onSurface,
@@ -443,17 +534,19 @@ fun CalmHabitRow(
 
         if (isCounter) {
             CalmCounter(
-                value = item.todayMeasuredValue ?: 0.0,
-                target = item.habit.targetValue ?: 0.0,
-                title = item.habit.title,
+                value = counterValue,
+                target = counterTarget,
+                title = title,
                 onSetValue = onSetCounterValue
             )
         } else {
             CalmCheckButton(
                 isDone = isDone,
                 isSkipped = isSkipped,
-                title = item.habit.title,
-                isBad = item.habit.type == HabitType.BAD,
+                title = title,
+                isBad = isBad,
+                tierLevel = tier.level,
+                levelEffects = if (motionAllowed) levelEffects else LevelEffectsMode.OFF,
                 onClick = onToggle
             )
         }
@@ -464,7 +557,8 @@ fun CalmHabitRow(
 private fun CalmTierEmblem(
     tier: HabitMasteryTier,
     progress: Float,
-    visualStyle: HabitVisualStyle
+    visualStyle: HabitVisualStyle,
+    vivid: Boolean = false
 ) {
     val cs = MaterialTheme.colorScheme
     val ringColor = if (tier.level == 5) cs.tertiary else cs.primary
@@ -479,6 +573,22 @@ private fun CalmTierEmblem(
         5 -> cs.onTertiaryContainer
         else -> cs.onPrimaryContainer
     }
+    // Canli mod: Govde ve Kimlik'te halkada yavas donen bir isik (yalnizca amblem uzerinde, kucuk alan)
+    val showSweep = vivid && tier.level >= 4
+    val sweepAngle = if (showSweep) {
+        val transition = rememberInfiniteTransition(label = "calm_emblem_sweep")
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(if (tier.level == 5) 5200 else 7000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "calm_emblem_sweep_angle"
+        ).value
+    } else 0f
+    val glowColor = ringColor.copy(alpha = if (tier.level == 5) 0.30f else 0.20f)
+
     Box(
         modifier = Modifier
             .size(40.dp)
@@ -492,11 +602,20 @@ private fun CalmTierEmblem(
                 (size.width - stroke).coerceAtLeast(0f),
                 (size.height - stroke).coerceAtLeast(0f)
             )
+            if (vivid && tier.level >= 4) {
+                drawCircle(glowColor, radius = size.minDimension / 2f)
+            }
             drawArc(track, 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
             drawArc(
                 ringColor, -90f, 360f * progress.coerceIn(0f, 1f), false, Offset(inset, inset), arcSize,
                 style = Stroke(stroke, cap = StrokeCap.Round)
             )
+            if (showSweep) {
+                drawArc(
+                    Color.White.copy(alpha = 0.75f), sweepAngle - 90f, 28f, false, Offset(inset, inset), arcSize,
+                    style = Stroke(stroke, cap = StrokeCap.Round)
+                )
+            }
         }
         Box(
             modifier = Modifier
@@ -522,6 +641,8 @@ private fun CalmCheckButton(
     isSkipped: Boolean,
     title: String,
     isBad: Boolean,
+    tierLevel: Int,
+    levelEffects: LevelEffectsMode,
     onClick: () -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
@@ -530,38 +651,93 @@ private fun CalmCheckButton(
         isBad -> "$title korundu olarak işaretle"
         else -> "$title yapıldı olarak işaretle"
     }
-    Box(
-        modifier = Modifier
-            .size(44.dp)
-            .clip(CircleShape)
-            .background(if (isDone) cs.primary else Color.Transparent)
-            .border(
-                width = 2.dp,
-                color = when {
-                    isDone -> cs.primary
-                    isSkipped -> cs.error.copy(alpha = 0.7f)
-                    else -> cs.outline.copy(alpha = 0.7f)
-                },
-                shape = CircleShape
-            )
-            .clickable(onClickLabel = label, onClick = onClick)
-            .semantics { contentDescription = label },
-        contentAlignment = Alignment.Center
-    ) {
-        AnimatedVisibility(
-            visible = isDone,
-            enter = scaleIn(
-                initialScale = 0.6f,
-                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy)
-            ) + fadeIn(tween(120)),
-            exit = fadeOut(tween(100))
+    // Kiviclim patlamasi yalnizca kullanici isaretledigi anda (ilk kompozisyonda degil)
+    var burstKey by remember { mutableIntStateOf(0) }
+    var lastDone by remember { mutableStateOf(isDone) }
+    LaunchedEffect(isDone) {
+        if (isDone && !lastDone) burstKey++
+        lastDone = isDone
+    }
+    val sparkCount = if (levelEffects == LevelEffectsMode.VIVID) {
+        when (tierLevel) { 1 -> 4; 2 -> 6; 3 -> 8; 4 -> 10; else -> 14 }
+    } else 0
+    val sparkColor = if (tierLevel == 5) cs.tertiary else cs.primary
+
+    Box(modifier = Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+        if (sparkCount > 0 && burstKey > 0) {
+            key(burstKey) {
+                CalmSparkBurst(count = sparkCount, color = sparkColor)
+            }
+        }
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .background(if (isDone) cs.primary else Color.Transparent)
+                .border(
+                    width = 2.dp,
+                    color = when {
+                        isDone -> cs.primary
+                        isSkipped -> cs.error.copy(alpha = 0.7f)
+                        else -> cs.outline.copy(alpha = 0.7f)
+                    },
+                    shape = CircleShape
+                )
+                .clickable(onClickLabel = label, onClick = onClick)
+                .semantics { contentDescription = label },
+            contentAlignment = Alignment.Center
         ) {
-            Icon(
-                imageVector = Icons.Rounded.Check,
-                contentDescription = null,
-                tint = cs.onPrimary,
-                modifier = Modifier.size(22.dp)
-            )
+            if (levelEffects == LevelEffectsMode.OFF) {
+                if (isDone) {
+                    Icon(Icons.Rounded.Check, contentDescription = null, tint = cs.onPrimary, modifier = Modifier.size(22.dp))
+                }
+            } else {
+                AnimatedVisibility(
+                    visible = isDone,
+                    enter = scaleIn(
+                        initialScale = 0.6f,
+                        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy)
+                    ) + fadeIn(tween(120)),
+                    exit = fadeOut(tween(100))
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = null,
+                        tint = cs.onPrimary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Isaretleme aninda dugmeden disa acilan kisa kivilcimlar (0.7 sn, bir kez). */
+@Composable
+private fun CalmSparkBurst(count: Int, color: Color) {
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        progress.animateTo(1f, animationSpec = tween(700, easing = LinearOutSlowInEasing))
+    }
+    val p = progress.value
+    if (p >= 1f) return
+    Canvas(modifier = Modifier.size(96.dp)) {
+        val center = Offset(size.width / 2f, size.height / 2f)
+        val startR = 22.dp.toPx()
+        val travel = 22.dp.toPx()
+        val alpha = (1f - p).coerceIn(0f, 1f)
+        // Halka dalgasi
+        drawCircle(
+            color = color.copy(alpha = 0.5f * alpha),
+            radius = startR + travel * 0.6f * p,
+            center = center,
+            style = Stroke(width = 2.dp.toPx())
+        )
+        for (i in 0 until count) {
+            val angle = (i.toFloat() / count) * 2f * PI.toFloat() + 0.35f
+            val r = startR + travel * p
+            val pos = Offset(center.x + cos(angle) * r, center.y + sin(angle) * r)
+            drawCircle(color = color.copy(alpha = alpha), radius = 2.4.dp.toPx() * (1f - 0.5f * p), center = pos)
         }
     }
 }

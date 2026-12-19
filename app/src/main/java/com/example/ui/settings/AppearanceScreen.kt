@@ -1,0 +1,521 @@
+package com.example.ui.settings
+
+import android.os.Build
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.BrightnessAuto
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.preferences.AppColorPalette
+import com.example.data.preferences.HabitVisualStyle
+import com.example.data.preferences.LevelEffectsMode
+import com.example.data.preferences.ThemePreference
+import com.example.domain.model.HabitMasteryTier
+import com.example.ui.components.HabitTierEmblemIcon
+import com.example.ui.components.MotionAndColorUtils
+import com.example.ui.theme.palettePreviewSwatches
+import com.example.ui.today.CalmGroupSurface
+import com.example.ui.today.CalmHabitRowContent
+
+/**
+ * Gorunum ekrani (Ben sekmesinden acilir).
+ * Ust kisimda sabit, dokunulabilir canli onizleme; altinda tum gorunum secenekleri.
+ * Her secim aninda uygulanir ve onizlemede gorunur. Veriye dokunmaz.
+ */
+@Composable
+fun AppearanceScreen(
+    viewModel: SettingsViewModel,
+    onNavigateBack: () -> Unit
+) {
+    val prefs by viewModel.preferences.collectAsStateWithLifecycle()
+    val cs = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val systemMotionAllowed = remember { MotionAndColorUtils.isSystemAnimationAllowed(context) }
+
+    // Onizleme durumu (yalnizca bellekte)
+    val previewDone = remember { mutableStateMapOf(0 to false, 1 to true, 3 to false) }
+    var previewCount by remember { mutableDoubleStateOf(6.0) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(cs.background)
+            .testTag("appearance_screen")
+    ) {
+        // Ust cubuk
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(64.dp)
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onNavigateBack, modifier = Modifier.testTag("appearance_back_btn")) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Geri dön")
+            }
+            Text(
+                text = "Görünüm",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(
+                onClick = viewModel::resetAppearanceDefaults,
+                modifier = Modifier.testTag("appearance_reset_btn")
+            ) { Text("Varsayılan") }
+        }
+
+        // Sabit canli onizleme
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 660.dp)
+                .align(Alignment.CenterHorizontally)
+                .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+                .testTag("appearance_preview"),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "Önizleme",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = "Dokunarak dene",
+                    fontSize = 12.sp,
+                    color = cs.onSurfaceVariant.copy(alpha = 0.8f)
+                )
+            }
+            CalmGroupSurface {
+                PreviewRow(
+                    title = "Meditasyon", tier = HabitMasteryTier.SEED, progress = 0.33f,
+                    detail = "1 gün · 07:15", done = previewDone[0] == true,
+                    onToggle = { previewDone[0] = !(previewDone[0] ?: false) },
+                    style = prefs.habitVisualStyle, effects = prefs.levelEffects
+                )
+                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+                PreviewRow(
+                    title = "Hareket", tier = HabitMasteryTier.ROOT, progress = 0.43f,
+                    detail = "9 gün · 17:30", done = previewDone[1] == true,
+                    onToggle = { previewDone[1] = !(previewDone[1] ?: false) },
+                    style = prefs.habitVisualStyle, effects = prefs.levelEffects
+                )
+                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+                CalmHabitRowContent(
+                    title = "Sigara",
+                    tier = HabitMasteryTier.TRUNK,
+                    levelProgress = 0.36f,
+                    detail = "24 gün · sınır 10",
+                    isCounter = true,
+                    counterValue = previewCount,
+                    counterTarget = 10.0,
+                    isDone = false,
+                    isSkipped = false,
+                    isBad = true,
+                    visualStyle = prefs.habitVisualStyle,
+                    levelEffects = prefs.levelEffects,
+                    onToggle = {},
+                    onSetCounterValue = { previewCount = it },
+                    onOpenQuickModal = {},
+                    onOpenDetail = {},
+                    onOpenLevel = {}
+                )
+                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+                PreviewRow(
+                    title = "Kendini sevmek", tier = HabitMasteryTier.IDENTITY, progress = 1f,
+                    detail = "70 gün · 07:30", done = previewDone[3] == true,
+                    onToggle = { previewDone[3] = !(previewDone[3] ?: false) },
+                    style = prefs.habitVisualStyle, effects = prefs.levelEffects
+                )
+            }
+        }
+
+        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+
+        // Secenekler
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .widthIn(max = 660.dp)
+                .align(Alignment.CenterHorizontally)
+                .testTag("appearance_options_list"),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp)
+        ) {
+            item(key = "theme_mode") {
+                OptionSection(title = "Tema") {
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        val modes = listOf(
+                            Triple(ThemePreference.SYSTEM, "Telefon", Icons.Rounded.BrightnessAuto),
+                            Triple(ThemePreference.LIGHT, "Açık", Icons.Rounded.LightMode),
+                            Triple(ThemePreference.DARK, "Koyu", Icons.Rounded.DarkMode)
+                        )
+                        modes.forEachIndexed { index, (mode, label, icon) ->
+                            SegmentedButton(
+                                selected = prefs.themePreference == mode,
+                                onClick = { viewModel.setThemePreference(mode) },
+                                shape = SegmentedButtonDefaults.itemShape(index = index, count = modes.size),
+                                icon = { Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                modifier = Modifier.testTag("appearance_theme_${mode.name.lowercase()}")
+                            ) { Text(label) }
+                        }
+                    }
+                }
+            }
+
+            item(key = "palette") {
+                OptionSection(
+                    title = "Renk",
+                    subtitle = if (prefs.dynamicColorEnabled) "Duvar kağıdı renkleri kullanılıyor" else AppColorPaletteLabel(prefs.colorPalette)
+                ) {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        contentPadding = PaddingValues(vertical = 4.dp)
+                    ) {
+                        items(AppColorPalette.entries.toList(), key = { it.name }) { palette ->
+                            PaletteSwatch(
+                                palette = palette,
+                                selected = !prefs.dynamicColorEnabled && prefs.colorPalette == palette,
+                                onClick = {
+                                    if (prefs.dynamicColorEnabled) viewModel.setDynamicColor(false)
+                                    viewModel.setColorPalette(palette)
+                                }
+                            )
+                        }
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        SwitchRow(
+                            title = "Duvar kağıdına uy",
+                            subtitle = "Renkler telefonunun duvar kağıdından alınır",
+                            checked = prefs.dynamicColorEnabled,
+                            onCheckedChange = viewModel::setDynamicColor,
+                            testTag = "appearance_dynamic_color"
+                        )
+                    }
+                }
+            }
+
+            item(key = "visual_style") {
+                OptionSection(
+                    title = "Seviye simgeleri",
+                    subtitle = "Alışkanlığın seviyesini gösteren küçük simge"
+                ) {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        contentPadding = PaddingValues(vertical = 4.dp)
+                    ) {
+                        items(HabitVisualStyle.entries.toList(), key = { it.name }) { style ->
+                            VisualStyleChip(
+                                style = style,
+                                selected = prefs.habitVisualStyle == style,
+                                onClick = { viewModel.setHabitVisualStyle(style) }
+                            )
+                        }
+                    }
+                }
+            }
+
+            item(key = "effects") {
+                OptionSection(
+                    title = "Animasyonlar",
+                    subtitle = if (systemMotionAllowed) null else "Telefonunda \"Animasyonları kaldır\" veya güç tasarrufu açık; animasyonlar görünmez."
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = cs.surfaceContainerLow,
+                        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f))
+                    ) {
+                        Column {
+                            LevelEffectsMode.entries.forEachIndexed { index, mode ->
+                                if (index > 0) HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 60.dp)
+                                        .selectable(
+                                            selected = prefs.levelEffects == mode,
+                                            role = Role.RadioButton,
+                                            onClick = { viewModel.setLevelEffects(mode) }
+                                        )
+                                        .padding(horizontal = 12.dp)
+                                        .testTag("appearance_effects_${mode.name.lowercase()}"),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    RadioButton(selected = prefs.levelEffects == mode, onClick = null)
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(mode.displayName, style = MaterialTheme.typography.titleSmall)
+                                        Text(
+                                            mode.subtitle,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = cs.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            item(key = "haptics") {
+                OptionSection(title = "Dokunuş") {
+                    SwitchRow(
+                        title = "Titreşim",
+                        subtitle = "İşaretlerken kısa bir titreşim",
+                        checked = prefs.hapticFeedbackEnabled,
+                        onCheckedChange = viewModel::setHapticFeedbackEnabled,
+                        testTag = "appearance_haptics"
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PreviewRow(
+    title: String,
+    tier: HabitMasteryTier,
+    progress: Float,
+    detail: String,
+    done: Boolean,
+    onToggle: () -> Unit,
+    style: HabitVisualStyle,
+    effects: LevelEffectsMode
+) {
+    CalmHabitRowContent(
+        title = title,
+        tier = tier,
+        levelProgress = progress,
+        detail = detail,
+        isCounter = false,
+        counterValue = 0.0,
+        counterTarget = 0.0,
+        isDone = done,
+        isSkipped = false,
+        isBad = false,
+        visualStyle = style,
+        levelEffects = effects,
+        onToggle = onToggle,
+        onSetCounterValue = {},
+        onOpenQuickModal = {},
+        onOpenDetail = {},
+        onOpenLevel = {}
+    )
+}
+
+private fun AppColorPaletteLabel(palette: AppColorPalette): String = palette.displayName
+
+@Composable
+private fun OptionSection(
+    title: String,
+    subtitle: String? = null,
+    content: @Composable () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            if (subtitle != null) {
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        content()
+    }
+}
+
+@Composable
+private fun SwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    testTag: String
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(role = Role.Switch) { onCheckedChange(!checked) }
+            .padding(horizontal = 4.dp)
+            .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.width(12.dp))
+        Switch(checked = checked, onCheckedChange = null)
+    }
+}
+
+@Composable
+private fun PaletteSwatch(
+    palette: AppColorPalette,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val (primary, secondary, _) = palettePreviewSwatches(palette)
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier
+            .width(64.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(vertical = 4.dp)
+            .semantics { contentDescription = palette.displayName }
+            .testTag("appearance_palette_${palette.name.lowercase()}")
+    ) {
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .border(
+                    width = if (selected) 3.dp else 1.dp,
+                    color = if (selected) cs.onSurface else cs.outlineVariant,
+                    shape = CircleShape
+                )
+                .padding(if (selected) 5.dp else 3.dp)
+                .clip(CircleShape)
+                .background(primary),
+            contentAlignment = Alignment.BottomEnd
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(16.dp)
+                    .clip(CircleShape)
+                    .background(secondary)
+            )
+            if (selected) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Check, contentDescription = null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+        Text(
+            text = palette.displayName.substringBefore(" "),
+            fontSize = 11.sp,
+            color = if (selected) cs.onSurface else cs.onSurfaceVariant,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun VisualStyleChip(
+    style: HabitVisualStyle,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier
+            .width(72.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (selected) cs.primaryContainer.copy(alpha = 0.55f) else cs.surfaceContainerLow)
+            .border(
+                width = if (selected) 2.dp else 1.dp,
+                color = if (selected) cs.primary else cs.outlineVariant.copy(alpha = 0.6f),
+                shape = RoundedCornerShape(14.dp)
+            )
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(vertical = 12.dp)
+            .testTag("appearance_visual_${style.name.lowercase()}")
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.Bottom) {
+            HabitTierEmblemIcon(
+                style = style,
+                tier = HabitMasteryTier.SEED,
+                iconColor = cs.onSurfaceVariant,
+                animationsEnabled = false,
+                iconSize = 14.dp
+            )
+            HabitTierEmblemIcon(
+                style = style,
+                tier = HabitMasteryTier.IDENTITY,
+                iconColor = if (selected) cs.primary else cs.onSurface,
+                animationsEnabled = false,
+                iconSize = 22.dp
+            )
+        }
+        Text(
+            text = style.displayName,
+            fontSize = 12.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (selected) cs.onSurface else cs.onSurfaceVariant
+        )
+    }
+}

@@ -118,6 +118,25 @@ class SettingsViewModel(
         viewModelScope.launch { preferencesStore.setCardDesignStyle(style) }
     }
 
+    fun setLevelEffects(mode: com.example.data.preferences.LevelEffectsMode) {
+        viewModelScope.launch { preferencesStore.setLevelEffects(mode) }
+    }
+
+    fun setHapticFeedbackEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferencesStore.setHapticFeedbackEnabled(enabled) }
+    }
+
+    fun resetAppearanceDefaults() {
+        viewModelScope.launch {
+            preferencesStore.setThemePreference(ThemePreference.SYSTEM)
+            preferencesStore.setDynamicColorEnabled(false)
+            preferencesStore.setColorPalette(AppColorPalette.GLOBAL_SLATE)
+            preferencesStore.setHabitVisualStyle(HabitVisualStyle.TREE)
+            preferencesStore.setLevelEffects(com.example.data.preferences.LevelEffectsMode.SUBTLE)
+            preferencesStore.setHapticFeedbackEnabled(true)
+        }
+    }
+
     fun setHabitVisualStyle(style: HabitVisualStyle) {
         viewModelScope.launch { preferencesStore.setHabitVisualStyle(style) }
     }

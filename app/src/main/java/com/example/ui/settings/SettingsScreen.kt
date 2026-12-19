@@ -268,7 +268,7 @@ fun SettingsScreen(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = if (prefs.advancedFeaturesEnabled) "Tüm ayarlar" else "Görünüm, bildirimler, yedek ve güvenlik",
+                            text = if (prefs.advancedFeaturesEnabled) "Tüm ayarlar" else "Bildirimler, yedek ve güvenlik",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -328,19 +328,6 @@ fun SettingsScreen(
 
             if (!prefs.advancedFeaturesEnabled) {
                 // SADE AYARLAR: tek sayfa, dort net bolum. Diger her sey "Gelismis ozellikler" altinda.
-                item(key = "simple_label_appearance") { SimpleSettingsLabel("Görünüm") }
-                item(key = "theme_studio") {
-                    SettingsThemeStudioSection(
-                        preferences = prefs,
-                        onSelectThemeMode = viewModel::setThemePreference,
-                        onSelectPalette = viewModel::setColorPalette,
-                        onToggleDynamicColor = viewModel::setDynamicColor,
-                        onSelectLayout = viewModel::setHabitLayoutStyle,
-                        onSelectCardStyle = viewModel::setCardDesignStyle,
-                        onSelectVisualStyle = viewModel::setHabitVisualStyle
-                    )
-                }
-
                 item(key = "simple_label_notifications") {
                     SimpleSettingsLabel(
                         title = "Bildirimler",
@@ -424,7 +411,7 @@ fun SettingsScreen(
                 item(key = "simple_label_more") {
                     SimpleSettingsLabel(
                         title = "Daha fazlası",
-                        subtitle = "Renk paletleri, farkındalık hatırlatmaları, kart düzenleri ve diğer araçlar."
+                        subtitle = "Farkındalık hatırlatmaları, kart düzenleri ve diğer araçlar. Görünüm ayarları Ben sekmesinde."
                     )
                 }
                 item(key = "advanced_features_toggle") {

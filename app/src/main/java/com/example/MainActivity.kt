@@ -617,9 +617,21 @@ private fun KimlikIzRootApp(
                         )
                     }
 
+                    composable(NavRoutes.APPEARANCE) {
+                        com.example.ui.settings.AppearanceScreen(
+                            viewModel = settingsViewModel,
+                            onNavigateBack = { navController.popBackStack() }
+                        )
+                    }
+
                     composable(NavRoutes.ME) {
                         MeScreen(
                             todayViewModel = todayViewModel,
+                            onOpenAppearance = {
+                                navController.navigate(NavRoutes.APPEARANCE) {
+                                    launchSingleTop = true
+                                }
+                            },
                             onOpenSettings = {
                                 navController.navigate(NavRoutes.SETTINGS) {
                                     launchSingleTop = true
