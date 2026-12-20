@@ -109,8 +109,9 @@ class ScreenshotGalleryTest {
             nextTier = next,
             accumulatedDays = streak.toDouble(),
             activeStreakDays = streak,
-            recent28RatePercent = 60,
-            progressToNext = progress
+            recent28RatePercent = (40 + streak).coerceAtMost(95),
+            progressToNext = progress,
+            daysToNextTier = if (next != null) ((1f - progress) * 20).toInt() + 1 else 0
         ),
         reminderEnabled = minute != null,
         reminderMinutes = listOfNotNull(minute)
