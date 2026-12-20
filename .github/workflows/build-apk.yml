@@ -30,6 +30,14 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
+      # Imza anahtari her derlemede ayni kalsin: boylece yeni APK eskisinin USTUNE kurulur
+      # ve telefondaki veriler silinmez. Anahtar depoya yazilmaz, yalnizca Actions onbelleginde durur.
+      - name: Sabit imza anahtarini geri yukle
+        uses: actions/cache@v4
+        with:
+          path: debug.keystore
+          key: kimlikiz-debug-keystore-v1-${{ startsWith(github.ref_name, 'claude/') && 'sade' || 'ana' }}
+
       - name: Debug imza anahtari olustur
         run: |
           if [ ! -f debug.keystore ]; then
@@ -37,6 +45,7 @@ jobs:
               -keypass android -alias androiddebugkey -keyalg RSA \
               -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           fi
+          keytool -list -v -keystore debug.keystore -storepass android | grep -m1 "SHA256" || true
 
       - name: Onizleme kimligi (ana uygulamayla yan yana kurulsun)
         if: startsWith(github.ref_name, 'claude/')
