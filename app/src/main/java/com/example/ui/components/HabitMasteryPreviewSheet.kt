@@ -6,6 +6,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -65,6 +66,7 @@ fun HabitMasteryPreviewSheet(
     } else 0
     val progress = if (nextTier == null) 1f else mastery.progressToNext.coerceIn(0f, 1f)
     val streak = item.activeStreakDays.coerceAtLeast(mastery.activeStreakDays)
+    val habitTint = HabitColor.fromKey(item.habit.colorKey).resolve()
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -87,14 +89,17 @@ fun HabitMasteryPreviewSheet(
                     modifier = Modifier
                         .size(52.dp)
                         .clip(CircleShape)
-                        .background(if (mastery.tier.level == 5) cs.tertiaryContainer else cs.primaryContainer),
+                        .background(
+                            habitTint?.copy(alpha = 0.22f)?.compositeOver(cs.surface)
+                                ?: if (mastery.tier.level == 5) cs.tertiaryContainer else cs.primaryContainer
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = "${mastery.tier.level}",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
-                        color = if (mastery.tier.level == 5) cs.onTertiaryContainer else cs.onPrimaryContainer
+                        color = habitTint ?: if (mastery.tier.level == 5) cs.onTertiaryContainer else cs.onPrimaryContainer
                     )
                 }
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -136,7 +141,7 @@ fun HabitMasteryPreviewSheet(
                         .fillMaxWidth()
                         .height(6.dp)
                         .clip(RoundedCornerShape(3.dp)),
-                    color = if (mastery.tier.level == 5) cs.tertiary else cs.primary,
+                    color = habitTint ?: if (mastery.tier.level == 5) cs.tertiary else cs.primary,
                     trackColor = cs.surfaceContainerHighest
                 )
             }

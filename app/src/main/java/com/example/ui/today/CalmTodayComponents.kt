@@ -18,6 +18,8 @@ import androidx.compose.runtime.setValue
 import com.example.data.preferences.LevelEffectsMode
 import com.example.ui.components.rememberAnimationsAllowed
 import com.example.ui.components.contentColorOn
+import com.example.ui.components.HabitColor
+import com.example.ui.components.resolve
 import androidx.compose.ui.graphics.compositeOver
 import kotlin.math.PI
 import kotlin.math.cos
@@ -437,7 +439,8 @@ fun CalmHabitRow(
         onOpenQuickModal = onOpenQuickModal,
         onOpenDetail = onOpenDetail,
         onOpenLevel = onOpenLevel,
-        modifier = modifier.testTag("calm_habit_${item.habit.id}")
+        modifier = modifier.testTag("calm_habit_${item.habit.id}"),
+        tint = HabitColor.fromKey(item.habit.colorKey).resolve()
     )
 }
 

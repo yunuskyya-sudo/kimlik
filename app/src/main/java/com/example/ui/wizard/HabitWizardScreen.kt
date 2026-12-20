@@ -268,6 +268,11 @@ fun HabitWizardScreen(
                     onSelectKey = viewModel::updateIconKey
                 )
 
+                com.example.ui.components.HabitColorPickerSection(
+                    selectedKey = state.colorKey,
+                    onSelectKey = viewModel::updateColorKey
+                )
+
                 // 4. Kimlik Baglantisi (Kompakt tek satir/akiskan chip grubu)
                 if (identities.isNotEmpty()) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

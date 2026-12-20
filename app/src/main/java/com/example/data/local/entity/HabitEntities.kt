@@ -71,6 +71,7 @@ data class HabitEntity(
     val drivingReasons: String = "",  // Beni bu aliskanliga iten nedenler & ic motivasyon
     val obstaclePlan: String = "",    // Zorlandigimda / tetikleyici geldiginde uygulayacagim plan
     val iconKey: String = "",         // Secilen profesyonel simge anahtari (bossa basliktan otomatik secilir)
+    val colorKey: String = "",        // Alisanliga ozel renk anahtari (bos = tema rengi). Bkz. ui.components.HabitColor
     val isArchived: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
     val pauseStartEpochDay: Long? = null, // Tatil/ara modu baslangic gunu (dahil)

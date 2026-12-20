@@ -300,6 +300,7 @@ object LocalPhoneBackupManager {
                     put("drivingReasons", item.drivingReasons)
                     put("obstaclePlan", item.obstaclePlan)
                     put("iconKey", item.iconKey)
+                    put("colorKey", item.colorKey)
                     put("isArchived", item.isArchived)
                     put("createdAt", item.createdAt)
                     put("queuePosition", item.queuePosition ?: JSONObject.NULL)
@@ -559,6 +560,7 @@ object LocalPhoneBackupManager {
                 drivingReasons = o.optString("drivingReasons", ""),
                 obstaclePlan = o.optString("obstaclePlan", ""),
                 iconKey = o.optString("iconKey", ""),
+                colorKey = o.optString("colorKey", ""),
                 isArchived = o.optBoolean("isArchived", false),
                 createdAt = o.optLong("createdAt", System.currentTimeMillis()),
                 queuePosition = o.optNullableInt("queuePosition")

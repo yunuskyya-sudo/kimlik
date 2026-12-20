@@ -2068,6 +2068,7 @@ private fun HabitEditBottomSheet(
         )
     }
     var selectedIconKey by remember { mutableStateOf(habit.iconKey) }
+    var selectedColorKey by remember { mutableStateOf(habit.colorKey) }
     val initialReminderMinutes = remember(detail.reminderSchedule) {
         detail.reminderSchedule?.fixedMinutesCsv
             ?.split(",")
@@ -2106,6 +2107,11 @@ private fun HabitEditBottomSheet(
                 habitTitle = title,
                 habitType = habit.type,
                 onSelectKey = { selectedIconKey = it }
+            )
+
+            com.example.ui.components.HabitColorPickerSection(
+                selectedKey = selectedColorKey,
+                onSelectKey = { selectedColorKey = it }
             )
 
             OutlinedTextField(
@@ -2251,6 +2257,7 @@ private fun HabitEditBottomSheet(
                                 targetUnit = targetUnit,
                                 frequencyPerWeek = Integer.bitCount(activeDaysMask and com.example.data.local.entity.HabitEntity.ALL_DAYS_MASK).coerceIn(1, 7),
                                 iconKey = selectedIconKey,
+                                colorKey = selectedColorKey,
                                 activeDaysMask = activeDaysMask,
                                 reminderEnabled = canRemind && reminderEnabled && reminderMinutes.isNotEmpty(),
                                 reminderTimesMinutes = if (canRemind && reminderEnabled) reminderMinutes else emptyList(),

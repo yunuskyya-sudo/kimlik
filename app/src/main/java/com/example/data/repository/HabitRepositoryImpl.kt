@@ -465,6 +465,7 @@ class HabitRepositoryImpl(
                 commitmentNote = draft.commitmentNote.trim(),
                 microRewardText = draft.microRewardText.trim(),
                 iconKey = draft.iconKey.trim(),
+                colorKey = draft.colorKey.trim(),
                 targetValue = draft.targetValue,
                 targetUnit = draft.targetUnit.trim(),
                 activeDaysMask = draft.activeDaysMask.takeIf { (it and HabitEntity.ALL_DAYS_MASK) != 0 } ?: HabitEntity.ALL_DAYS_MASK,
@@ -569,7 +570,8 @@ class HabitRepositoryImpl(
                 targetUnit = draft.targetUnit.trim(),
                 activeDaysMask = sanitizedMask,
                 frequencyPerWeek = Integer.bitCount(sanitizedMask).coerceIn(1, 7),
-                iconKey = draft.iconKey.trim()
+                iconKey = draft.iconKey.trim(),
+                colorKey = draft.colorKey.trim()
             )
         )
         if (!supportsTimedReminder) {

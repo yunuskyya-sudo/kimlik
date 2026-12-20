@@ -936,6 +936,7 @@ class TodayViewModel(
                     targetUnit = if (targetValue != null) targetUnit.trim() else "",
                     frequencyPerWeek = Integer.bitCount(cleanMask).coerceIn(1, 7),
                     iconKey = iconKey.trim(),
+                    colorKey = h.colorKey,
                     activeDaysMask = cleanMask
                 )
             )

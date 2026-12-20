@@ -152,3 +152,28 @@ fun HabitColorPickerRow(
         }
     }
 }
+
+/** Duzenleme ekranlari icin baslikli renk secici (anahtar olarak kaydeder). */
+@Composable
+fun HabitColorPickerSection(
+    selectedKey: String,
+    onSelectKey: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = "Renk",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold
+        )
+        Text(
+            text = "Bugün listesinde bu alışkanlığın amblemi ve işaret düğmesi bu renkte görünür.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        HabitColorPickerRow(
+            selected = HabitColor.fromKey(selectedKey),
+            onSelect = { onSelectKey(it.key) }
+        )
+    }
+}

@@ -24,6 +24,7 @@ data class HabitWizardUiState(
     val selectedIdentityId: Long? = null,
     val title: String = "",
     val iconKey: String = "",
+    val colorKey: String = "",
     val hasNumericTarget: Boolean = false,
     val targetValueText: String = "",
     val targetUnit: String = "dk",
@@ -78,6 +79,7 @@ class HabitWizardViewModel(
     fun updateTitle(value: String) = _uiState.update { it.copy(title = value, validationError = null) }
 
     fun updateIconKey(key: String) = _uiState.update { it.copy(iconKey = key) }
+    fun updateColorKey(key: String) = _uiState.update { it.copy(colorKey = key) }
 
     fun setHasNumericTarget(enabled: Boolean) = _uiState.update { it.copy(hasNumericTarget = enabled) }
 
@@ -239,6 +241,7 @@ class HabitWizardViewModel(
                     enableReminder = effectiveReminderTimes.isNotEmpty(),
                     reminderTimesMinutes = effectiveReminderTimes,
                     iconKey = state.iconKey,
+                    colorKey = state.colorKey,
                     targetValue = parsedTarget,
                     targetUnit = if (parsedTarget != null) state.targetUnit else "",
                     activeDaysMask = state.activeDaysMask
