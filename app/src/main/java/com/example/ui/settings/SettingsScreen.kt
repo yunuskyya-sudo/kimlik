@@ -1,5 +1,20 @@
 package com.example.ui.settings
 
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.background
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -99,11 +114,26 @@ import com.example.ui.components.BatteryChecklistCard
 import com.example.ui.components.rememberPermissionAndSettingsController
 import kotlinx.coroutines.launch
 
-enum class SettingsSectionTab(val label: String, val testTag: String) {
-    THEME("Tema", "settings_tab_theme"),
-    ACCOUNT("Hesap", "settings_tab_account"),
-    NOTIFICATIONS("Bildirim", "settings_tab_notifications"),
-    DATA("Veri", "settings_tab_data")
+/**
+ * Ayarlar kenar cubugu bolumleri. Ad (name) degerleri gezinme rotalarinda kullanildigi icin
+ * eski degerler (THEME, ACCOUNT, NOTIFICATIONS, DATA) korunur; THEME artik "Gelismis" bolumudur.
+ */
+enum class SettingsSectionTab(val label: String, val subtitle: String, val testTag: String) {
+    NOTIFICATIONS("Bildirimler", "Hatırlatmalar, izinler ve erteleme", "settings_tab_notifications"),
+    DATA("Yedek ve veri", "Telefon yedeği, Excel içe ve dışa aktarma", "settings_tab_data"),
+    ACCOUNT("Güvenlik", "Uygulama kilidi ve ekran gizliliği", "settings_tab_account"),
+    HABITS("Alışkanlıklar", "Arşiv ve seviye vitrini", "settings_tab_habits"),
+    THEME("Gelişmiş", "Ek özellikler, düzenler ve araçlar", "settings_tab_theme"),
+    ABOUT("Hakkında", "Sürüm ve hata raporu", "settings_tab_about")
+}
+
+internal fun SettingsSectionTab.icon(): androidx.compose.ui.graphics.vector.ImageVector = when (this) {
+    SettingsSectionTab.NOTIFICATIONS -> Icons.Rounded.NotificationsActive
+    SettingsSectionTab.DATA -> Icons.Rounded.Backup
+    SettingsSectionTab.ACCOUNT -> Icons.Rounded.Security
+    SettingsSectionTab.HABITS -> Icons.Rounded.Inventory2
+    SettingsSectionTab.THEME -> Icons.Rounded.Tune
+    SettingsSectionTab.ABOUT -> Icons.Rounded.Info
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -116,7 +146,8 @@ fun SettingsScreen(
     onOpenLevelShowcase: () -> Unit = {},
     onNavigateBack: (() -> Unit)? = null,
     initialTab: SettingsSectionTab? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenAppearance: () -> Unit = {}
 ) {
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
     val schedule by viewModel.awarenessSchedule.collectAsStateWithLifecycle()
@@ -135,7 +166,7 @@ fun SettingsScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    var activeTab by rememberSaveable(initialTab) { mutableStateOf(initialTab ?: SettingsSectionTab.THEME) }
+    var activeTab by rememberSaveable(initialTab) { mutableStateOf(initialTab ?: SettingsSectionTab.NOTIFICATIONS) }
     var showImportHubSheet by remember { mutableStateOf(false) }
     var pickerUnavailableReason by remember { mutableStateOf<String?>(null) }
     var crashReportRefreshKey by remember { mutableStateOf(0) }
@@ -229,10 +260,37 @@ fun SettingsScreen(
         }
     }
 
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val selectSection: (SettingsSectionTab) -> Unit = { section ->
+        activeTab = section
+        scope.launch { drawerState.close() }
+    }
+    val openAppearanceFromSidebar: () -> Unit = {
+        scope.launch { drawerState.close() }
+        onOpenAppearance()
+    }
+
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+    val wide = maxWidth >= 720.dp
+    val sidebar: @Composable () -> Unit = {
+        SettingsSidebar(
+            active = activeTab,
+            advancedEnabled = prefs.advancedFeaturesEnabled,
+            onSelect = selectSection,
+            onOpenAppearance = openAppearanceFromSidebar
+        )
+    }
+    val content: @Composable () -> Unit = {
     Column(
-        modifier = modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        SettingsTopBar(
+            title = activeTab.label,
+            showMenu = !wide,
+            onMenu = { scope.launch { drawerState.open() } },
+            onNavigateBack = onNavigateBack
+        )
         SnackbarHost(hostState = snackbarHostState)
         LazyColumn(
             modifier = Modifier
@@ -243,267 +301,33 @@ fun SettingsScreen(
             contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Ust Baslik + Oturum Durum Rozeti
-            item(key = "header") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (onNavigateBack != null) {
-                        IconButton(
-                            onClick = onNavigateBack,
-                            modifier = Modifier.testTag("settings_back_btn")
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = "Geri dön"
-                            )
-                        }
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.settings_title),
-                            style = MaterialTheme.typography.headlineLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = if (prefs.advancedFeaturesEnabled) "Tüm ayarlar" else "Bildirimler, yedek ve güvenlik",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = if (prefs.loginEnabled) {
-                            MaterialTheme.colorScheme.primaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerHigh
-                        },
-                        border = BorderStroke(
-                            1.dp,
-                            if (prefs.loginEnabled) {
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
-                            } else {
-                                MaterialTheme.colorScheme.outlineVariant
-                            }
-                        ),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .clickable { activeTab = SettingsSectionTab.ACCOUNT }
-                            .testTag("settings_header_session_pill")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (prefs.loginEnabled) Icons.Rounded.VerifiedUser else Icons.Rounded.Person,
-                                contentDescription = null,
-                                tint = if (prefs.loginEnabled) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = if (prefs.loginEnabled) "Kilit Açık" else "Kilit Kapalı",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                color = if (prefs.loginEnabled) {
-                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                }
-                            )
-                        }
-                    }
-                }
+            item(key = "section_intro_${activeTab.name}") {
+                Text(
+                    text = activeTab.subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
 
-            if (!prefs.advancedFeaturesEnabled) {
-                // SADE AYARLAR: tek sayfa, dort net bolum. Diger her sey "Gelismis ozellikler" altinda.
-                item(key = "simple_label_notifications") {
-                    SimpleSettingsLabel(
-                        title = "Bildirimler",
-                        subtitle = "Hatırlatmaların zamanında gelmesi için aşağıdakilerin hepsi ✓ olmalı."
-                    )
-                }
-                item(key = "battery_section") {
-                    BatteryChecklistCard(controller = permissionController)
-                }
-                item(key = "default_snooze_duration") {
-                    DefaultSnoozeDurationCard(
-                        defaultSnoozeMinutes = prefs.defaultSnoozeMinutes,
-                        onSelectMinutes = viewModel::setDefaultSnoozeMinutes
-                    )
-                }
-
-                item(key = "simple_label_data") {
-                    SimpleSettingsLabel(
-                        title = "Yedek ve veri",
-                        subtitle = "Verilerin yalnızca bu telefonda durur. Düzenli yedek al."
-                    )
-                }
-                item(key = "phone_backup_card") {
-                    PhoneBackupCard(
-                        autoBackupEnabled = prefs.autoBackupEnabled,
-                        lastBackupAtMillis = prefs.lastBackupAtMillis,
-                        localBackups = localBackups,
-                        isBusy = isBackupBusy,
-                        onToggleAutoBackup = viewModel::setAutoBackupEnabled,
-                        onCreateLocalBackupNow = viewModel::createLocalPhoneBackupNow,
-                        onExportToUri = viewModel::exportBackupToPhoneUri,
-                        onRestoreFromUri = viewModel::restoreFromPhoneUri,
-                        onRestoreFromLocal = viewModel::restoreFromLocalBackup,
-                        onDeleteLocal = viewModel::deleteLocalBackup,
-                        onShareError = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
-                    )
-                }
-                item(key = "archive_device_migration") {
-                    ArchiveDeviceMigrationCard(
-                        totalRecords = habitLogs.size + personalNotes.size + reflections.size + awarenessEntries.size,
-                        isBusy = isBackupBusy,
-                        mergeMode = importMergeMode,
-                        onExportAll = { viewModel.exportAllDataToExcel(context) },
-                        onOpenImportHub = openImportHub,
-                        onPickSaveTemplate = launchSafeSaveTemplate
-                    )
-                }
-                if (archivedHabits.isNotEmpty()) {
-                    item(key = "archived_habits") {
-                        ArchivedHabitsCard(
-                            archivedHabits = archivedHabits,
-                            onRestoreHabit = viewModel::restoreArchivedHabit,
-                            onDeleteHabitPermanently = viewModel::deleteArchivedHabitPermanently
+            when (activeTab) {
+                SettingsSectionTab.NOTIFICATIONS -> {
+                    item(key = "battery_section") {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SimpleSettingsLabel(
+                                title = "Hatırlatmaların zamanında gelsin",
+                                subtitle = "Aşağıdakilerin hepsi ✓ olmalı."
+                            )
+                            BatteryChecklistCard(controller = permissionController)
+                        }
+                    }
+                    item(key = "default_snooze_duration") {
+                        DefaultSnoozeDurationCard(
+                            defaultSnoozeMinutes = prefs.defaultSnoozeMinutes,
+                            onSelectMinutes = viewModel::setDefaultSnoozeMinutes
                         )
                     }
-                }
-
-                item(key = "simple_label_security") { SimpleSettingsLabel("Güvenlik") }
-                item(key = "account_and_privacy") {
-                    AccountAndPrivacySection(
-                        loginEnabled = prefs.loginEnabled,
-                        loginUsername = prefs.loginUsername,
-                        loginPasswordHash = prefs.loginPasswordHash,
-                        screenPrivacyEnabled = prefs.screenPrivacyEnabled,
-                        onCreateLoginAccount = viewModel::setupLoginAccount,
-                        onLogout = viewModel::logoutSession,
-                        onChangePassword = viewModel::updateLoginPassword,
-                        onDisableLoginAccount = viewModel::disableLoginAccount,
-                        onToggleScreenPrivacy = viewModel::setScreenPrivacy,
-                        biometricUnlockEnabled = prefs.biometricUnlockEnabled,
-                        onToggleBiometricUnlock = viewModel::setBiometricUnlockEnabled,
-                        isLegacyPasswordLock = prefs.isLegacyPasswordLock,
-                        legacyLockPromptDismissed = prefs.legacyLockPromptDismissed,
-                        lockPinHash = prefs.lockPinHash,
-                        onSetupPinLock = viewModel::setupPinLock,
-                        onEnableBiometricLockOnly = viewModel::enableBiometricLockOnly,
-                        onDismissLegacyPrompt = viewModel::dismissLegacyLockPrompt
-                    )
-                }
-
-                item(key = "simple_label_more") {
-                    SimpleSettingsLabel(
-                        title = "Daha fazlası",
-                        subtitle = "Farkındalık hatırlatmaları, kart düzenleri ve diğer araçlar. Görünüm ayarları Ben sekmesinde."
-                    )
-                }
-                item(key = "advanced_features_toggle") {
-                    AdvancedFeaturesCard(
-                        enabled = prefs.advancedFeaturesEnabled,
-                        onToggle = viewModel::setAdvancedFeaturesEnabled
-                    )
-                }
-            } else {
-                // 4 Sekmeli Profesyonel Ayarlar Gezinme Cubugu
-                item(key = "section_tabs") {
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        SettingsSectionTab.entries.forEachIndexed { index, tab ->
-                            SegmentedButton(
-                                selected = activeTab == tab,
-                                onClick = { activeTab = tab },
-                                shape = SegmentedButtonDefaults.itemShape(
-                                    index = index,
-                                    count = SettingsSectionTab.entries.size
-                                ),
-                                icon = {},
-                                modifier = Modifier.testTag(tab.testTag)
-                            ) {
-                                Text(
-                                    text = tab.label,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-                }
-
-                when (activeTab) {
-                    SettingsSectionTab.THEME -> {
-                        item(key = "theme_studio") {
-                            SettingsThemeStudioSection(
-                                preferences = prefs,
-                                onSelectThemeMode = viewModel::setThemePreference,
-                                onSelectPalette = viewModel::setColorPalette,
-                                onToggleDynamicColor = viewModel::setDynamicColor,
-                                onSelectLayout = viewModel::setHabitLayoutStyle,
-                                onSelectCardStyle = viewModel::setCardDesignStyle,
-                                onSelectVisualStyle = viewModel::setHabitVisualStyle
-                            )
-                        }
-
-                        item(key = "level_showcase_entry") {
-                            LevelShowcaseEntryCard(onOpenLevelShowcase = onOpenLevelShowcase)
-                        }
-
-                        item(key = "advanced_features_toggle") {
-                            AdvancedFeaturesCard(
-                                enabled = prefs.advancedFeaturesEnabled,
-                                onToggle = viewModel::setAdvancedFeaturesEnabled
-                            )
-                        }
-                    }
-
-                    SettingsSectionTab.ACCOUNT -> {
-                        item(key = "personal_manifesto") {
-                            PersonalManifestoCard(
-                                manifestoText = prefs.personalManifesto,
-                                onSaveManifesto = viewModel::setPersonalManifesto
-                            )
-                        }
-
-                        item(key = "account_and_privacy") {
-                            AccountAndPrivacySection(
-                                loginEnabled = prefs.loginEnabled,
-                                loginUsername = prefs.loginUsername,
-                                loginPasswordHash = prefs.loginPasswordHash,
-                                screenPrivacyEnabled = prefs.screenPrivacyEnabled,
-                                onCreateLoginAccount = viewModel::setupLoginAccount,
-                                onLogout = viewModel::logoutSession,
-                                onChangePassword = viewModel::updateLoginPassword,
-                                onDisableLoginAccount = viewModel::disableLoginAccount,
-                                onToggleScreenPrivacy = viewModel::setScreenPrivacy,
-                                biometricUnlockEnabled = prefs.biometricUnlockEnabled,
-                                onToggleBiometricUnlock = viewModel::setBiometricUnlockEnabled,
-                                isLegacyPasswordLock = prefs.isLegacyPasswordLock,
-                                legacyLockPromptDismissed = prefs.legacyLockPromptDismissed,
-                                lockPinHash = prefs.lockPinHash,
-                                onSetupPinLock = viewModel::setupPinLock,
-                                onEnableBiometricLockOnly = viewModel::enableBiometricLockOnly,
-                                onDismissLegacyPrompt = viewModel::dismissLegacyLockPrompt
-                            )
-                        }
-                    }
-
-                    SettingsSectionTab.NOTIFICATIONS -> {
+                    if (prefs.advancedFeaturesEnabled) {
                         item(key = "motivation_and_ethical_notifications") {
                             MotivationAndEthicalNotificationsCard(
                                 celebrationsEnabled = prefs.celebrationsEnabled,
@@ -517,14 +341,6 @@ fun SettingsScreen(
                                 onOpenWeeklySummary = onOpenWeeklySummary
                             )
                         }
-
-                        item(key = "default_snooze_duration") {
-                            DefaultSnoozeDurationCard(
-                                defaultSnoozeMinutes = prefs.defaultSnoozeMinutes,
-                                onSelectMinutes = viewModel::setDefaultSnoozeMinutes
-                            )
-                        }
-
                         item(key = "persistent_sound_notifications") {
                             PersistentSoundNotificationsCard(
                                 enabled = prefs.persistentRepeatNotificationsEnabled,
@@ -537,7 +353,6 @@ fun SettingsScreen(
                                 }
                             )
                         }
-
                         item(key = "transition_reminders") {
                             TransitionRemindersCard(
                                 enabled1730 = prefs.transition1730Enabled,
@@ -549,7 +364,6 @@ fun SettingsScreen(
                                 }
                             )
                         }
-
                         item(key = "awareness_reminders") {
                             AwarenessReminderPlannerCard(
                                 schedule = schedule,
@@ -561,47 +375,51 @@ fun SettingsScreen(
                                 onRemoveFixedSlot = viewModel::removeFixedTimeSlot
                             )
                         }
-
-                        item(key = "battery_section") {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(
-                                    text = stringResource(R.string.settings_battery_section),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                BatteryChecklistCard(controller = permissionController)
+                    } else {
+                        item(key = "notifications_more_hint") {
+                            AdvancedHint("Farkındalık hatırlatmaları, geçiş saatleri ve haftalık özet Gelişmiş bölümünden açılabilir.") {
+                                selectSection(SettingsSectionTab.THEME)
                             }
                         }
                     }
+                }
 
-                    SettingsSectionTab.DATA -> {
-                        item(key = "phone_backup_card") {
-                            PhoneBackupCard(
-                                autoBackupEnabled = prefs.autoBackupEnabled,
-                                lastBackupAtMillis = prefs.lastBackupAtMillis,
-                                localBackups = localBackups,
-                                isBusy = isBackupBusy,
-                                onToggleAutoBackup = viewModel::setAutoBackupEnabled,
-                                onCreateLocalBackupNow = viewModel::createLocalPhoneBackupNow,
-                                onExportToUri = viewModel::exportBackupToPhoneUri,
-                                onRestoreFromUri = viewModel::restoreFromPhoneUri,
-                                onRestoreFromLocal = viewModel::restoreFromLocalBackup,
-                                onDeleteLocal = viewModel::deleteLocalBackup,
-                                onShareError = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                SettingsSectionTab.DATA -> {
+                    item(key = "phone_backup_card") {
+                        PhoneBackupCard(
+                            autoBackupEnabled = prefs.autoBackupEnabled,
+                            lastBackupAtMillis = prefs.lastBackupAtMillis,
+                            localBackups = localBackups,
+                            isBusy = isBackupBusy,
+                            onToggleAutoBackup = viewModel::setAutoBackupEnabled,
+                            onCreateLocalBackupNow = viewModel::createLocalPhoneBackupNow,
+                            onExportToUri = viewModel::exportBackupToPhoneUri,
+                            onRestoreFromUri = viewModel::restoreFromPhoneUri,
+                            onRestoreFromLocal = viewModel::restoreFromLocalBackup,
+                            onDeleteLocal = viewModel::deleteLocalBackup,
+                            onShareError = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                        )
+                    }
+                    item(key = "archive_device_migration") {
+                        ArchiveDeviceMigrationCard(
+                            totalRecords = habitLogs.size + personalNotes.size + reflections.size + awarenessEntries.size,
+                            isBusy = isBackupBusy,
+                            mergeMode = importMergeMode,
+                            onExportAll = { viewModel.exportAllDataToExcel(context) },
+                            onOpenImportHub = openImportHub,
+                            onPickSaveTemplate = launchSafeSaveTemplate
+                        )
+                    }
+                    if (prefs.advancedFeaturesEnabled) {
+                        item(key = "unified_data_viewer") {
+                            UnifiedDataHubCard(
+                                habitLogsCount = habitLogs.size,
+                                notesCount = personalNotes.size + reflections.size,
+                                awarenessCount = awarenessEntries.size,
+                                onOpenAllDataHub = onOpenAllDataHub,
+                                onOpenInsights = onOpenInsights
                             )
                         }
-
-                        item(key = "archive_device_migration") {
-                            ArchiveDeviceMigrationCard(
-                                totalRecords = habitLogs.size + personalNotes.size + reflections.size + awarenessEntries.size,
-                                isBusy = isBackupBusy,
-                                mergeMode = importMergeMode,
-                                onExportAll = { viewModel.exportAllDataToExcel(context) },
-                                onOpenImportHub = openImportHub,
-                                onPickSaveTemplate = launchSafeSaveTemplate
-                            )
-                        }
-
                         item(key = "sample_data_management") {
                             SampleDataManagementCard(
                                 onLoadSampleData = viewModel::loadSampleDataNow,
@@ -609,38 +427,83 @@ fun SettingsScreen(
                                 onClearAllData = viewModel::clearAllUserDataNow
                             )
                         }
-
-                        if (prefs.advancedFeaturesEnabled) {
-                            item(key = "unified_data_viewer") {
-                                UnifiedDataHubCard(
-                                    habitLogsCount = habitLogs.size,
-                                    notesCount = personalNotes.size + reflections.size,
-                                    awarenessCount = awarenessEntries.size,
-                                    onOpenAllDataHub = onOpenAllDataHub,
-                                    onOpenInsights = onOpenInsights
-                                )
-                            }
-                        }
-
-                        item(key = "archived_habits") {
-                            ArchivedHabitsCard(
-                                archivedHabits = archivedHabits,
-                                onRestoreHabit = viewModel::restoreArchivedHabit,
-                                onDeleteHabitPermanently = viewModel::deleteArchivedHabitPermanently
-                            )
-                        }
-
-                        item(key = "clear_all_data") {
-                            ClearAllDataCard(
-                                onClearAllData = viewModel::clearAllUserDataNow
-                            )
-                        }
-
+                    }
+                    item(key = "clear_all_data") {
+                        ClearAllDataCard(
+                            onClearAllData = viewModel::clearAllUserDataNow
+                        )
                     }
                 }
+
+                SettingsSectionTab.ACCOUNT -> {
+                    item(key = "account_and_privacy") {
+                        AccountAndPrivacySection(
+                            loginEnabled = prefs.loginEnabled,
+                            loginUsername = prefs.loginUsername,
+                            loginPasswordHash = prefs.loginPasswordHash,
+                            screenPrivacyEnabled = prefs.screenPrivacyEnabled,
+                            onCreateLoginAccount = viewModel::setupLoginAccount,
+                            onLogout = viewModel::logoutSession,
+                            onChangePassword = viewModel::updateLoginPassword,
+                            onDisableLoginAccount = viewModel::disableLoginAccount,
+                            onToggleScreenPrivacy = viewModel::setScreenPrivacy,
+                            biometricUnlockEnabled = prefs.biometricUnlockEnabled,
+                            onToggleBiometricUnlock = viewModel::setBiometricUnlockEnabled,
+                            isLegacyPasswordLock = prefs.isLegacyPasswordLock,
+                            legacyLockPromptDismissed = prefs.legacyLockPromptDismissed,
+                            lockPinHash = prefs.lockPinHash,
+                            onSetupPinLock = viewModel::setupPinLock,
+                            onEnableBiometricLockOnly = viewModel::enableBiometricLockOnly,
+                            onDismissLegacyPrompt = viewModel::dismissLegacyLockPrompt
+                        )
+                    }
+                }
+
+                SettingsSectionTab.HABITS -> {
+                    item(key = "archived_habits") {
+                        ArchivedHabitsCard(
+                            archivedHabits = archivedHabits,
+                            onRestoreHabit = viewModel::restoreArchivedHabit,
+                            onDeleteHabitPermanently = viewModel::deleteArchivedHabitPermanently
+                        )
+                    }
+                    item(key = "level_showcase_entry") {
+                        LevelShowcaseEntryCard(onOpenLevelShowcase = onOpenLevelShowcase)
+                    }
+                }
+
+                SettingsSectionTab.THEME -> {
+                    item(key = "advanced_features_toggle") {
+                        AdvancedFeaturesCard(
+                            enabled = prefs.advancedFeaturesEnabled,
+                            onToggle = viewModel::setAdvancedFeaturesEnabled
+                        )
+                    }
+                    if (prefs.advancedFeaturesEnabled) {
+                        item(key = "personal_manifesto") {
+                            PersonalManifestoCard(
+                                manifestoText = prefs.personalManifesto,
+                                onSaveManifesto = viewModel::setPersonalManifesto
+                            )
+                        }
+                        item(key = "theme_studio") {
+                            SettingsThemeStudioSection(
+                                preferences = prefs,
+                                onSelectThemeMode = viewModel::setThemePreference,
+                                onSelectPalette = viewModel::setColorPalette,
+                                onToggleDynamicColor = viewModel::setDynamicColor,
+                                onSelectLayout = viewModel::setHabitLayoutStyle,
+                                onSelectCardStyle = viewModel::setCardDesignStyle,
+                                onSelectVisualStyle = viewModel::setHabitVisualStyle
+                            )
+                        }
+                    }
+                }
+
+                SettingsSectionTab.ABOUT -> Unit
             }
 
-            item(key = "about_and_crash_report") {
+            if (activeTab == SettingsSectionTab.ABOUT) item(key = "about_and_crash_report") {
                 AboutAndCrashReportCard(
                     crashReportText = latestCrashReport,
                     onCopyReport = { report ->
@@ -671,6 +534,27 @@ fun SettingsScreen(
                 Spacer(Modifier.height(12.dp))
             }
         }
+    }
+    }
+    if (wide) {
+        Row(modifier = Modifier.fillMaxSize()) {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier
+                    .width(280.dp)
+                    .fillMaxHeight()
+            ) { sidebar() }
+            VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            Box(modifier = Modifier.weight(1f)) { content() }
+        }
+    } else {
+        ModalNavigationDrawer(
+            drawerState = drawerState,
+            drawerContent = {
+                ModalDrawerSheet(modifier = Modifier.width(300.dp)) { sidebar() }
+            }
+        ) { content() }
+    }
     }
 
     if (showImportHubSheet) {
@@ -1802,5 +1686,130 @@ private fun SimpleSettingsLabel(title: String, subtitle: String? = null) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+    }
+}
+
+
+@Composable
+private fun SettingsTopBar(
+    title: String,
+    showMenu: Boolean,
+    onMenu: () -> Unit,
+    onNavigateBack: (() -> Unit)?
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(64.dp)
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (onNavigateBack != null) {
+            IconButton(onClick = onNavigateBack, modifier = Modifier.testTag("settings_back_btn")) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Geri dön")
+            }
+        }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = if (onNavigateBack == null) 12.dp else 0.dp)
+        )
+        if (showMenu) {
+            IconButton(onClick = onMenu, modifier = Modifier.testTag("settings_sidebar_btn")) {
+                Icon(Icons.Rounded.Menu, contentDescription = "Ayar bölümleri")
+            }
+        }
+    }
+}
+
+/** Ayarlar kenar cubugu: bolumler, secili olan vurgulu. Gorunum ayri ekranda acilir. */
+@Composable
+fun SettingsSidebar(
+    active: SettingsSectionTab?,
+    advancedEnabled: Boolean,
+    onSelect: (SettingsSectionTab) -> Unit,
+    onOpenAppearance: () -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier
+            .fillMaxHeight()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 12.dp, vertical = 16.dp)
+            .testTag("settings_sidebar"),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(
+            text = "Ayarlar",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(start = 16.dp, bottom = 12.dp, top = 4.dp)
+        )
+        NavigationDrawerItem(
+            label = { Text("Görünüm") },
+            icon = { Icon(Icons.Rounded.Palette, contentDescription = null) },
+            badge = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = cs.onSurfaceVariant) },
+            selected = false,
+            onClick = onOpenAppearance,
+            modifier = Modifier.testTag("settings_sidebar_appearance")
+        )
+        SettingsSectionTab.entries.forEach { section ->
+            if (section == SettingsSectionTab.ABOUT) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    color = cs.outlineVariant.copy(alpha = 0.5f)
+                )
+            }
+            NavigationDrawerItem(
+                label = {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(section.label)
+                        if (section == SettingsSectionTab.THEME && advancedEnabled) {
+                            Text(
+                                text = "Açık",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onPrimaryContainer,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(cs.primaryContainer)
+                                    .padding(horizontal = 6.dp, vertical = 1.dp)
+                            )
+                        }
+                    }
+                },
+                icon = { Icon(section.icon(), contentDescription = null) },
+                selected = active == section,
+                onClick = { onSelect(section) },
+                modifier = Modifier.testTag("settings_sidebar_${section.name.lowercase()}")
+            )
+        }
+    }
+}
+
+@Composable
+private fun AdvancedHint(text: String, onOpen: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .clickable(onClick = onOpen)
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Icon(Icons.Rounded.Tune, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f)
+        )
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

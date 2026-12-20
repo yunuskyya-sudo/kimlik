@@ -652,6 +652,29 @@ private fun KimlikIzRootApp(
                                     launchSingleTop = true
                                 }
                             },
+                            onOpenAllDataHub = { showAllDataHub = true },
+                            onOpenProfile = {
+                                navController.navigate(NavRoutes.PROFILE) {
+                                    launchSingleTop = true
+                                }
+                            }
+                        )
+                    }
+
+                    composable(NavRoutes.PROFILE) {
+                        MeScreen(
+                            todayViewModel = todayViewModel,
+                            profileMode = true,
+                            onNavigateBack = { navController.popBackStack() },
+                            onOpenSettings = {
+                                navController.navigate(NavRoutes.SETTINGS) { launchSingleTop = true }
+                            },
+                            onOpenWeeklySummary = {
+                                navController.navigate(NavRoutes.WEEKLY_SUMMARY) { launchSingleTop = true }
+                            },
+                            onOpenInsights = {
+                                navController.navigate(NavRoutes.INSIGHTS) { launchSingleTop = true }
+                            },
                             onOpenAllDataHub = { showAllDataHub = true }
                         )
                     }
@@ -760,7 +783,10 @@ private fun KimlikIzRootApp(
                                 }
                             },
                             onNavigateBack = { navController.popBackStack() },
-                            initialTab = initialTab
+                            initialTab = initialTab,
+                            onOpenAppearance = {
+                                navController.navigate(NavRoutes.APPEARANCE) { launchSingleTop = true }
+                            }
                         )
                     }
 

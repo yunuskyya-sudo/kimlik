@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -286,6 +287,34 @@ class ScreenshotGalleryTest {
     @Test
     @Config(qualifiers = "w400dp-h880dp-xhdpi")
     fun gorunum_detayli_koyu() = appearance("11_gorunum_detayli_koyu", ThemePreference.DARK, AppColorPalette.GLOBAL_SLATE, TodayCardStyle.DETAILED)
+
+    private fun sidebar(name: String, theme: ThemePreference) {
+        composeRule.setContent {
+            KimlikIzTheme(themePreference = theme, colorPalette = AppColorPalette.GLOBAL_SLATE) {
+                Surface(color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.35f), modifier = Modifier.fillMaxSize()) {
+                    androidx.compose.foundation.layout.Row {
+                        androidx.compose.material3.ModalDrawerSheet(modifier = Modifier.width(300.dp)) {
+                            com.example.ui.settings.SettingsSidebar(
+                                active = com.example.ui.settings.SettingsSectionTab.DATA,
+                                advancedEnabled = false,
+                                onSelect = {},
+                                onOpenAppearance = {}
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        save(name)
+    }
+
+    @Test
+    @Config(qualifiers = "w400dp-h820dp-xhdpi")
+    fun ayarlar_kenar_cubugu_koyu() = sidebar("12_ayarlar_kenar_cubugu_koyu", ThemePreference.DARK)
+
+    @Test
+    @Config(qualifiers = "w400dp-h820dp-xhdpi")
+    fun ayarlar_kenar_cubugu_acik() = sidebar("13_ayarlar_kenar_cubugu_acik", ThemePreference.LIGHT)
 
     @Test
     @Config(qualifiers = "w400dp-h980dp-xhdpi")

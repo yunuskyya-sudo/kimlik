@@ -1,5 +1,10 @@
 package com.example.ui.motivation
 
+import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material3.IconButton
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -105,7 +110,10 @@ fun MeScreen(
     onOpenAllDataHub: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenSettingsTab: (SettingsSectionTab) -> Unit = { onOpenSettings() },
-    onOpenAppearance: () -> Unit = {}
+    onOpenAppearance: () -> Unit = {},
+    profileMode: Boolean = false,
+    onOpenProfile: () -> Unit = {},
+    onNavigateBack: (() -> Unit)? = null
 ) {
     val state by todayViewModel.uiState.collectAsStateWithLifecycle()
     val rewardVaultEntries by todayViewModel.rewardVaultEntries.collectAsStateWithLifecycle()
@@ -146,6 +154,27 @@ fun MeScreen(
             .testTag("me_screen"),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        if (profileMode) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(64.dp)
+                    .padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (onNavigateBack != null) {
+                    IconButton(onClick = onNavigateBack, modifier = Modifier.testTag("profile_back_btn")) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Geri dön")
+                    }
+                }
+                Text(
+                    text = "Profil",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(start = if (onNavigateBack == null) 16.dp else 0.dp)
+                )
+            }
+        }
         LazyColumn(
             modifier = Modifier
                 .weight(1f)
@@ -162,6 +191,12 @@ fun MeScreen(
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .then(
+                            if (profileMode) Modifier else Modifier.clickable(
+                                onClickLabel = "Profili aç",
+                                onClick = onOpenProfile
+                            )
+                        )
                         .testTag("me_profile_header_card")
                 ) {
                     Row(
@@ -177,8 +212,8 @@ fun MeScreen(
                             stageLevel = state.evolution.currentStage.level,
                             size = 72.dp,
                             photoVersion = state.photoVersion,
-                            onClick = { showEditProfileDialog = true },
-                            contentDescription = "Profil fotoğrafını düzenle",
+                            onClick = { if (profileMode) showEditProfileDialog = true else onOpenProfile() },
+                            contentDescription = if (profileMode) "Profil fotoğrafını düzenle" else "Profili aç",
                             modifier = Modifier.testTag("me_profile_avatar")
                         )
 
@@ -205,7 +240,21 @@ fun MeScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Spacer(Modifier.height(2.dp))
-                            OutlinedButton(
+                            if (!profileMode) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = "Profilini gör",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            } else OutlinedButton(
                                 onClick = { showEditProfileDialog = true },
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                                 shape = RoundedCornerShape(12.dp),
@@ -359,6 +408,7 @@ fun MeScreen(
                 }
             }
 
+            if (profileMode) {
             // 2. Evre Karti + Yol Haritasi
             item(key = "me_level_hero") {
                 LevelHeroSummaryCard(evolution = state.evolution)
@@ -640,7 +690,9 @@ fun MeScreen(
                     }
                 }
             }
+            }
 
+            if (!profileMode) {
             // 6. Ayarlar Listesi (Ayarlar, Bildirimler, Veri ve Yedek, Gizlilik)
             item(key = "me_settings_list") {
                 Card(
@@ -655,42 +707,20 @@ fun MeScreen(
                         MeSettingsListRow(
                             icon = Icons.Rounded.Palette,
                             title = "Görünüm",
-                            subtitle = "Tema, renk, seviye simgeleri ve animasyonlar",
+                            subtitle = "Kart görünümü, tema, renk ve animasyonlar",
                             onClick = onOpenAppearance,
                             testTag = "me_open_appearance_btn"
                         )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                        MeSettingsListRow(
-                            icon = Icons.Rounded.Settings,
-                            title = "Ayarlar",
-                            subtitle = "Bildirimler, yedek, güvenlik ve diğer seçenekler",
-                            onClick = { onOpenSettingsTab(SettingsSectionTab.THEME) },
-                            testTag = "me_open_settings_btn"
-                        )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                        MeSettingsListRow(
-                            icon = Icons.Rounded.NotificationsActive,
-                            title = "Bildirimler",
-                            subtitle = "Erteleme süresi, pil kontrolü ve akıllı saatler",
-                            onClick = { onOpenSettingsTab(SettingsSectionTab.NOTIFICATIONS) },
-                            testTag = "me_open_notifications_settings_btn"
-                        )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                        MeSettingsListRow(
-                            icon = Icons.Rounded.Backup,
-                            title = "Veri ve Yedek",
-                            subtitle = "Gece yedekleri, geri yükleme ve arşiv",
-                            onClick = { onOpenSettingsTab(SettingsSectionTab.DATA) },
-                            testTag = "me_open_data_settings_btn"
-                        )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                        MeSettingsListRow(
-                            icon = Icons.Rounded.Security,
-                            title = "Gizlilik",
-                            subtitle = "PIN / biyometrik kilit ve ekran gizliliği",
-                            onClick = { onOpenSettingsTab(SettingsSectionTab.ACCOUNT) },
-                            testTag = "me_open_privacy_settings_btn"
-                        )
+                        SettingsSectionTab.entries.forEach { section ->
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                            MeSettingsListRow(
+                                icon = section.meIcon(),
+                                title = section.label,
+                                subtitle = section.subtitle,
+                                onClick = { onOpenSettingsTab(section) },
+                                testTag = "me_open_settings_${section.name.lowercase()}"
+                            )
+                        }
                     }
                 }
             }
@@ -736,6 +766,8 @@ fun MeScreen(
                         }
                     }
                 }
+            }
+
             }
 
             item(key = "me_bottom_spacer") {
@@ -1029,4 +1061,14 @@ private fun QueuedHabitsSectionCard(
             }
         }
     }
+}
+
+
+private fun SettingsSectionTab.meIcon(): androidx.compose.ui.graphics.vector.ImageVector = when (this) {
+    SettingsSectionTab.NOTIFICATIONS -> Icons.Rounded.NotificationsActive
+    SettingsSectionTab.DATA -> Icons.Rounded.Backup
+    SettingsSectionTab.ACCOUNT -> Icons.Rounded.Security
+    SettingsSectionTab.HABITS -> Icons.Rounded.Inventory2
+    SettingsSectionTab.THEME -> Icons.Rounded.Tune
+    SettingsSectionTab.ABOUT -> Icons.Rounded.Info
 }
