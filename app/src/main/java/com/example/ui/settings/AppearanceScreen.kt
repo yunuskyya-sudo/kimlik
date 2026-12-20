@@ -226,16 +226,6 @@ fun AppearanceContent(
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     CalmStyledHabitCard(
-                        data = previewCard("Hareket", HabitMasteryTier.ROOT, 0.43f, "2 dk: Ayakkabını giy, kapıdan çık", 9, 64, "12 gün", "Gövde’ye 12 gün", "17:30", previewDone[1] == true),
-                        cardStyle = prefs.todayCardStyle,
-                        visualStyle = prefs.habitVisualStyle,
-                        levelEffects = prefs.levelEffects,
-                        tint = null,
-                        onToggle = { previewDone[1] = !(previewDone[1] ?: false) },
-                        onTwoMinute = { previewDone[1] = !(previewDone[1] ?: false) },
-                        onSetCounterValue = {}, onOpenQuickModal = {}, onOpenDetail = {}, onOpenLevel = {}
-                    )
-                    CalmStyledHabitCard(
                         data = previewCard("Kendini sevmek", HabitMasteryTier.IDENTITY, 1f, "2 dk: Aynaya bak, 1 nazik cümle söyle", 70, 91, "Zirve", "En üst seviye", "07:30", previewDone[3] == true),
                         cardStyle = prefs.todayCardStyle,
                         visualStyle = prefs.habitVisualStyle,

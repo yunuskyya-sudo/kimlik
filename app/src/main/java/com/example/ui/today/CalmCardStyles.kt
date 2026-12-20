@@ -419,7 +419,11 @@ private fun CalmLevelCard(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("${data.streakDays} gün seri", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
-                    Text("%${data.rate28Percent} · 28g", fontSize = 12.5.sp, color = cs.onSurfaceVariant, modifier = Modifier.weight(1f))
+                    Text(
+                        text = if (data.isCounter) "" else "%${data.rate28Percent} · 28g",
+                        fontSize = 12.5.sp, color = cs.onSurfaceVariant, maxLines = 1,
+                        modifier = Modifier.weight(1f)
+                    )
                     if (data.isCounter) {
                         CalmCounter(
                             value = data.counterValue, target = data.counterTarget,
