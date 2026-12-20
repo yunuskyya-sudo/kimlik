@@ -16,6 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.example.data.preferences.LevelEffectsMode
+import com.example.data.preferences.TodayCardStyle
 import com.example.ui.components.rememberAnimationsAllowed
 import com.example.ui.components.contentColorOn
 import com.example.ui.components.HabitColor
@@ -161,7 +162,7 @@ private fun counterStep(target: Double?): Double = when {
 }
 
 @Composable
-private fun tierAccent(tier: HabitMasteryTier): Color {
+internal fun tierAccent(tier: HabitMasteryTier): Color {
     val cs = MaterialTheme.colorScheme
     return when (tier.level) {
         1 -> cs.onSurfaceVariant
@@ -326,7 +327,9 @@ fun CalmHabitGroupCard(
     onOpenDetail: (HabitDashboardItem) -> Unit,
     modifier: Modifier = Modifier,
     onOpenLevel: (HabitDashboardItem) -> Unit = {},
-    levelEffects: LevelEffectsMode = LevelEffectsMode.SUBTLE
+    levelEffects: LevelEffectsMode = LevelEffectsMode.SUBTLE,
+    cardStyle: TodayCardStyle = TodayCardStyle.COMPACT,
+    onTwoMinute: (HabitDashboardItem) -> Unit = onToggle
 ) {
     val cs = MaterialTheme.colorScheme
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -348,6 +351,28 @@ fun CalmHabitGroupCard(
                 fontSize = 12.sp,
                 color = cs.onSurfaceVariant.copy(alpha = 0.8f)
             )
+        }
+        if (cardStyle != TodayCardStyle.COMPACT) {
+            Column(
+                modifier = Modifier.testTag("calm_group_${group.part.name}"),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                group.items.forEach { item ->
+                    CalmStyledHabitCardFor(
+                        item = item,
+                        cardStyle = cardStyle,
+                        visualStyle = visualStyle,
+                        levelEffects = levelEffects,
+                        onToggle = { onToggle(item) },
+                        onTwoMinute = { onTwoMinute(item) },
+                        onSetCounterValue = { v -> onSetCounterValue(item, v) },
+                        onOpenQuickModal = { onOpenQuickModal(item) },
+                        onOpenDetail = { onOpenDetail(item) },
+                        onOpenLevel = { onOpenLevel(item) }
+                    )
+                }
+            }
+            return@Column
         }
         CalmGroupSurface(modifier = Modifier.testTag("calm_group_${group.part.name}")) {
             group.items.forEachIndexed { index, item ->
@@ -562,7 +587,7 @@ fun CalmHabitRowContent(
 }
 
 @Composable
-private fun CalmTierEmblem(
+internal fun CalmTierEmblem(
     tier: HabitMasteryTier,
     progress: Float,
     visualStyle: HabitVisualStyle,
@@ -648,7 +673,7 @@ private fun CalmTierEmblem(
 }
 
 @Composable
-private fun CalmCheckButton(
+internal fun CalmCheckButton(
     isDone: Boolean,
     isSkipped: Boolean,
     title: String,
@@ -759,7 +784,7 @@ private fun CalmSparkBurst(count: Int, color: Color) {
 }
 
 @Composable
-private fun CalmCounter(
+internal fun CalmCounter(
     value: Double,
     target: Double,
     title: String,

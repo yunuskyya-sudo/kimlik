@@ -20,6 +20,7 @@ import com.example.data.preferences.AppColorPalette
 import com.example.data.preferences.HabitVisualStyle
 import com.example.data.preferences.LevelEffectsMode
 import com.example.data.preferences.ThemePreference
+import com.example.data.preferences.TodayCardStyle
 import com.example.data.preferences.UserPreferences
 import com.example.domain.model.GoldilocksSuggestion
 import com.example.domain.model.HabitDashboardItem
@@ -83,9 +84,16 @@ class ScreenshotGalleryTest {
         type: HabitType = HabitType.GOOD,
         target: Double? = null,
         status: HabitLogStatus? = null,
-        value: Double? = null
+        value: Double? = null,
+        twoMin: String = "",
+        color: String = ""
     ) = HabitDashboardItem(
-        habit = HabitEntity(id = id, title = title, type = type, targetValue = target, targetUnit = if (target != null) "dal" else ""),
+        habit = HabitEntity(
+            id = id, title = title, type = type, targetValue = target,
+            targetUnit = if (target != null) "dal" else "",
+            twoMinuteVersion = twoMin,
+            colorKey = color
+        ),
         identity = null,
         stack = null,
         stages = emptyList(),
@@ -112,19 +120,19 @@ class ScreenshotGalleryTest {
         listOf(
             item(1, "Meditasyon", HabitMasteryTier.SPROUT, HabitMasteryTier.ROOT, 0.6f, 4, 7 * 60 + 15, status = HabitLogStatus.FULL),
             item(2, "Kendini sevmek", HabitMasteryTier.ROOT, HabitMasteryTier.TRUNK, 0.45f, 9, 7 * 60 + 30, status = HabitLogStatus.FULL),
-            item(3, "Diksiyon", HabitMasteryTier.SEED, HabitMasteryTier.SPROUT, 0.66f, 2, 8 * 60 + 30),
+            item(3, "Diksiyon", HabitMasteryTier.SEED, HabitMasteryTier.SPROUT, 0.66f, 2, 8 * 60 + 30, twoMin = "Bir paragrafı yüksek sesle oku", color = "purple"),
             item(4, "Sigara", HabitMasteryTier.TRUNK, HabitMasteryTier.IDENTITY, 0.36f, 24, 9 * 60, type = HabitType.BAD, target = 10.0, value = 6.0),
-            item(5, "Hareket", HabitMasteryTier.ROOT, HabitMasteryTier.TRUNK, 0.43f, 9, 17 * 60 + 30),
+            item(5, "Hareket", HabitMasteryTier.ROOT, HabitMasteryTier.TRUNK, 0.43f, 9, 17 * 60 + 30, twoMin = "Ayakkabını giy, kapıdan çık", color = "green"),
             item(6, "Eğlence ekranı", HabitMasteryTier.SPROUT, HabitMasteryTier.ROOT, 0.7f, 5, 20 * 60, status = HabitLogStatus.FULL),
-            item(7, "Kitap", HabitMasteryTier.SPROUT, HabitMasteryTier.ROOT, 0.57f, 4, 20 * 60 + 30),
+            item(7, "Kitap", HabitMasteryTier.SPROUT, HabitMasteryTier.ROOT, 0.57f, 4, 20 * 60 + 30, twoMin = "Bir sayfa oku", color = "amber"),
             item(8, "Akşam kapanışı", HabitMasteryTier.SEED, HabitMasteryTier.SPROUT, 0.2f, 0, 21 * 60 + 30, status = HabitLogStatus.SKIPPED),
-            item(9, "Uyku", HabitMasteryTier.SEED, HabitMasteryTier.SPROUT, 0.33f, 1, 22 * 60),
-            item(10, "MSP", HabitMasteryTier.IDENTITY, null, 1f, 70, 22 * 60 + 45)
+            item(9, "Uyku", HabitMasteryTier.SEED, HabitMasteryTier.SPROUT, 0.33f, 1, 22 * 60, twoMin = "Telefonu odadan çıkar"),
+            item(10, "MSP", HabitMasteryTier.IDENTITY, null, 1f, 70, 22 * 60 + 45, twoMin = "Nefes ve farkındalık", color = "pink")
         )
     }
 
     @Composable
-    private fun TodayMock(style: HabitVisualStyle, effects: LevelEffectsMode) {
+    private fun TodayMock(style: HabitVisualStyle, effects: LevelEffectsMode, cardStyle: TodayCardStyle = TodayCardStyle.COMPACT) {
         val (groups, done) = buildCalmGroups(sampleHabits)
         Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
             Column(
@@ -151,7 +159,8 @@ class ScreenshotGalleryTest {
                         onSetCounterValue = { _, _ -> },
                         onOpenQuickModal = {},
                         onOpenDetail = {},
-                        levelEffects = effects
+                        levelEffects = effects,
+                        cardStyle = cardStyle
                     )
                 }
                 CalmCompletedSection(
@@ -165,17 +174,23 @@ class ScreenshotGalleryTest {
         }
     }
 
-    private fun today(name: String, theme: ThemePreference, palette: AppColorPalette, style: HabitVisualStyle = HabitVisualStyle.TREE) {
+    private fun today(
+        name: String, theme: ThemePreference, palette: AppColorPalette,
+        style: HabitVisualStyle = HabitVisualStyle.TREE, cardStyle: TodayCardStyle = TodayCardStyle.COMPACT
+    ) {
         composeRule.setContent {
             KimlikIzTheme(themePreference = theme, colorPalette = palette) {
-                TodayMock(style, LevelEffectsMode.SUBTLE)
+                TodayMock(style, LevelEffectsMode.SUBTLE, cardStyle)
             }
         }
         save(name)
     }
 
-    private fun appearance(name: String, theme: ThemePreference, palette: AppColorPalette) {
-        val prefs = UserPreferences(themePreference = theme, colorPalette = palette)
+    private fun appearance(
+        name: String, theme: ThemePreference, palette: AppColorPalette,
+        cardStyle: TodayCardStyle = TodayCardStyle.COMPACT
+    ) {
+        val prefs = UserPreferences(themePreference = theme, colorPalette = palette, todayCardStyle = cardStyle)
         composeRule.setContent {
             KimlikIzTheme(themePreference = theme, colorPalette = palette) {
                 Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
@@ -254,6 +269,22 @@ class ScreenshotGalleryTest {
         }
         save(name)
     }
+
+    @Test
+    @Config(qualifiers = "w400dp-h2200dp-xhdpi")
+    fun kart_detayli_koyu() = today("08_kart_detayli_koyu", ThemePreference.DARK, AppColorPalette.GLOBAL_SLATE, cardStyle = TodayCardStyle.DETAILED)
+
+    @Test
+    @Config(qualifiers = "w400dp-h2000dp-xhdpi")
+    fun kart_seviye_koyu() = today("09_kart_seviye_koyu", ThemePreference.DARK, AppColorPalette.GLOBAL_SLATE, cardStyle = TodayCardStyle.LEVEL)
+
+    @Test
+    @Config(qualifiers = "w400dp-h2000dp-xhdpi")
+    fun kart_seviye_acik() = today("10_kart_seviye_acik", ThemePreference.LIGHT, AppColorPalette.GLOBAL_SLATE, cardStyle = TodayCardStyle.LEVEL)
+
+    @Test
+    @Config(qualifiers = "w400dp-h880dp-xhdpi")
+    fun gorunum_detayli_koyu() = appearance("11_gorunum_detayli_koyu", ThemePreference.DARK, AppColorPalette.GLOBAL_SLATE, TodayCardStyle.DETAILED)
 
     @Test
     @Config(qualifiers = "w400dp-h980dp-xhdpi")

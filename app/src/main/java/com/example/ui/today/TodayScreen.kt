@@ -580,6 +580,13 @@ fun TodayScreen(
                                         onOpenDetail = { item -> onOpenHabitDetail(item.habit.id) },
                                         onOpenLevel = { item -> masteryPreviewHabitId = item.habit.id },
                                         levelEffects = state.preferences.levelEffects,
+                                        cardStyle = state.preferences.todayCardStyle,
+                                        onTwoMinute = { item ->
+                                            if (state.preferences.hapticFeedbackEnabled) {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            }
+                                            viewModel.toggleHabit(item, HabitLogStatus.TWO_MINUTE)
+                                        },
                                         modifier = Modifier.animateItem()
                                     )
                                 }

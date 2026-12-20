@@ -74,6 +74,9 @@ import com.example.ui.components.MotionAndColorUtils
 import com.example.ui.theme.palettePreviewSwatches
 import com.example.ui.today.CalmGroupSurface
 import com.example.ui.today.CalmHabitRowContent
+import com.example.ui.today.CalmCardData
+import com.example.ui.today.CalmStyledHabitCard
+import com.example.data.preferences.TodayCardStyle
 
 /**
  * Gorunum ekrani (Ben sekmesinden acilir).
@@ -98,7 +101,8 @@ fun AppearanceScreen(
         onToggleDynamicColor = viewModel::setDynamicColor,
         onSelectVisualStyle = viewModel::setHabitVisualStyle,
         onSelectLevelEffects = viewModel::setLevelEffects,
-        onToggleHaptics = viewModel::setHapticFeedbackEnabled
+        onToggleHaptics = viewModel::setHapticFeedbackEnabled,
+        onSelectCardStyle = viewModel::setTodayCardStyle
     )
 }
 
@@ -114,7 +118,8 @@ fun AppearanceContent(
     onToggleDynamicColor: (Boolean) -> Unit,
     onSelectVisualStyle: (HabitVisualStyle) -> Unit,
     onSelectLevelEffects: (LevelEffectsMode) -> Unit,
-    onToggleHaptics: (Boolean) -> Unit
+    onToggleHaptics: (Boolean) -> Unit,
+    onSelectCardStyle: (TodayCardStyle) -> Unit = {}
 ) {
     val cs = MaterialTheme.colorScheme
 
@@ -175,47 +180,72 @@ fun AppearanceContent(
                     color = cs.onSurfaceVariant.copy(alpha = 0.8f)
                 )
             }
-            CalmGroupSurface {
-                PreviewRow(
-                    title = "Meditasyon", tier = HabitMasteryTier.SEED, progress = 0.33f,
-                    detail = "1 gün · 07:15", done = previewDone[0] == true,
-                    onToggle = { previewDone[0] = !(previewDone[0] ?: false) },
-                    style = prefs.habitVisualStyle, effects = prefs.levelEffects
-                )
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
-                PreviewRow(
-                    title = "Hareket", tier = HabitMasteryTier.ROOT, progress = 0.43f,
-                    detail = "9 gün · 17:30", done = previewDone[1] == true,
-                    onToggle = { previewDone[1] = !(previewDone[1] ?: false) },
-                    style = prefs.habitVisualStyle, effects = prefs.levelEffects
-                )
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
-                CalmHabitRowContent(
-                    title = "Sigara",
-                    tier = HabitMasteryTier.TRUNK,
-                    levelProgress = 0.36f,
-                    detail = "24 gün · sınır 10",
-                    isCounter = true,
-                    counterValue = previewCount,
-                    counterTarget = 10.0,
-                    isDone = false,
-                    isSkipped = false,
-                    isBad = true,
-                    visualStyle = prefs.habitVisualStyle,
-                    levelEffects = prefs.levelEffects,
-                    onToggle = {},
-                    onSetCounterValue = { previewCount = it },
-                    onOpenQuickModal = {},
-                    onOpenDetail = {},
-                    onOpenLevel = {}
-                )
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
-                PreviewRow(
-                    title = "Kendini sevmek", tier = HabitMasteryTier.IDENTITY, progress = 1f,
-                    detail = "70 gün · 07:30", done = previewDone[3] == true,
-                    onToggle = { previewDone[3] = !(previewDone[3] ?: false) },
-                    style = prefs.habitVisualStyle, effects = prefs.levelEffects
-                )
+            if (prefs.todayCardStyle == TodayCardStyle.COMPACT) {
+                CalmGroupSurface {
+                    PreviewRow(
+                        title = "Meditasyon", tier = HabitMasteryTier.SEED, progress = 0.33f,
+                        detail = "1 gün · 07:15", done = previewDone[0] == true,
+                        onToggle = { previewDone[0] = !(previewDone[0] ?: false) },
+                        style = prefs.habitVisualStyle, effects = prefs.levelEffects
+                    )
+                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+                    PreviewRow(
+                        title = "Hareket", tier = HabitMasteryTier.ROOT, progress = 0.43f,
+                        detail = "9 gün · 17:30", done = previewDone[1] == true,
+                        onToggle = { previewDone[1] = !(previewDone[1] ?: false) },
+                        style = prefs.habitVisualStyle, effects = prefs.levelEffects
+                    )
+                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+                    CalmHabitRowContent(
+                        title = "Sigara",
+                        tier = HabitMasteryTier.TRUNK,
+                        levelProgress = 0.36f,
+                        detail = "24 gün · sınır 10",
+                        isCounter = true,
+                        counterValue = previewCount,
+                        counterTarget = 10.0,
+                        isDone = false,
+                        isSkipped = false,
+                        isBad = true,
+                        visualStyle = prefs.habitVisualStyle,
+                        levelEffects = prefs.levelEffects,
+                        onToggle = {},
+                        onSetCounterValue = { previewCount = it },
+                        onOpenQuickModal = {},
+                        onOpenDetail = {},
+                        onOpenLevel = {}
+                    )
+                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+                    PreviewRow(
+                        title = "Kendini sevmek", tier = HabitMasteryTier.IDENTITY, progress = 1f,
+                        detail = "70 gün · 07:30", done = previewDone[3] == true,
+                        onToggle = { previewDone[3] = !(previewDone[3] ?: false) },
+                        style = prefs.habitVisualStyle, effects = prefs.levelEffects
+                    )
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CalmStyledHabitCard(
+                        data = previewCard("Hareket", HabitMasteryTier.ROOT, 0.43f, "2 dk: Ayakkabını giy, kapıdan çık", 9, 64, "12 gün", "Gövde’ye 12 gün", "17:30", previewDone[1] == true),
+                        cardStyle = prefs.todayCardStyle,
+                        visualStyle = prefs.habitVisualStyle,
+                        levelEffects = prefs.levelEffects,
+                        tint = null,
+                        onToggle = { previewDone[1] = !(previewDone[1] ?: false) },
+                        onTwoMinute = { previewDone[1] = !(previewDone[1] ?: false) },
+                        onSetCounterValue = {}, onOpenQuickModal = {}, onOpenDetail = {}, onOpenLevel = {}
+                    )
+                    CalmStyledHabitCard(
+                        data = previewCard("Kendini sevmek", HabitMasteryTier.IDENTITY, 1f, "2 dk: Aynaya bak, 1 nazik cümle söyle", 70, 91, "Zirve", "En üst seviye", "07:30", previewDone[3] == true),
+                        cardStyle = prefs.todayCardStyle,
+                        visualStyle = prefs.habitVisualStyle,
+                        levelEffects = prefs.levelEffects,
+                        tint = null,
+                        onToggle = { previewDone[3] = !(previewDone[3] ?: false) },
+                        onTwoMinute = { previewDone[3] = !(previewDone[3] ?: false) },
+                        onSetCounterValue = {}, onOpenQuickModal = {}, onOpenDetail = {}, onOpenLevel = {}
+                    )
+                }
             }
         }
 
@@ -232,6 +262,42 @@ fun AppearanceContent(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp)
         ) {
+            item(key = "card_style") {
+                OptionSection(title = "Kart görünümü", subtitle = "Bugün ekranında alışkanlıkların nasıl görüneceği") {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = cs.surfaceContainerLow,
+                        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f))
+                    ) {
+                        Column {
+                            TodayCardStyle.entries.forEachIndexed { index, style ->
+                                if (index > 0) HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 60.dp)
+                                        .selectable(
+                                            selected = prefs.todayCardStyle == style,
+                                            role = Role.RadioButton,
+                                            onClick = { onSelectCardStyle(style) }
+                                        )
+                                        .padding(horizontal = 12.dp)
+                                        .testTag("appearance_card_${style.name.lowercase()}"),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    RadioButton(selected = prefs.todayCardStyle == style, onClick = null)
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(style.displayName, style = MaterialTheme.typography.titleSmall)
+                                        Text(style.subtitle, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             item(key = "theme_mode") {
                 OptionSection(title = "Tema") {
                     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
@@ -394,6 +460,15 @@ private fun PreviewRow(
         onOpenLevel = {}
     )
 }
+
+private fun previewCard(
+    title: String, tier: HabitMasteryTier, progress: Float, step: String, streak: Int, rate: Int,
+    nextShort: String, nextLong: String, time: String, done: Boolean
+) = CalmCardData(
+    title = title, tier = tier, levelProgress = progress, detail = "$streak gün · $time", step = step,
+    streakDays = streak, rate28Percent = rate, nextShort = nextShort, nextLong = nextLong, timeLabel = time,
+    isCounter = false, counterValue = 0.0, counterTarget = 0.0, isDone = done, isSkipped = false, isBad = false
+)
 
 private fun AppColorPaletteLabel(palette: AppColorPalette): String = palette.displayName
 

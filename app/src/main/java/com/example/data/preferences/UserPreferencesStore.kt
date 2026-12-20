@@ -113,6 +113,23 @@ enum class LevelEffectsMode(
     }
 }
 
+/** Bugun ekranindaki alisanlik kartinin gorunumu. */
+enum class TodayCardStyle(
+    val displayName: String,
+    val subtitle: String
+) {
+    COMPACT("Sade", "Tek satır; en hızlı işaretleme, en az yer."),
+    DETAILED("Detaylı", "2 dakikalık adım, seri, 28 gün ve sonraki seviye."),
+    LEVEL("Seviye odaklı", "Solda seviye sütunu, bir sonraki seviyeye ilerleme çubuğu.");
+
+    companion object {
+        fun fromStoredName(raw: String?): TodayCardStyle {
+            if (raw.isNullOrBlank()) return COMPACT
+            return runCatching { valueOf(raw) }.getOrDefault(COMPACT)
+        }
+    }
+}
+
 data class UserPreferences(
     val onboardingCompleted: Boolean = false,
     val themePreference: ThemePreference = ThemePreference.SYSTEM,
@@ -121,6 +138,7 @@ data class UserPreferences(
     val cardDesignStyle: CardDesignStyle = CardDesignStyle.SOFT_ELEVATED,
     val habitVisualStyle: HabitVisualStyle = HabitVisualStyle.TREE,
     val levelEffects: LevelEffectsMode = LevelEffectsMode.SUBTLE,
+    val todayCardStyle: TodayCardStyle = TodayCardStyle.COMPACT,
     val rankCardExpanded: Boolean = false,
     val dynamicColorEnabled: Boolean = false,
     val screenPrivacyEnabled: Boolean = false,
@@ -182,6 +200,7 @@ class UserPreferencesStore(private val context: Context) {
         val CARD_DESIGN_STYLE = stringPreferencesKey("card_design_style")
         val HABIT_VISUAL_STYLE = stringPreferencesKey("habit_visual_style")
         val LEVEL_EFFECTS = stringPreferencesKey("level_effects")
+        val TODAY_CARD_STYLE = stringPreferencesKey("today_card_style")
         val RANK_CARD_EXPANDED = booleanPreferencesKey("rank_card_expanded")
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         val SCREEN_PRIVACY = booleanPreferencesKey("screen_privacy")
@@ -251,6 +270,7 @@ class UserPreferencesStore(private val context: Context) {
             }.getOrDefault(CardDesignStyle.SOFT_ELEVATED),
             habitVisualStyle = HabitVisualStyle.fromStoredName(prefs[Keys.HABIT_VISUAL_STYLE]),
             levelEffects = LevelEffectsMode.fromStoredName(prefs[Keys.LEVEL_EFFECTS]),
+            todayCardStyle = TodayCardStyle.fromStoredName(prefs[Keys.TODAY_CARD_STYLE]),
             rankCardExpanded = prefs[Keys.RANK_CARD_EXPANDED] ?: false,
             dynamicColorEnabled = prefs[Keys.DYNAMIC_COLOR] ?: false,
             screenPrivacyEnabled = prefs[Keys.SCREEN_PRIVACY] ?: false,
@@ -367,6 +387,10 @@ class UserPreferencesStore(private val context: Context) {
 
     suspend fun setCardDesignStyle(style: CardDesignStyle) {
         context.userPreferencesDataStore.edit { it[Keys.CARD_DESIGN_STYLE] = style.name }
+    }
+
+    suspend fun setTodayCardStyle(style: TodayCardStyle) {
+        context.userPreferencesDataStore.edit { it[Keys.TODAY_CARD_STYLE] = style.name }
     }
 
     suspend fun setLevelEffects(mode: LevelEffectsMode) {

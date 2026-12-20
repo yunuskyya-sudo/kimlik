@@ -118,6 +118,10 @@ class SettingsViewModel(
         viewModelScope.launch { preferencesStore.setCardDesignStyle(style) }
     }
 
+    fun setTodayCardStyle(style: com.example.data.preferences.TodayCardStyle) {
+        viewModelScope.launch { preferencesStore.setTodayCardStyle(style) }
+    }
+
     fun setLevelEffects(mode: com.example.data.preferences.LevelEffectsMode) {
         viewModelScope.launch { preferencesStore.setLevelEffects(mode) }
     }
@@ -133,6 +137,7 @@ class SettingsViewModel(
             preferencesStore.setColorPalette(AppColorPalette.GLOBAL_SLATE)
             preferencesStore.setHabitVisualStyle(HabitVisualStyle.TREE)
             preferencesStore.setLevelEffects(com.example.data.preferences.LevelEffectsMode.SUBTLE)
+            preferencesStore.setTodayCardStyle(com.example.data.preferences.TodayCardStyle.COMPACT)
             preferencesStore.setHapticFeedbackEnabled(true)
         }
     }
