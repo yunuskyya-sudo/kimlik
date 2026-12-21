@@ -36,6 +36,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -47,6 +49,7 @@ import com.example.data.preferences.LevelEffectsMode
 import com.example.data.preferences.TodayCardStyle
 import com.example.domain.model.HabitDashboardItem
 import com.example.domain.model.HabitMasteryTier
+import com.example.domain.model.ChainCellState
 import com.example.domain.model.LocalDayHelper
 import com.example.ui.components.HabitColor
 import com.example.ui.components.contentColorOn
@@ -73,7 +76,10 @@ data class CalmCardData(
     val counterTarget: Double,
     val isDone: Boolean,
     val isSkipped: Boolean,
-    val isBad: Boolean
+    val isBad: Boolean,
+    val unit: String = "",
+    /** En eskiden bugune; son eleman bugundur. */
+    val chain: List<ChainCellState> = emptyList()
 )
 
 private fun tierDative(tier: HabitMasteryTier): String = when (tier.level) {
@@ -126,7 +132,9 @@ fun calmCardDataOf(item: HabitDashboardItem): CalmCardData {
         counterTarget = item.habit.targetValue ?: 0.0,
         isDone = isCalmDone(item),
         isSkipped = isSkipped,
-        isBad = isBad
+        isBad = isBad,
+        unit = item.habit.targetUnit,
+        chain = item.chainCells.map { it.state }
     )
 }
 
@@ -144,7 +152,8 @@ fun CalmStyledHabitCard(
     onOpenQuickModal: () -> Unit,
     onOpenDetail: () -> Unit,
     onOpenLevel: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onSkip: () -> Unit = {}
 ) {
     when (cardStyle) {
         TodayCardStyle.COMPACT -> CalmGroupSurface(modifier = modifier) {
@@ -155,7 +164,7 @@ fun CalmStyledHabitCard(
                 visualStyle = visualStyle, levelEffects = levelEffects,
                 onToggle = onToggle, onSetCounterValue = onSetCounterValue,
                 onOpenQuickModal = onOpenQuickModal, onOpenDetail = onOpenDetail, onOpenLevel = onOpenLevel,
-                tint = tint
+                tint = tint, onSkip = onSkip, unit = data.unit
             )
         }
         TodayCardStyle.DETAILED -> CalmDetailedCard(
@@ -164,6 +173,10 @@ fun CalmStyledHabitCard(
         )
         TodayCardStyle.LEVEL -> CalmLevelCard(
             data, visualStyle, levelEffects, tint, onToggle, onSetCounterValue,
+            onOpenQuickModal, onOpenDetail, onOpenLevel, modifier, onSkip
+        )
+        TodayCardStyle.CHAIN -> CalmChainCard(
+            data, visualStyle, levelEffects, tint, onToggle, onSkip, onSetCounterValue,
             onOpenQuickModal, onOpenDetail, onOpenLevel, modifier
         )
     }
@@ -339,7 +352,8 @@ private fun CalmLevelCard(
     onOpenQuickModal: () -> Unit,
     onOpenDetail: () -> Unit,
     onOpenLevel: () -> Unit,
-    modifier: Modifier
+    modifier: Modifier,
+    onSkip: () -> Unit = {}
 ) {
     val cs = MaterialTheme.colorScheme
     val accent = tint ?: if (data.tier.level == 5) cs.tertiary else cs.primary
@@ -389,12 +403,13 @@ private fun CalmLevelCard(
                         Text(data.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(data.step, fontSize = 12.5.sp, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    if (!data.isCounter) {
-                        CalmCheckButton(
-                            isDone = data.isDone, isSkipped = data.isSkipped, title = data.title, isBad = data.isBad,
-                            tierLevel = data.tier.level, levelEffects = levelEffects, onClick = onToggle, tint = tint
-                        )
-                    }
+                    CalmEntryControl(
+                        kind = calmEntryKindOf(data.isCounter, data.unit),
+                        title = data.title, isBad = data.isBad, isDone = data.isDone, isSkipped = data.isSkipped,
+                        value = data.counterValue, target = data.counterTarget, unit = data.unit,
+                        tint = tint, tierLevel = data.tier.level, levelEffects = levelEffects,
+                        onCheck = onToggle, onSkip = onSkip, onSetValue = onSetCounterValue
+                    )
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Row {
@@ -424,12 +439,7 @@ private fun CalmLevelCard(
                         fontSize = 12.5.sp, color = cs.onSurfaceVariant, maxLines = 1,
                         modifier = Modifier.weight(1f)
                     )
-                    if (data.isCounter) {
-                        CalmCounter(
-                            value = data.counterValue, target = data.counterTarget,
-                            title = data.title, onSetValue = onSetCounterValue
-                        )
-                    } else if (data.isSkipped) {
+                    if (data.isSkipped) {
                         Text("Bugün atlandı", fontSize = 12.sp, color = cs.error)
                     } else if (data.timeLabel != null) {
                         Text(data.timeLabel, fontSize = 12.sp, color = cs.onSurfaceVariant)
@@ -453,7 +463,8 @@ fun CalmStyledHabitCardFor(
     onOpenQuickModal: () -> Unit,
     onOpenDetail: () -> Unit,
     onOpenLevel: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onSkip: () -> Unit = {}
 ) {
     CalmStyledHabitCard(
         data = calmCardDataOf(item),
@@ -467,6 +478,199 @@ fun CalmStyledHabitCardFor(
         onOpenQuickModal = onOpenQuickModal,
         onOpenDetail = onOpenDetail,
         onOpenLevel = onOpenLevel,
-        modifier = modifier.testTag("calm_habit_${item.habit.id}")
+        modifier = modifier.testTag("calm_habit_${item.habit.id}"),
+        onSkip = onSkip
     )
+}
+
+
+// ---------------------------------------------------------------------------------------------
+// Zinciri kirma gorunumu
+// ---------------------------------------------------------------------------------------------
+
+private fun ChainCellState.keepsChain(): Boolean = when (this) {
+    ChainCellState.COMPLETED_FULL, ChainCellState.COMPLETED_TWO_MIN,
+    ChainCellState.AVOIDED, ChainCellState.RECOVERY_PROTECTED -> true
+    else -> false
+}
+
+/** Bugunden geriye kesintisiz zincir uzunlugu (bugun henuz isaretlenmediyse dunden sayar). */
+fun chainLength(chain: List<ChainCellState>): Int {
+    if (chain.isEmpty()) return 0
+    var i = chain.lastIndex
+    if (!chain[i].keepsChain()) i-- // bugun bos olabilir; zincir dunden devam eder
+    var n = 0
+    while (i >= 0 && chain[i].keepsChain()) { n++; i-- }
+    return n
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun CalmChainCard(
+    data: CalmCardData,
+    visualStyle: HabitVisualStyle,
+    levelEffects: LevelEffectsMode,
+    tint: Color?,
+    onToggle: () -> Unit,
+    onSkip: () -> Unit,
+    onSetCounterValue: (Double) -> Unit,
+    onOpenQuickModal: () -> Unit,
+    onOpenDetail: () -> Unit,
+    onOpenLevel: () -> Unit,
+    modifier: Modifier
+) {
+    val cs = MaterialTheme.colorScheme
+    val accent = tint ?: if (data.tier.level == 5) cs.tertiary else cs.primary
+    // Bugunun hucresi canli durumdan gelir
+    val baseChain = data.chain.ifEmpty { List(14) { ChainCellState.EMPTY } }
+    val todayState = when {
+        data.isDone -> if (data.isBad) ChainCellState.AVOIDED else ChainCellState.COMPLETED_FULL
+        data.isSkipped -> ChainCellState.SKIPPED
+        else -> ChainCellState.EMPTY
+    }
+    val chain = (baseChain.dropLast(1) + todayState).takeLast(14)
+    val length = chainLength(chain)
+    val doneIn28 = data.chain.count { it.keepsChain() }
+    val statusLine = when {
+        data.isDone -> "Zincir devam ediyor"
+        data.isSkipped -> "Bugün atlandı · yarın 2 dakikayla dön"
+        length > 0 -> "Bugün işaretle, zinciri kırma"
+        else -> "Bugün ilk halkayı tak"
+    }
+
+    CalmCardSurface(modifier.testTag("calm_card_chain"), tint, data.tier) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .clickable(onClickLabel = "Seviye ayrıntısını aç", onClick = onOpenLevel),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CalmTierEmblem(tier = data.tier, progress = data.levelProgress, visualStyle = visualStyle, tint = tint)
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(8.dp))
+                        .combinedClickable(onClick = onOpenQuickModal, onLongClick = onOpenDetail),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(data.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        text = listOfNotNull(data.tier.title, data.timeLabel).joinToString(" · "),
+                        fontSize = 12.5.sp, color = cs.onSurfaceVariant, maxLines = 1
+                    )
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = "$length",
+                        fontSize = 26.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (length > 0) accent else cs.onSurfaceVariant
+                    )
+                    Text("gün zincir", fontSize = 11.sp, color = cs.onSurfaceVariant)
+                }
+            }
+
+            ChainStrip(chain = chain, accent = accent)
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("14 gün önce", fontSize = 10.5.sp, color = cs.onSurfaceVariant, modifier = Modifier.weight(1f))
+                Text("Bugün", fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = cs.onSurface)
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        statusLine, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                        color = if (data.isSkipped) cs.error else cs.onSurface, maxLines = 2
+                    )
+                    Text("Son 28 gün: $doneIn28/28", fontSize = 11.5.sp, color = cs.onSurfaceVariant)
+                }
+                CalmEntryControl(
+                    kind = calmEntryKindOf(data.isCounter, data.unit),
+                    title = data.title, isBad = data.isBad, isDone = data.isDone, isSkipped = data.isSkipped,
+                    value = data.counterValue, target = data.counterTarget, unit = data.unit,
+                    tint = tint, tierLevel = data.tier.level, levelEffects = levelEffects,
+                    onCheck = onToggle, onSkip = onSkip, onSetValue = onSetCounterValue
+                )
+            }
+        }
+    }
+}
+
+/** 14 halkalik zincir: dolu halkalar birbirine bagli, kacirilan gunde zincir kopuk gorunur. */
+@Composable
+private fun ChainStrip(chain: List<ChainCellState>, accent: Color) {
+    val cs = MaterialTheme.colorScheme
+    val emptyRing = cs.outlineVariant
+    val errorColor = cs.error
+    val surface = cs.surfaceContainerLow
+    androidx.compose.foundation.Canvas(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(26.dp)
+            .semantics { contentDescription = "Son 14 gün zinciri" }
+    ) {
+        val n = chain.size.coerceAtLeast(1)
+        val todayR = 10.dp.toPx()
+        val r = 7.dp.toPx()
+        val usable = (size.width - todayR * 2).coerceAtLeast(0f)
+        val stepX = if (n > 1) usable / (n - 1) else 0f
+        val cy = size.height / 2f
+        fun cx(i: Int) = todayR + stepX * i
+        // Baglantilar
+        for (i in 1 until n) {
+            val a = chain[i - 1]; val b = chain[i]
+            val linked = a.keepsChain() && b.keepsChain()
+            drawLine(
+                color = if (linked) accent else emptyRing.copy(alpha = 0.6f),
+                start = androidx.compose.ui.geometry.Offset(cx(i - 1), cy),
+                end = androidx.compose.ui.geometry.Offset(cx(i), cy),
+                strokeWidth = if (linked) 3.dp.toPx() else 1.5.dp.toPx(),
+                pathEffect = if (linked) null else androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4f, 5f))
+            )
+        }
+        // Halkalar
+        chain.forEachIndexed { i, state ->
+            val isToday = i == chain.lastIndex
+            val radius = if (isToday) todayR else r
+            val c = androidx.compose.ui.geometry.Offset(cx(i), cy)
+            // Arka plan: baglanti cizgisini halkanin icinde gizle
+            drawCircle(surface, radius, c)
+            when (state) {
+                ChainCellState.COMPLETED_FULL, ChainCellState.AVOIDED -> drawCircle(accent, radius, c)
+                ChainCellState.COMPLETED_TWO_MIN -> {
+                    drawCircle(accent.copy(alpha = 0.35f), radius, c)
+                    drawArc(
+                        accent, 90f, 180f, true,
+                        topLeft = androidx.compose.ui.geometry.Offset(c.x - radius, c.y - radius),
+                        size = androidx.compose.ui.geometry.Size(radius * 2, radius * 2)
+                    )
+                }
+                ChainCellState.RECOVERY_PROTECTED -> {
+                    drawCircle(accent, radius, c, style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
+                    drawCircle(accent, radius * 0.35f, c)
+                }
+                ChainCellState.SKIPPED -> {
+                    drawCircle(errorColor, radius, c, style = androidx.compose.ui.graphics.drawscope.Stroke(1.8.dp.toPx()))
+                    val d = radius * 0.45f
+                    drawLine(errorColor, androidx.compose.ui.geometry.Offset(c.x - d, c.y - d), androidx.compose.ui.geometry.Offset(c.x + d, c.y + d), 1.8.dp.toPx())
+                    drawLine(errorColor, androidx.compose.ui.geometry.Offset(c.x - d, c.y + d), androidx.compose.ui.geometry.Offset(c.x + d, c.y - d), 1.8.dp.toPx())
+                }
+                ChainCellState.EMPTY -> drawCircle(
+                    if (isToday) accent else emptyRing, radius, c,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(
+                        width = if (isToday) 2.dp.toPx() else 1.5.dp.toPx(),
+                        pathEffect = if (isToday) androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(5f, 4f)) else null
+                    )
+                )
+            }
+            if (isToday && state != ChainCellState.EMPTY && state != ChainCellState.SKIPPED) {
+                drawCircle(accent.copy(alpha = 0.35f), radius + 3.dp.toPx(), c, style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
+            }
+        }
+    }
 }

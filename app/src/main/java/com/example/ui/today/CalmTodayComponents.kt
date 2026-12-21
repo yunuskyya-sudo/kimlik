@@ -125,6 +125,8 @@ fun isCalmCounter(item: HabitDashboardItem): Boolean = item.habit.targetValue !=
  */
 fun isCalmDone(item: HabitDashboardItem): Boolean {
     if (isCalmCounter(item) && item.habit.type == HabitType.BAD) return false
+    // Sayisal/sureli insa aliskanligi hedefe ulasinca tamamlanir; kismi deger listede kalir
+    if (isCalmCounter(item)) return item.todayStatus == HabitLogStatus.FULL
     return item.todayStatus == HabitLogStatus.FULL ||
         item.todayStatus == HabitLogStatus.AVOIDED ||
         item.todayStatus == HabitLogStatus.TWO_MINUTE
@@ -329,7 +331,8 @@ fun CalmHabitGroupCard(
     onOpenLevel: (HabitDashboardItem) -> Unit = {},
     levelEffects: LevelEffectsMode = LevelEffectsMode.SUBTLE,
     cardStyle: TodayCardStyle = TodayCardStyle.COMPACT,
-    onTwoMinute: (HabitDashboardItem) -> Unit = onToggle
+    onTwoMinute: (HabitDashboardItem) -> Unit = onToggle,
+    onSkip: (HabitDashboardItem) -> Unit = {}
 ) {
     val cs = MaterialTheme.colorScheme
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -368,7 +371,8 @@ fun CalmHabitGroupCard(
                         onSetCounterValue = { v -> onSetCounterValue(item, v) },
                         onOpenQuickModal = { onOpenQuickModal(item) },
                         onOpenDetail = { onOpenDetail(item) },
-                        onOpenLevel = { onOpenLevel(item) }
+                        onOpenLevel = { onOpenLevel(item) },
+                        onSkip = { onSkip(item) }
                     )
                 }
             }
@@ -387,7 +391,8 @@ fun CalmHabitGroupCard(
                     onSetCounterValue = { v -> onSetCounterValue(item, v) },
                     onOpenQuickModal = { onOpenQuickModal(item) },
                     onOpenDetail = { onOpenDetail(item) },
-                    onOpenLevel = { onOpenLevel(item) }
+                    onOpenLevel = { onOpenLevel(item) },
+                    onSkip = { onSkip(item) }
                 )
             }
         }
@@ -425,7 +430,8 @@ fun CalmHabitRow(
     onOpenDetail: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenLevel: () -> Unit = {},
-    levelEffects: LevelEffectsMode = LevelEffectsMode.SUBTLE
+    levelEffects: LevelEffectsMode = LevelEffectsMode.SUBTLE,
+    onSkip: () -> Unit = {}
 ) {
     val mastery = item.mastery
     val isCounter = isCalmCounter(item)
@@ -465,7 +471,9 @@ fun CalmHabitRow(
         onOpenDetail = onOpenDetail,
         onOpenLevel = onOpenLevel,
         modifier = modifier.testTag("calm_habit_${item.habit.id}"),
-        tint = HabitColor.fromKey(item.habit.colorKey).resolve()
+        tint = HabitColor.fromKey(item.habit.colorKey).resolve(),
+        onSkip = onSkip,
+        unit = item.habit.targetUnit
     )
 }
 
@@ -494,7 +502,9 @@ fun CalmHabitRowContent(
     onOpenDetail: () -> Unit,
     onOpenLevel: () -> Unit,
     modifier: Modifier = Modifier,
-    tint: Color? = null
+    tint: Color? = null,
+    onSkip: () -> Unit = {},
+    unit: String = ""
 ) {
     val cs = MaterialTheme.colorScheme
     val accent = tint ?: tierAccent(tier)
@@ -562,27 +572,27 @@ fun CalmHabitRowContent(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            if (isCounter) {
+                CalmValueProgressLine(value = counterValue, target = counterTarget, tint = tint, isBad = isBad)
+            }
         }
 
-        if (isCounter) {
-            CalmCounter(
-                value = counterValue,
-                target = counterTarget,
-                title = title,
-                onSetValue = onSetCounterValue
-            )
-        } else {
-            CalmCheckButton(
-                isDone = isDone,
-                isSkipped = isSkipped,
-                title = title,
-                isBad = isBad,
-                tierLevel = tier.level,
-                levelEffects = if (motionAllowed) levelEffects else LevelEffectsMode.OFF,
-                onClick = onToggle,
-                tint = tint
-            )
-        }
+        CalmEntryControl(
+            kind = calmEntryKindOf(isCounter, unit),
+            title = title,
+            isBad = isBad,
+            isDone = isDone,
+            isSkipped = isSkipped,
+            value = counterValue,
+            target = counterTarget,
+            unit = unit,
+            tint = tint,
+            tierLevel = tier.level,
+            levelEffects = if (motionAllowed) levelEffects else LevelEffectsMode.OFF,
+            onCheck = onToggle,
+            onSkip = onSkip,
+            onSetValue = onSetCounterValue
+        )
     }
 }
 

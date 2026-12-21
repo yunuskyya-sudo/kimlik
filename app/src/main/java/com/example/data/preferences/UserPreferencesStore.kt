@@ -120,7 +120,8 @@ enum class TodayCardStyle(
 ) {
     COMPACT("Sade", "Tek satır; en hızlı işaretleme, en az yer."),
     DETAILED("Detaylı", "2 dakikalık adım, seri, 28 gün ve sonraki seviye."),
-    LEVEL("Seviye odaklı", "Solda seviye sütunu, bir sonraki seviyeye ilerleme çubuğu.");
+    LEVEL("Seviye odaklı", "Solda seviye sütunu, bir sonraki seviyeye ilerleme çubuğu."),
+    CHAIN("Zinciri kırma", "Son 14 günün zinciri ve seri; zinciri kırmamaya odaklan.");
 
     companion object {
         fun fromStoredName(raw: String?): TodayCardStyle {

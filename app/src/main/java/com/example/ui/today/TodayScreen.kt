@@ -558,8 +558,14 @@ fun TodayScreen(
                                             if (state.preferences.hapticFeedbackEnabled) {
                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                             }
-                                            val status = if (item.habit.type == HabitType.BAD) HabitLogStatus.AVOIDED else HabitLogStatus.FULL
-                                            val willBeDone = !isCalmDone(item)
+                                            val alreadyDone = isCalmDone(item)
+                                            // Isaretliyse ayni durumla tekrar cagirmak isareti kaldirir
+                                            val status = when {
+                                                alreadyDone -> item.todayStatus ?: HabitLogStatus.FULL
+                                                item.habit.type == HabitType.BAD -> HabitLogStatus.AVOIDED
+                                                else -> HabitLogStatus.FULL
+                                            }
+                                            val willBeDone = !alreadyDone
                                             viewModel.toggleHabit(item, status)
                                             if (willBeDone) {
                                                 val id = item.habit.id
@@ -581,6 +587,12 @@ fun TodayScreen(
                                         onOpenLevel = { item -> masteryPreviewHabitId = item.habit.id },
                                         levelEffects = state.preferences.levelEffects,
                                         cardStyle = state.preferences.todayCardStyle,
+                                        onSkip = { item ->
+                                            if (state.preferences.hapticFeedbackEnabled) {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            }
+                                            viewModel.toggleHabit(item, HabitLogStatus.SKIPPED)
+                                        },
                                         onTwoMinute = { item ->
                                             if (state.preferences.hapticFeedbackEnabled) {
                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)

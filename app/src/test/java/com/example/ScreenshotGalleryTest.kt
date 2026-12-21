@@ -27,6 +27,8 @@ import com.example.domain.model.GoldilocksSuggestion
 import com.example.domain.model.HabitDashboardItem
 import com.example.domain.model.HabitMasteryInfo
 import com.example.domain.model.HabitMasteryTier
+import com.example.domain.model.ChainCellState
+import com.example.domain.model.ChainDayCell
 import com.example.ui.settings.AppearanceContent
 import com.example.ui.theme.KimlikIzTheme
 import com.example.ui.today.CalmCompletedSection
@@ -87,11 +89,12 @@ class ScreenshotGalleryTest {
         status: HabitLogStatus? = null,
         value: Double? = null,
         twoMin: String = "",
-        color: String = ""
+        color: String = "",
+        unit: String = "dal"
     ) = HabitDashboardItem(
         habit = HabitEntity(
             id = id, title = title, type = type, targetValue = target,
-            targetUnit = if (target != null) "dal" else "",
+            targetUnit = if (target != null) unit else "",
             twoMinuteVersion = twoMin,
             colorKey = color
         ),
@@ -103,7 +106,22 @@ class ScreenshotGalleryTest {
         activeStreakDays = streak,
         isInRecoveryMode = false,
         goldilocksSuggestion = GoldilocksSuggestion.NONE,
-        chainCells = emptyList(),
+        chainCells = (27 downTo 0).map { off ->
+            val st = when {
+                off == 0 -> when (status) {
+                    HabitLogStatus.FULL -> ChainCellState.COMPLETED_FULL
+                    HabitLogStatus.TWO_MINUTE -> ChainCellState.COMPLETED_TWO_MIN
+                    HabitLogStatus.SKIPPED -> ChainCellState.SKIPPED
+                    HabitLogStatus.AVOIDED -> ChainCellState.AVOIDED
+                    null -> ChainCellState.EMPTY
+                }
+                off <= streak -> if (off % 6 == 0) ChainCellState.COMPLETED_TWO_MIN else if (off % 9 == 0) ChainCellState.RECOVERY_PROTECTED else ChainCellState.COMPLETED_FULL
+                off == streak + 1 -> ChainCellState.SKIPPED
+                off % 3 == 0 -> ChainCellState.COMPLETED_FULL
+                else -> ChainCellState.EMPTY
+            }
+            ChainDayCell(epochDay = 20000L - off, state = st, isToday = off == 0)
+        },
         totalAvoidanceDays = 0,
         mastery = HabitMasteryInfo(
             tier = tier,
@@ -120,13 +138,13 @@ class ScreenshotGalleryTest {
 
     private val sampleHabits by lazy {
         listOf(
-            item(1, "Meditasyon", HabitMasteryTier.SPROUT, HabitMasteryTier.ROOT, 0.6f, 4, 7 * 60 + 15, status = HabitLogStatus.FULL),
+            item(1, "Meditasyon", HabitMasteryTier.SPROUT, HabitMasteryTier.ROOT, 0.6f, 4, 7 * 60 + 15, target = 10.0, value = 5.0, status = HabitLogStatus.TWO_MINUTE, unit = "dk", color = "teal"),
             item(2, "Kendini sevmek", HabitMasteryTier.ROOT, HabitMasteryTier.TRUNK, 0.45f, 9, 7 * 60 + 30, status = HabitLogStatus.FULL),
             item(3, "Diksiyon", HabitMasteryTier.SEED, HabitMasteryTier.SPROUT, 0.66f, 2, 8 * 60 + 30, twoMin = "Bir paragrafı yüksek sesle oku", color = "purple"),
             item(4, "Sigara", HabitMasteryTier.TRUNK, HabitMasteryTier.IDENTITY, 0.36f, 24, 9 * 60, type = HabitType.BAD, target = 10.0, value = 6.0),
             item(5, "Hareket", HabitMasteryTier.ROOT, HabitMasteryTier.TRUNK, 0.43f, 9, 17 * 60 + 30, twoMin = "Ayakkabını giy, kapıdan çık", color = "green"),
             item(6, "Eğlence ekranı", HabitMasteryTier.SPROUT, HabitMasteryTier.ROOT, 0.7f, 5, 20 * 60, status = HabitLogStatus.FULL),
-            item(7, "Kitap", HabitMasteryTier.SPROUT, HabitMasteryTier.ROOT, 0.57f, 4, 20 * 60 + 30, twoMin = "Bir sayfa oku", color = "amber"),
+            item(7, "Kitap", HabitMasteryTier.SPROUT, HabitMasteryTier.ROOT, 0.57f, 4, 20 * 60 + 30, twoMin = "Bir sayfa oku", color = "amber", target = 10.0, value = 4.0, unit = "sayfa"),
             item(8, "Akşam kapanışı", HabitMasteryTier.SEED, HabitMasteryTier.SPROUT, 0.2f, 0, 21 * 60 + 30, status = HabitLogStatus.SKIPPED),
             item(9, "Uyku", HabitMasteryTier.SEED, HabitMasteryTier.SPROUT, 0.33f, 1, 22 * 60, twoMin = "Telefonu odadan çıkar"),
             item(10, "MSP", HabitMasteryTier.IDENTITY, null, 1f, 70, 22 * 60 + 45, twoMin = "Nefes ve farkındalık", color = "pink")
@@ -306,6 +324,46 @@ class ScreenshotGalleryTest {
             }
         }
         save(name)
+    }
+
+    @Test
+    @Config(qualifiers = "w400dp-h2300dp-xhdpi")
+    fun zincir_koyu() = today("14_zincir_koyu", ThemePreference.DARK, AppColorPalette.GLOBAL_SLATE, cardStyle = TodayCardStyle.CHAIN)
+
+    @Test
+    @Config(qualifiers = "w400dp-h2300dp-xhdpi")
+    fun zincir_acik() = today("15_zincir_acik", ThemePreference.LIGHT, AppColorPalette.GLOBAL_SLATE, cardStyle = TodayCardStyle.CHAIN)
+
+    @Test
+    @Config(qualifiers = "w400dp-h520dp-xhdpi")
+    fun deger_girisi_koyu() {
+        composeRule.setContent {
+            KimlikIzTheme(themePreference = ThemePreference.DARK, colorPalette = AppColorPalette.GLOBAL_SLATE) {
+                Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+                    Surface(
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.padding(24.dp)
+                    ) {
+                        Column(modifier = Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            androidx.compose.material3.Text("Meditasyon", style = MaterialTheme.typography.headlineSmall)
+                            com.example.ui.today.CalmValueEntryContent(
+                                kind = com.example.ui.today.CalmEntryKind.DURATION,
+                                text = "15", onTextChange = {}, target = 10.0, unit = "dk"
+                            )
+                            androidx.compose.foundation.layout.Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                androidx.compose.material3.TextButton(onClick = {}) { androidx.compose.material3.Text("Vazgeç") }
+                                androidx.compose.material3.TextButton(onClick = {}) { androidx.compose.material3.Text("Kaydet") }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        save("16_deger_girisi_koyu")
     }
 
     @Test

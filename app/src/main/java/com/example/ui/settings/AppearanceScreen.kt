@@ -457,8 +457,18 @@ private fun previewCard(
 ) = CalmCardData(
     title = title, tier = tier, levelProgress = progress, detail = "$streak gün · $time", step = step,
     streakDays = streak, rate28Percent = rate, nextShort = nextShort, nextLong = nextLong, timeLabel = time,
-    isCounter = false, counterValue = 0.0, counterTarget = 0.0, isDone = done, isSkipped = false, isBad = false
+    isCounter = false, counterValue = 0.0, counterTarget = 0.0, isDone = done, isSkipped = false, isBad = false,
+    chain = sampleChain
 )
+
+private val sampleChain: List<com.example.domain.model.ChainCellState> = run {
+    val F = com.example.domain.model.ChainCellState.COMPLETED_FULL
+    val T = com.example.domain.model.ChainCellState.COMPLETED_TWO_MIN
+    val S = com.example.domain.model.ChainCellState.SKIPPED
+    val R = com.example.domain.model.ChainCellState.RECOVERY_PROTECTED
+    val E = com.example.domain.model.ChainCellState.EMPTY
+    List(14) { E } + listOf(F, F, S, E, F, F, T, F, R, F, F, F, F, E)
+}
 
 private fun AppColorPaletteLabel(palette: AppColorPalette): String = palette.displayName
 
