@@ -177,13 +177,7 @@ fun CalmDoneSkipPill(
                 if (!isDone) {
                     Icon(Icons.Rounded.Check, contentDescription = null, tint = tint ?: cs.primary, modifier = Modifier.size(22.dp))
                 }
-                AnimatedVisibility(
-                    visible = isDone,
-                    enter = scaleIn(initialScale = 0.5f, animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy)) + fadeIn(tween(120)),
-                    exit = fadeOut(tween(80))
-                ) {
-                    Icon(Icons.Rounded.Check, contentDescription = null, tint = contentColorOn(doneFill), modifier = Modifier.size(22.dp))
-                }
+                PopCheckIcon(visible = isDone, tint = contentColorOn(doneFill))
             }
         }
     }
@@ -392,5 +386,16 @@ fun CalmValueProgressLine(value: Double, target: Double, tint: Color?, isBad: Bo
                 .clip(RoundedCornerShape(2.dp))
                 .background(color)
         )
+    }
+}
+
+@Composable
+private fun PopCheckIcon(visible: Boolean, tint: Color) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = scaleIn(initialScale = 0.5f, animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy)) + fadeIn(tween(120)),
+        exit = fadeOut(tween(80))
+    ) {
+        Icon(Icons.Rounded.Check, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
     }
 }
