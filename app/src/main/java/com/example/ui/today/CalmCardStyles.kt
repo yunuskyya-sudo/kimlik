@@ -38,6 +38,9 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -533,16 +536,12 @@ private fun CalmChainCard(
     // Zincir 28 gunluk pencerenin tamamini kapliyorsa gercek seri daha uzundur
     val windowLength = chainLength(fullChain)
     val length = if (windowLength >= fullChain.size - 1) maxOf(windowLength, data.streakDays) else windowLength
-    val doneIn28 = data.chain.count { it.keepsChain() }
-    val statusLine = when {
-        data.isDone -> "Zincir devam ediyor"
-        data.isSkipped -> "Bugün atlandı · yarın 2 dakikayla dön"
-        length > 0 -> "Bugün işaretle, zinciri kırma"
-        else -> "Bugün ilk halkayı tak"
-    }
 
     CalmCardSurface(modifier.testTag("calm_card_chain"), tint, data.tier) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(
+            modifier = Modifier.padding(start = 12.dp, end = 10.dp, top = 12.dp, bottom = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(
                     modifier = Modifier
@@ -562,35 +561,17 @@ private fun CalmChainCard(
                 ) {
                     Text(data.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
-                        text = listOfNotNull(data.tier.title, data.timeLabel).joinToString(" · "),
-                        fontSize = 12.5.sp, color = cs.onSurfaceVariant, maxLines = 1
+                        text = buildAnnotatedString {
+                            withStyle(SpanStyle(color = if (length > 0) accent else cs.onSurfaceVariant, fontWeight = FontWeight.SemiBold)) {
+                                append("$length gün")
+                            }
+                            withStyle(SpanStyle(color = cs.onSurfaceVariant)) {
+                                append(listOfNotNull(" zincir", data.timeLabel).joinToString(" · "))
+                            }
+                        },
+                        fontSize = 12.5.sp,
+                        maxLines = 1
                     )
-                }
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(
-                        text = "$length",
-                        fontSize = 26.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (length > 0) accent else cs.onSurfaceVariant
-                    )
-                    Text("gün zincir", fontSize = 11.sp, color = cs.onSurfaceVariant)
-                }
-            }
-
-            ChainStrip(chain = chain, accent = accent)
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("14 gün önce", fontSize = 10.5.sp, color = cs.onSurfaceVariant, modifier = Modifier.weight(1f))
-                Text("Bugün", fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = cs.onSurface)
-            }
-
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        statusLine, fontSize = 13.sp, fontWeight = FontWeight.Medium,
-                        color = if (data.isSkipped) cs.error else cs.onSurface, maxLines = 2
-                    )
-                    Text("Son 28 gün: $doneIn28/28", fontSize = 11.5.sp, color = cs.onSurfaceVariant)
                 }
                 CalmEntryControl(
                     kind = calmEntryKindOf(data.isCounter, data.unit),
@@ -600,6 +581,7 @@ private fun CalmChainCard(
                     onCheck = onToggle, onSkip = onSkip, onSetValue = onSetCounterValue
                 )
             }
+            ChainStrip(chain = chain, accent = accent)
         }
     }
 }
