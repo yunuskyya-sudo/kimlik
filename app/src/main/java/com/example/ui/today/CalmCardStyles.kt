@@ -528,8 +528,11 @@ private fun CalmChainCard(
         data.isSkipped -> ChainCellState.SKIPPED
         else -> ChainCellState.EMPTY
     }
-    val chain = (baseChain.dropLast(1) + todayState).takeLast(14)
-    val length = chainLength(chain)
+    val fullChain = baseChain.dropLast(1) + todayState
+    val chain = fullChain.takeLast(14)
+    // Zincir 28 gunluk pencerenin tamamini kapliyorsa gercek seri daha uzundur
+    val windowLength = chainLength(fullChain)
+    val length = if (windowLength >= fullChain.size - 1) maxOf(windowLength, data.streakDays) else windowLength
     val doneIn28 = data.chain.count { it.keepsChain() }
     val statusLine = when {
         data.isDone -> "Zincir devam ediyor"
