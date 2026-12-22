@@ -78,6 +78,9 @@ android {
     unitTests {
       isIncludeAndroidResources = true
       all {
+        // Takilan bir test CI'yi suresiz bekletmesin; gunlukte hangi testin calistigi gorunsun.
+        it.timeout.set(java.time.Duration.ofMinutes(12))
+        it.testLogging { events("started", "failed") }
         it.systemProperty(
           "robolectric.dependency.repo.url",
           "https://maven-central.storage-download.googleapis.com/maven2"
