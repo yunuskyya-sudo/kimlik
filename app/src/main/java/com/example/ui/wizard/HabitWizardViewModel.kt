@@ -88,7 +88,6 @@ class HabitWizardViewModel(
     fun updateTargetUnit(unit: String) = _uiState.update { it.copy(targetUnit = unit) }
 
     fun updateActiveDaysMask(mask: Int) = _uiState.update { it.copy(activeDaysMask = mask) }
-    }
 
     fun setEnableReminder(enabled: Boolean) = _uiState.update {
         val times = if (enabled && it.reminderTimesMinutes.isEmpty()) {

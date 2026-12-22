@@ -3,8 +3,6 @@ package com.example.domain.export
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.FileProvider
-import com.example.data.local.HabitLogStatus
-import com.example.data.local.HabitType
 import com.example.domain.model.AwarenessEntrySummary
 import com.example.domain.model.LocalDayHelper
 import java.io.File
@@ -98,120 +96,6 @@ object AwarenessExcelExporter {
             csvBody = sb.toString(),
             subject = "Kimlik & İz — Farkındalık Günlüğü (Excel CSV)",
             summaryText = "Toplam ${entries.size} farkındalık kaydı Excel uyumlu UTF-8 CSV olarak dışa aktarıldı."
-        )
-    }
-
-        val sb = StringBuilder()
-        sb.appendLine(
-            listOf(
-                "Tarih",
-                "Gün",
-                "Kayıt Saati",
-                "Alışkanlık",
-                "Tür",
-                "Bağlı Kimlik",
-                "Tamamlama Durumu",
-                "Kimlik Oyu",
-                "2 Dakika Versiyonu"
-            ).joinToString(DELIMITER) { escapeCsv(it) }
-        )
-
-        logs.forEach { row ->
-            val approxDate = Date(row.dateEpochDay * 86_400_000L + 43_200_000L)
-            val completedTime = Date(row.completedAt)
-            val statusLabel = when (row.status) {
-                HabitLogStatus.FULL -> "Tamamlandı"
-                HabitLogStatus.TWO_MINUTE -> "2 Dakika Versiyonu"
-                HabitLogStatus.AVOIDED -> "Kaçınıldı"
-                HabitLogStatus.SKIPPED -> "Atlandı"
-            }
-            val typeLabel = if (row.habitType == HabitType.GOOD) "İyi Alışkanlık" else "Kötü Alışkanlık Bırakma"
-
-            sb.appendLine(
-                listOf(
-                    dateFmt.format(approxDate),
-                    dayNameFmt.format(approxDate),
-                    timeFmt.format(completedTime),
-                    row.habitTitle,
-                    typeLabel,
-                    row.identityTitle,
-                    statusLabel,
-                    "+${row.votesEarned}",
-                    row.twoMinuteVersion
-                ).joinToString(DELIMITER) { escapeCsv(it) }
-            )
-        }
-
-        writeAndShareCsvFile(
-            context = context,
-            fileNamePrefix = "kimlik_iz_aliskanliklar",
-            csvBody = sb.toString(),
-            subject = "Kimlik & İz — Alışkanlıklar ve Kimlik Oyları (Excel CSV)",
-            summaryText = "Toplam ${logs.size} alışkanlık kaydı Excel uyumlu UTF-8 CSV olarak dışa aktarıldı."
-        )
-    }
-
-        val sb = StringBuilder()
-        sb.appendLine(
-            listOf(
-                "Kayıt Türü",
-                "Tarih",
-                "Saat",
-                "Başlık / Aktivite",
-                "Durum / Duygular",
-                "Yoğunluk / Oy",
-                "Otomatik Düşünce / 2 dk Adımı",
-                "Kategori / Kimlik",
-                "Detaylı Not"
-            ).joinToString(DELIMITER) { escapeCsv(it) }
-        )
-
-        awarenessEntries.forEach { entry ->
-            val d = Date(entry.createdAt)
-            val emotionsStr = entry.emotions.joinToString(", ") { "${it.name} (${it.intensity}/10)" }
-            val avg = if (entry.emotions.isNotEmpty()) {
-                String.format(trLocale, "%.1f/10", entry.emotions.map { it.intensity }.average())
-            } else ""
-            val combinedNote = listOf(entry.emotionNote, entry.thoughtNote).filter { it.isNotBlank() }.joinToString(" | ")
-            sb.appendLine(
-                listOf(
-                    if (entry.isUrgeTriggered) "Farkındalık (Dürtü)" else "Farkındalık",
-                    dateFmt.format(d),
-                    timeFmt.format(d),
-                    entry.activityLabel,
-                    emotionsStr,
-                    avg,
-                    entry.thoughtLabel,
-                    listOfNotNull(entry.thoughtCategoryName, entry.linkedIdentityTitle).joinToString(" • "),
-                    combinedNote
-                ).joinToString(DELIMITER) { escapeCsv(it) }
-            )
-        }
-
-        habitLogs.forEach { row ->
-            val d = Date(row.dateEpochDay * 86_400_000L + 43_200_000L)
-            val t = Date(row.completedAt)
-            sb.appendLine(
-                listOf(
-                    "Alışkanlık",
-                    dateFmt.format(d),
-                    timeFmt.format(t),
-                    row.habitTitle,
-                    row.status.name,
-                    "+${row.votesEarned} Oy",
-                    row.twoMinuteVersion,
-                    row.identityTitle,
-                    ""
-                ).joinToString(DELIMITER) { escapeCsv(it) }
-            )
-        }
-
-        writeAndShareCsvFile(
-            context = context,
-            fileNamePrefix = "kimlik_iz_tam_rapor",
-            csvBody = sb.toString(),
-            subject = "Kimlik & İz — Tam Rapor (Excel CSV)",
-            summaryText = "${awarenessEntries.size} farkındalık + ${habitLogs.size} alışkanlık kaydı tek Excel dosyasında dışa aktarıldı."
         )
     }
 

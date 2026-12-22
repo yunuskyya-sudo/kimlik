@@ -61,8 +61,6 @@ import com.example.ui.components.HabitIconCatalog
 import com.example.ui.components.resolveHabitMasteryPalette
 
 // Gelismis yerlesimlerin (kart, kompakt, bento) aliskanlik satirlari.
-}
-}
 
 @Composable
 internal fun cardElevation(cardStyle: CardDesignStyle) = CardDefaults.cardElevation(

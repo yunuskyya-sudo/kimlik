@@ -343,7 +343,6 @@ object UnifiedExcelManager {
             )
         }
     }
-    }
 
     suspend fun writeSampleTemplateToUri(
         context: Context,
