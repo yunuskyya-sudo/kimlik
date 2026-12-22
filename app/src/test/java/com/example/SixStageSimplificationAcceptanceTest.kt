@@ -13,7 +13,6 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.HabitLogStatus
 import com.example.data.local.HabitType
 import com.example.data.local.KimlikIzDatabase
-import com.example.data.local.entity.HabitEntity
 import com.example.data.local.entity.HabitLogEntity
 import com.example.data.preferences.UserPreferencesStore
 import com.example.data.repository.HabitRepositoryImpl
@@ -27,8 +26,6 @@ import com.example.domain.model.NowCardState
 import com.example.domain.model.NowHabitSelector
 import com.example.ui.security.AppLockTimeoutPolicy
 import com.example.ui.today.TodayViewModel
-import com.example.ui.wizard.HabitWizardScreen
-import com.example.ui.wizard.HabitWizardViewModel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -43,7 +40,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])

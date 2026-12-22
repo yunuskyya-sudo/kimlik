@@ -510,7 +510,6 @@ class PermissionsMasteryShowcaseAcceptanceTest {
     fun scrollUpAndDownOnTodayScreenNeverCrashesAndRestoresHeader() = runBlocking {
         // Uzun liste olusturmak icin ornek aliskanliklari ve ekstra aliskanliklari yukle
         app.container.loadSampleData(onlyIfEmpty = false)
-        val existing = app.container.database.habitDao().getAllHabitsOnce()
         repeat(10) { idx ->
             app.container.database.habitDao().insertHabit(
                 com.example.data.local.entity.HabitEntity(

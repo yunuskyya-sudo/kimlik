@@ -15,7 +15,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTextInput
 import com.example.data.local.HabitLogStatus
 import com.example.data.local.HabitType
 import com.example.data.local.entity.HabitEntity
@@ -24,7 +23,6 @@ import com.example.domain.model.HabitDashboardItem
 import com.example.domain.model.IdentityEvolutionEngine
 import com.example.ui.today.DirectInputHabitRow
 import com.example.ui.today.IdentityRankHeroCard
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test

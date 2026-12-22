@@ -367,6 +367,24 @@ class ScreenshotGalleryTest {
     }
 
     @Test
+    @Config(qualifiers = "w400dp-h420dp-xhdpi")
+    fun hakkinda_koyu() {
+        composeRule.setContent {
+            KimlikIzTheme(themePreference = ThemePreference.DARK, colorPalette = AppColorPalette.GLOBAL_SLATE) {
+                Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        com.example.ui.settings.AboutAndCrashReportCard(
+                            crashReportText = null, onCopyReport = {}, onShareReport = {}, onClearReport = {},
+                            versionName = "1.1.0", buildNumber = 123
+                        )
+                    }
+                }
+            }
+        }
+        save("17_hakkinda_koyu")
+    }
+
+    @Test
     @Config(qualifiers = "w400dp-h820dp-xhdpi")
     fun ayarlar_kenar_cubugu_koyu() = sidebar("12_ayarlar_kenar_cubugu_koyu", ThemePreference.DARK)
 

@@ -6,7 +6,6 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -16,7 +15,6 @@ import com.example.data.local.KimlikIzDatabase
 import com.example.data.local.entity.HabitEntity
 import com.example.data.local.entity.HabitLogEntity
 import com.example.data.repository.HabitRepositoryImpl
-import com.example.domain.model.CreateHabitDraft
 import com.example.domain.model.LocalDayHelper
 import com.example.ui.detail.InteractiveMonthlyHistoryCard
 import com.example.ui.detail.PastDayEditBottomSheet

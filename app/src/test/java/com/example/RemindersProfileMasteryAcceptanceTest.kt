@@ -26,7 +26,6 @@ import com.example.data.local.HabitType
 import com.example.data.local.KimlikIzDatabase
 import com.example.data.local.ReminderMode
 import com.example.data.local.entity.HabitEntity
-import com.example.data.local.entity.HabitLogEntity
 import com.example.data.local.entity.IdentityEntity
 import com.example.data.local.entity.ReminderScheduleEntity
 import com.example.data.preferences.AppColorPalette
