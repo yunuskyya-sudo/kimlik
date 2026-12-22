@@ -140,7 +140,8 @@ fun LazyListScope.calmTodayItems(
     doneTitle: String,
     doneExpanded: Boolean,
     onToggleDone: () -> Unit,
-    nowMinute: Int?
+    nowMinute: Int?,
+    focusHabitId: Long? = null
 ) {
     if (cardStyle == TodayCardStyle.TIMELINE) {
         item(key = "calm_timeline") {
@@ -155,7 +156,8 @@ fun LazyListScope.calmTodayItems(
     }
 
     val hero = if (cardStyle == TodayCardStyle.FOCUS) {
-        groups.flatMap { it.items }.firstOrNull { it.todayStatus == null }
+        val waiting = groups.flatMap { it.items }.filter { it.todayStatus == null }
+        waiting.firstOrNull { it.habit.id == focusHabitId } ?: waiting.firstOrNull()
     } else null
     if (hero != null) {
         item(key = "calm_focus") {
@@ -737,7 +739,7 @@ fun CalmTimeline(
             )
             Text("${done.size} yapıldı, ${open.size} kaldı", fontSize = 13.sp, color = cs.onSurfaceVariant)
         }
-        done.forEach { CalmTimelineRow(it, highlighted = false, levelEffects = levelEffects) }
+        done.forEach { CalmTimelineRow(it, highlighted = false, overdue = false, levelEffects = levelEffects) }
         if (nowMinute != null) {
             Row(
                 modifier = Modifier.padding(top = 2.dp, bottom = 10.dp),
@@ -751,15 +753,19 @@ fun CalmTimeline(
                 HorizontalDivider(modifier = Modifier.weight(1f), thickness = 2.dp, color = cs.primary)
             }
         }
-        open.forEachIndexed { index, entry ->
-            CalmTimelineRow(entry, highlighted = index == 0 && nowMinute != null, levelEffects = levelEffects)
+        val now = nowMinute?.let { LocalDayHelper.formatMinuteOfDay(it) }
+        fun isOverdue(entry: CalmListEntry) =
+            now != null && !entry.data.isSkipped && !entry.data.isCounter && entry.data.timeLabel.orEmpty().let { it.isNotEmpty() && it < now }
+        val nextId = if (now == null) null else open.firstOrNull { !it.data.isSkipped && it.data.timeLabel.orEmpty() >= now }?.id
+        open.forEach { entry ->
+            CalmTimelineRow(entry, highlighted = entry.id == nextId, overdue = isOverdue(entry), levelEffects = levelEffects)
         }
     }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun CalmTimelineRow(entry: CalmListEntry, highlighted: Boolean, levelEffects: LevelEffectsMode) {
+private fun CalmTimelineRow(entry: CalmListEntry, highlighted: Boolean, overdue: Boolean, levelEffects: LevelEffectsMode) {
     val cs = MaterialTheme.colorScheme
     val data = entry.data
     val accent = entry.accent()
@@ -781,7 +787,7 @@ private fun CalmTimelineRow(entry: CalmListEntry, highlighted: Boolean, levelEff
             maxLines = 1,
             softWrap = false,
             modifier = Modifier
-                .width(with(LocalDensity.current) { 38.sp.toDp() })
+                .width(with(LocalDensity.current) { 46.sp.toDp() })
                 .padding(top = 20.dp)
         )
         Canvas(
@@ -804,15 +810,11 @@ private fun CalmTimelineRow(entry: CalmListEntry, highlighted: Boolean, levelEff
                 .weight(1f)
                 .padding(bottom = 8.dp)
         ) {
-            Row(
-                modifier = Modifier
-                    .heightIn(min = 56.dp)
-                    .padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            // Buyuk yazida giris alani adin altina iner; ad bolunmez
+            val stacked = LocalDensity.current.fontScale > 1.25f && !data.isDone
+            TimelineCardLayout(stacked) { textModifier ->
                 Column(
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = textModifier
                         .clip(RoundedCornerShape(8.dp))
                         .combinedClickable(
                             onClickLabel = "Ayrıntılı giriş",
@@ -829,6 +831,7 @@ private fun CalmTimelineRow(entry: CalmListEntry, highlighted: Boolean, levelEff
                         text = when {
                             data.isDone -> "Yapıldı"
                             data.isSkipped -> "Bugün atlandı"
+                            overdue -> "Saati geçti · ${data.step}"
                             else -> data.step
                         },
                         fontSize = 13.sp,
@@ -850,6 +853,22 @@ private fun CalmTimelineRow(entry: CalmListEntry, highlighted: Boolean, levelEff
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun TimelineCardLayout(stacked: Boolean, content: @Composable (Modifier) -> Unit) {
+    val base = Modifier
+        .heightIn(min = 56.dp)
+        .padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp)
+    if (stacked) {
+        Column(modifier = base.padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            content(Modifier.fillMaxWidth())
+        }
+    } else {
+        Row(modifier = base, verticalAlignment = Alignment.CenterVertically) {
+            content(Modifier.weight(1f))
         }
     }
 }

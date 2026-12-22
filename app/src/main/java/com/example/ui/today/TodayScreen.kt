@@ -357,7 +357,8 @@ fun TodayScreen(
                                 doneTitle = if (state.isEditingPastDay) "O gün yaptıkların" else "Bugün yaptıkların",
                                 doneExpanded = showCalmCompleted,
                                 onToggleDone = { showCalmCompleted = !showCalmCompleted },
-                                nowMinute = if (state.isEditingPastDay) null else calmNowMinute
+                                nowMinute = if (state.isEditingPastDay) null else calmNowMinute,
+                                focusHabitId = (state.nowCardState as? NowCardState.Actionable)?.item?.habit?.id
                             )
                         }
 
