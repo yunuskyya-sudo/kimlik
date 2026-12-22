@@ -4,15 +4,17 @@ Atomik Alışkanlıklar ilkelerine dayanan, tamamen çevrimdışı çalışan ki
 
 Soru "ne elde etmek istiyorsun?" değil, **"kim olmak istiyorsun?"**. Her işaret, olmak istediğin kişiye verilen bir oydur: alışkanlıklar 5 seviyede (Tohum → Kimlik), kimlik ise 7 evrede ilerler.
 
-| Bugün | Detaylı kart | Görünüm | Ayarlar |
+**Son deneme sürümü:** [KimlikIz-Sade.apk](https://github.com/yunuskyya-sudo/kimlik/releases/download/sade-son/KimlikIz-Sade.apk)
+
+| Bugün | Gün akışı | Halkalar | Görünüm |
 |---|---|---|---|
-| ![Bugün](https://raw.githubusercontent.com/yunuskyya-sudo/kimlik/screenshots/01_bugun_koyu.png) | ![Detaylı kart](https://raw.githubusercontent.com/yunuskyya-sudo/kimlik/screenshots/08_kart_detayli_koyu.png) | ![Görünüm](https://raw.githubusercontent.com/yunuskyya-sudo/kimlik/screenshots/03_gorunum_koyu.png) | ![Ayarlar](https://raw.githubusercontent.com/yunuskyya-sudo/kimlik/screenshots/12_ayarlar_kenar_cubugu_koyu.png) |
+| ![Bugün](https://raw.githubusercontent.com/yunuskyya-sudo/kimlik/screenshots/01_bugun_koyu.png) | ![Gün akışı](https://raw.githubusercontent.com/yunuskyya-sudo/kimlik/screenshots/21_bugun_akis_koyu.png) | ![Halkalar](https://raw.githubusercontent.com/yunuskyya-sudo/kimlik/screenshots/23_bugun_halkalar_koyu.png) | ![Görünüm](https://raw.githubusercontent.com/yunuskyya-sudo/kimlik/screenshots/35_gorunum_akis_koyu.png) |
 
 Görüntüler `screenshots` dalında durur ve her gönderimde uygulamanın gerçek bileşenlerinden yeniden üretilir.
 
 ## Neler var
 
-- **Bugün:** saat gruplarına ayrılmış liste, tek dokunuşla işaretleme, sayaç ve süre girişi, geçmiş gün düzenleme
+- **Bugün:** 10 farklı liste görünümü, tek dokunuşla işaretleme, günün yaptıkların, sayaç ve süre girişi, geçmiş gün düzenleme
 - **Alışkanlık detayı:** seviye, seri, grafikler, dört yasa, günlük notlar
 - **Notlar, plan, hedefler ve farkındalık kaydı**
 - **Hatırlatmalar ve ana ekran widget'ları**
