@@ -80,7 +80,10 @@ android {
       isIncludeAndroidResources = true
       all {
         // Takilan bir test CI'yi suresiz bekletmesin; gunlukte hangi testin calistigi gorunsun.
-        it.timeout.set(Duration.ofMinutes(12))
+        it.timeout.set(Duration.ofMinutes(15))
+        // Veritabani ve WorkManager tekil nesneleri siniflar arasinda tasinmasin
+        it.setForkEvery(1)
+        it.maxParallelForks = 2
         it.testLogging { events("started", "failed") }
         it.systemProperty(
           "robolectric.dependency.repo.url",

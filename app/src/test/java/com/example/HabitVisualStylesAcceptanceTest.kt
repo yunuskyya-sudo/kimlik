@@ -42,8 +42,6 @@ import com.example.ui.components.HabitTierScene
 import com.example.ui.components.MotionAndColorUtils
 import com.example.ui.components.computeHabitMasteryPalette
 import com.example.ui.components.habitMasteryCardSurface
-import com.example.ui.settings.SettingsScreen
-import com.example.ui.settings.SettingsThemeStudioSection
 import com.example.ui.settings.SettingsViewModel
 import com.example.ui.showcase.LevelShowcaseSampleFactory
 import com.example.ui.showcase.LevelShowcaseScreen
@@ -202,18 +200,15 @@ class HabitVisualStylesAcceptanceTest {
         val settingsVm = SettingsViewModel(app.container)
         composeRule.setContent {
             KimlikIzTheme {
-                SettingsScreen(viewModel = settingsVm)
+                com.example.ui.settings.AppearanceScreen(viewModel = settingsVm, onNavigateBack = {})
             }
         }
         composeRule.waitForIdle()
 
-        // Gelismis ayarlar kapali olsa bile "Seviye gorsel tarzi" bolumu gorunur
-        composeRule.onNodeWithTag("settings_lazy_list")
-            .performScrollToNode(hasTestTag("settings_visual_style_section"))
-        composeRule.onNodeWithTag("settings_visual_style_section").assertIsDisplayed()
-
-        // "Kristal" tarzini gorunur alana getirip sec
-        composeRule.onNodeWithTag("settings_visual_style_crystal")
+        // Seviye simgeleri Ben > Gorunum ekraninda; "Kristal" tarzini gorunur alana getirip sec
+        composeRule.onNodeWithTag("appearance_options_list")
+            .performScrollToNode(hasTestTag("appearance_visual_crystal"))
+        composeRule.onNodeWithTag("appearance_visual_crystal")
             .performScrollTo()
             .performClick()
         composeRule.waitForIdle()
@@ -249,35 +244,33 @@ class HabitVisualStylesAcceptanceTest {
     }
 
     @Test
-    fun b2_settingsThemeStudioExposesAll5StyleCardsWhenAdvancedOff() {
-        var selected = HabitVisualStyle.TREE
+    fun b2_appearanceExposesAllLevelIconsAndTenCardStyles() {
+        val visual = mutableListOf<HabitVisualStyle>()
+        val cards = mutableListOf<com.example.data.preferences.TodayCardStyle>()
         composeRule.setContent {
             KimlikIzTheme {
-                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                    SettingsThemeStudioSection(
-                        preferences = com.example.data.preferences.UserPreferences(
-                            advancedFeaturesEnabled = false,
-                            habitVisualStyle = HabitVisualStyle.STAR
-                        ),
-                        onSelectThemeMode = {},
-                        onSelectPalette = {},
-                        onToggleDynamicColor = {},
-                        onSelectLayout = {},
-                        onSelectCardStyle = {},
-                        onSelectVisualStyle = { selected = it }
-                    )
-                }
+                com.example.ui.settings.AppearanceContent(
+                    prefs = com.example.data.preferences.UserPreferences(advancedFeaturesEnabled = false),
+                    systemMotionAllowed = true,
+                    onNavigateBack = {}, onReset = {}, onSelectTheme = {}, onSelectPalette = {},
+                    onToggleDynamicColor = {}, onSelectVisualStyle = { visual += it }, onSelectLevelEffects = {},
+                    onToggleHaptics = {}, onSelectCardStyle = { cards += it }
+                )
             }
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("settings_visual_style_section").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("settings_visual_style_lazy_row")
-            .performScrollToNode(hasTestTag("settings_visual_style_star"))
-        composeRule.onNodeWithTag("settings_visual_style_star").assertIsDisplayed()
-        composeRule.onNodeWithTag("settings_visual_style_lazy_row")
-            .performScrollToNode(hasTestTag("settings_visual_style_tree"))
-        composeRule.onNodeWithTag("settings_visual_style_tree").performClick()
-        assertEquals(HabitVisualStyle.TREE, selected)
+        val list = composeRule.onNodeWithTag("appearance_options_list")
+
+        assertEquals(10, com.example.data.preferences.TodayCardStyle.entries.size)
+        list.performScrollToNode(hasTestTag("appearance_card_compact"))
+        com.example.data.preferences.TodayCardStyle.entries.forEach { style ->
+            composeRule.onNodeWithTag("appearance_card_${style.name.lowercase()}").performScrollTo().performClick()
+        }
+        assertEquals(com.example.data.preferences.TodayCardStyle.entries.toList(), cards.toList())
+
+        list.performScrollToNode(hasTestTag("appearance_visual_tree"))
+        composeRule.onNodeWithTag("appearance_visual_tree").performScrollTo().performClick()
+        assertEquals(listOf(HabitVisualStyle.TREE), visual.toList())
     }
 
     /**

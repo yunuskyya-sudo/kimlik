@@ -31,6 +31,8 @@ import com.example.data.preferences.AppColorPalette
 import com.example.data.preferences.CardDesignStyle
 import com.example.data.preferences.HabitLayoutStyle
 import com.example.data.preferences.HabitVisualStyle
+import com.example.data.preferences.LevelEffectsMode
+import com.example.data.preferences.TodayCardStyle
 import com.example.data.preferences.ThemePreference
 import com.example.data.preferences.UserPreferencesStore
 import com.example.notification.RescheduleRemindersWorker
@@ -244,6 +246,8 @@ object LocalPhoneBackupManager {
                 put("habitLayoutStyle", prefs.habitLayoutStyle.name)
                 put("cardDesignStyle", prefs.cardDesignStyle.name)
                 put("habitVisualStyle", prefs.habitVisualStyle.name)
+                put("todayCardStyle", prefs.todayCardStyle.name)
+                put("levelEffects", prefs.levelEffects.name)
                 put("dynamicColorEnabled", prefs.dynamicColorEnabled)
                 put("screenPrivacyEnabled", prefs.screenPrivacyEnabled)
                 put("hapticFeedbackEnabled", prefs.hapticFeedbackEnabled)
@@ -810,6 +814,13 @@ object LocalPhoneBackupManager {
                 hapticFeedbackEnabled = p.optBoolean("hapticFeedbackEnabled", true),
                 habitVisualStyle = HabitVisualStyle.fromStoredName(p.optString("habitVisualStyle"))
             )
+            // Eski yedeklerde bulunmaz; o durumda telefondaki secim korunur
+            if (p.has("todayCardStyle")) {
+                preferencesStore.setTodayCardStyle(TodayCardStyle.fromStoredName(p.optString("todayCardStyle")))
+            }
+            if (p.has("levelEffects")) {
+                preferencesStore.setLevelEffects(LevelEffectsMode.fromStoredName(p.optString("levelEffects")))
+            }
             if (p.has("defaultSnoozeMinutes")) {
                 preferencesStore.setDefaultSnoozeMinutes(p.optInt("defaultSnoozeMinutes", 30))
             }

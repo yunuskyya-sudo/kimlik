@@ -1,5 +1,6 @@
 package com.example.ui.settings
 
+import androidx.compose.ui.platform.LocalConfiguration
 import com.example.ui.today.isCollection
 import com.example.ui.today.CalmTimeline
 import com.example.ui.today.CalmListEntry
@@ -191,52 +192,61 @@ fun AppearanceContent(
                     color = cs.onSurfaceVariant.copy(alpha = 0.8f)
                 )
             }
-            if (prefs.todayCardStyle == TodayCardStyle.COMPACT) {
-                CalmGroupSurface {
-                    PreviewRow(
-                        title = "Meditasyon", tier = HabitMasteryTier.SEED, progress = 0.33f,
-                        detail = "1 gün · 07:15", done = previewDone[0] == true,
-                        onToggle = { previewDone[0] = !(previewDone[0] ?: false) },
-                        style = prefs.habitVisualStyle, effects = prefs.levelEffects
-                    )
-                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
-                    PreviewRow(
-                        title = "Hareket", tier = HabitMasteryTier.ROOT, progress = 0.43f,
-                        detail = "9 gün · 17:30", done = previewDone[1] == true,
-                        onToggle = { previewDone[1] = !(previewDone[1] ?: false) },
-                        style = prefs.habitVisualStyle, effects = prefs.levelEffects
-                    )
-                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
-                    CalmHabitRowContent(
-                        title = "Sigara",
-                        tier = HabitMasteryTier.TRUNK,
-                        levelProgress = 0.36f,
-                        detail = "24 gün · sınır 10",
-                        isCounter = true,
-                        counterValue = previewCount,
-                        counterTarget = 10.0,
-                        isDone = false,
-                        isSkipped = false,
-                        isBad = true,
-                        visualStyle = prefs.habitVisualStyle,
-                        levelEffects = prefs.levelEffects,
-                        onToggle = {},
-                        onSetCounterValue = { previewCount = it },
-                        onOpenQuickModal = {},
-                        onOpenDetail = {},
-                        onOpenLevel = {}
-                    )
-                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
-                    PreviewRow(
-                        title = "Kendini sevmek", tier = HabitMasteryTier.IDENTITY, progress = 1f,
-                        detail = "70 gün · 07:30", done = previewDone[3] == true,
-                        onToggle = { previewDone[3] = !(previewDone[3] ?: false) },
-                        style = prefs.habitVisualStyle, effects = prefs.levelEffects
-                    )
-                }
-            } else {
-                StylePreview(prefs = prefs, isDone = { previewDone[it] == true }) { key ->
-                    previewDone[key] = !(previewDone[key] ?: false)
+            // Kucuk ekranda ve yatayda seceneklere yer kalsin: onizleme en cok ekranin %38'i, gerisi kayar
+            val previewMax = (LocalConfiguration.current.screenHeightDp * 0.38f).coerceIn(140f, 320f).dp
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = previewMax)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                if (prefs.todayCardStyle == TodayCardStyle.COMPACT) {
+                    CalmGroupSurface {
+                        PreviewRow(
+                            title = "Meditasyon", tier = HabitMasteryTier.SEED, progress = 0.33f,
+                            detail = "1 gün · 07:15", done = previewDone[0] == true,
+                            onToggle = { previewDone[0] = !(previewDone[0] ?: false) },
+                            style = prefs.habitVisualStyle, effects = prefs.levelEffects
+                        )
+                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+                        PreviewRow(
+                            title = "Hareket", tier = HabitMasteryTier.ROOT, progress = 0.43f,
+                            detail = "9 gün · 17:30", done = previewDone[1] == true,
+                            onToggle = { previewDone[1] = !(previewDone[1] ?: false) },
+                            style = prefs.habitVisualStyle, effects = prefs.levelEffects
+                        )
+                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+                        CalmHabitRowContent(
+                            title = "Sigara",
+                            tier = HabitMasteryTier.TRUNK,
+                            levelProgress = 0.36f,
+                            detail = "24 gün · sınır 10",
+                            isCounter = true,
+                            counterValue = previewCount,
+                            counterTarget = 10.0,
+                            isDone = false,
+                            isSkipped = false,
+                            isBad = true,
+                            visualStyle = prefs.habitVisualStyle,
+                            levelEffects = prefs.levelEffects,
+                            onToggle = {},
+                            onSetCounterValue = { previewCount = it },
+                            onOpenQuickModal = {},
+                            onOpenDetail = {},
+                            onOpenLevel = {}
+                        )
+                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+                        PreviewRow(
+                            title = "Kendini sevmek", tier = HabitMasteryTier.IDENTITY, progress = 1f,
+                            detail = "70 gün · 07:30", done = previewDone[3] == true,
+                            onToggle = { previewDone[3] = !(previewDone[3] ?: false) },
+                            style = prefs.habitVisualStyle, effects = prefs.levelEffects
+                        )
+                    }
+                } else {
+                    StylePreview(prefs = prefs, isDone = { previewDone[it] == true }) { key ->
+                        previewDone[key] = !(previewDone[key] ?: false)
+                    }
                 }
             }
         }
@@ -476,12 +486,7 @@ private fun StylePreview(prefs: UserPreferences, isDone: (Int) -> Boolean, onTog
         previewCard("Kendini sevmek", HabitMasteryTier.IDENTITY, 1f, "2 dk: 1 nazik cümle söyle", 70, 91, "Zirve", "En üst seviye", "07:30", isDone(3))
     )
     val style = prefs.todayCardStyle
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(max = 300.dp)
-            .verticalScroll(rememberScrollState())
-    ) {
+    Column(modifier = Modifier.fillMaxWidth()) {
         when {
             style.isCollection -> CalmHabitCollection(
                 entries = listOf(move, book, love),

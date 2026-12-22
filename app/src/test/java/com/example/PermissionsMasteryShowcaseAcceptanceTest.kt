@@ -276,7 +276,7 @@ class PermissionsMasteryShowcaseAcceptanceTest {
         val vm = SettingsViewModel(app.container)
         composeRule.setContent {
             KimlikIzTheme {
-                SettingsScreen(viewModel = vm)
+                SettingsScreen(viewModel = vm, initialTab = com.example.ui.settings.SettingsSectionTab.ABOUT)
             }
         }
 

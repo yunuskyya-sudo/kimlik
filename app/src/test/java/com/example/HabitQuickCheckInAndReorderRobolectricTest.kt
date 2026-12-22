@@ -492,7 +492,8 @@ class HabitQuickCheckInAndReorderRobolectricTest {
 
             assertEquals(3, summary.habitsImported)
             assertTrue("Expected at least 1 habit log, got ${summary.logsImported}", summary.logsImported >= 1)
-            assertEquals(1, summary.notesImported)
+            // 1 not + 1 gun sonu yansimasi
+            assertEquals(2, summary.notesImported)
             assertEquals(1, db.awarenessDao().getAllReflectionsOnce().size)
             assertTrue("Expected awareness entry imported", summary.awarenessImported >= 1)
 
