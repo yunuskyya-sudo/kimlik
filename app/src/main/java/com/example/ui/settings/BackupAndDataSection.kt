@@ -1,5 +1,7 @@
 package com.example.ui.settings
 
+import com.example.domain.backup.BackupUpdateApplier
+import androidx.compose.runtime.produceState
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -311,12 +313,18 @@ fun PhoneBackupCard(
     }
 
     pendingRestoreUri?.let { uri ->
+        val context = LocalContext.current
+        val isUpdate by produceState<Boolean?>(initialValue = null, uri) {
+            value = BackupUpdateApplier.isUpdateFile(context, uri)
+        }
         AlertDialog(
             onDismissRequest = { pendingRestoreUri = null },
-            title = { Text("Seçilen Dosyadan Geri Yüklensin mi?") },
+            title = { Text(if (isUpdate == true) "Güncelleme uygulansın mı?" else "Seçilen Dosyadan Geri Yüklensin mi?") },
             text = {
                 Text(
-                    "Seçtiğin telefon yedek dosyasındaki tüm kimlikler, alışkanlıklar, farkındalık kayıtları ve görünüm ayarları geri yüklenecek."
+                    if (isUpdate == true) {
+                        "Yalnızca dosyadaki renk, simge ve kayıt düzeltmeleri uygulanır. Hatırlatmaların, notların ve hedeflerin aynen kalır. Önce otomatik yedek alınır."
+                    } else "Seçtiğin telefon yedek dosyasındaki tüm kimlikler, alışkanlıklar, farkındalık kayıtları ve görünüm ayarları geri yüklenecek."
                 )
             },
             confirmButton = {
@@ -325,9 +333,10 @@ fun PhoneBackupCard(
                         onRestoreFromUri(uri)
                         pendingRestoreUri = null
                     },
+                    enabled = isUpdate != null,
                     modifier = Modifier.testTag("confirm_restore_uri_backup_btn")
                 ) {
-                    Text("Geri Yükle")
+                    Text(if (isUpdate == true) "Güncelle" else "Geri Yükle")
                 }
             },
             dismissButton = {

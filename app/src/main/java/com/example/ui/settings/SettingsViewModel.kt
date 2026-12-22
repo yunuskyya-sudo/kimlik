@@ -583,8 +583,9 @@ class SettingsViewModel(
             val result = container.restoreFromBackupUri(uri)
             _isBackupBusy.value = false
             result.onSuccess { summary ->
-                _statusMessage.value =
-                    "Dosyadan geri yüklendi: ${summary.identitiesCount} kimlik, ${summary.habitsCount} alışkanlık, ${summary.awarenessCount} farkındalık."
+                _statusMessage.value = if (summary.isUpdate) {
+                    "Güncellendi: ${summary.habitsCount} alışkanlık, ${summary.habitLogsCount} kayıt. Diğer verilerin aynen duruyor."
+                } else "Dosyadan geri yüklendi: ${summary.identitiesCount} kimlik, ${summary.habitsCount} alışkanlık, ${summary.awarenessCount} farkındalık."
             }.onFailure {
                 _statusMessage.value = "Seçilen yedek okunamadı: ${it.localizedMessage ?: "Geçersiz JSON dosyası"}"
             }

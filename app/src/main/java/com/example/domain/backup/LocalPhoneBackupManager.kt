@@ -61,7 +61,9 @@ data class RestoreSummary(
     val identitiesCount: Int,
     val habitsCount: Int,
     val habitLogsCount: Int,
-    val awarenessCount: Int
+    val awarenessCount: Int,
+    /** Yalnizca belirli alanlari degistiren guncelleme dosyasi mi (tam geri yukleme degil)? */
+    val isUpdate: Boolean = false
 )
 
 /**
@@ -524,6 +526,11 @@ object LocalPhoneBackupManager {
         preferencesStore: UserPreferencesStore
     ): RestoreSummary {
         val root = JSONObject(jsonText)
+        if (BackupUpdateApplier.isUpdate(root)) {
+            // Geri donulebilsin: once bugunku hal telefona yedeklenir
+            createLocalPhoneBackup(context, database, preferencesStore, isAutomatic = true).getOrThrow()
+            return BackupUpdateApplier.apply(root, database)
+        }
         val meta = root.optJSONObject("meta")
             ?: error("Geçersiz yedek dosyası: 'meta' bilgisi bulunamadı.")
         require(meta.optInt("schemaVersion", 0) >= 1) {
