@@ -2,7 +2,6 @@ package com.example.ui.today
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -46,7 +45,6 @@ import com.example.data.local.HabitType
 import com.example.domain.model.CreateHabitDraft
 import com.example.domain.model.HabitDashboardItem
 import com.example.ui.components.HabitIconBadge
-import com.example.ui.components.HabitIconCatalog
 import java.util.Locale
 
 data class RecommendedHabitSpec(

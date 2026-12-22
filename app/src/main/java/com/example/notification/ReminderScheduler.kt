@@ -305,24 +305,6 @@ class ReminderScheduler(private val context: Context) {
         }
     }
 
-    fun scheduleHabitRepeatNag(
-        habitId: Long,
-        attempt: Int,
-        delayMinutes: Int
-    ) {
-        if (attempt > MAX_REPEAT_ATTEMPTS) return
-        val triggerAt = System.currentTimeMillis() + delayMinutes.coerceIn(1, 30) * 60_000L
-        scheduleExactOrInexact(
-            requestCode = BASE_HABIT_REPEAT_REQ_CODE + (habitId % 5000).toInt(),
-            triggerAtMillis = triggerAt,
-            intent = Intent(context, ReminderAlarmReceiver::class.java).apply {
-                putExtra(ReminderAlarmReceiver.EXTRA_MODE, ReminderAlarmReceiver.MODE_HABIT_REPEAT)
-                putExtra(ReminderAlarmReceiver.EXTRA_HABIT_ID, habitId)
-                putExtra(ReminderAlarmReceiver.EXTRA_ATTEMPT_COUNT, attempt)
-            }
-        )
-    }
-
     fun cancelHabitRepeatNag(habitId: Long) {
         cancelSlotRange(BASE_HABIT_REPEAT_REQ_CODE + (habitId % 5000).toInt(), 1)
     }

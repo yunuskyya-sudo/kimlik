@@ -5,7 +5,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -63,7 +62,6 @@ import com.example.data.local.GoalTimeframe
 import com.example.data.local.HabitType
 import com.example.data.local.entity.GoalEntity
 import com.example.data.local.entity.HabitEntity
-import com.example.domain.model.GoalProgressEngine
 import com.example.domain.model.GoalProgressItem
 import com.example.domain.model.LocalDayHelper
 import com.example.ui.components.HabitIconBadge

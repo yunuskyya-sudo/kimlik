@@ -11,7 +11,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 /**
  * Bildirim uzerindeki hizli tamamlama butonlarini (+1, Yaptim, 2 dk) ve Android 14+ kaydirma korumasini isler:

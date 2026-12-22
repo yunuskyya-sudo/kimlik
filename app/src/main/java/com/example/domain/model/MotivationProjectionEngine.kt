@@ -1,6 +1,5 @@
 package com.example.domain.model
 
-import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 enum class StageTransitionOutcome {

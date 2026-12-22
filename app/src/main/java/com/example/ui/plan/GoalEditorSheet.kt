@@ -55,7 +55,6 @@ import com.example.data.local.GoalTimeframe
 import com.example.data.local.HabitType
 import com.example.data.local.entity.GoalEntity
 import com.example.data.local.entity.HabitEntity
-import com.example.domain.model.GoalProgressEngine
 import com.example.domain.model.LocalDayHelper
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)

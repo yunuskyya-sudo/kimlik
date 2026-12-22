@@ -88,16 +88,6 @@ class HabitWizardViewModel(
     fun updateTargetUnit(unit: String) = _uiState.update { it.copy(targetUnit = unit) }
 
     fun updateActiveDaysMask(mask: Int) = _uiState.update { it.copy(activeDaysMask = mask) }
-
-    fun updateCueTime(hour: Int, minute: Int) = _uiState.update {
-        val h = hour.coerceIn(0, 23)
-        val m = minute.coerceIn(0, 59)
-        val mins = h * 60 + m
-        it.copy(
-            cueHour = h,
-            cueMinute = m,
-            reminderTimesMinutes = if (it.reminderTimesMinutes.isEmpty()) listOf(mins) else listOf(mins) + it.reminderTimesMinutes.drop(1)
-        )
     }
 
     fun setEnableReminder(enabled: Boolean) = _uiState.update {
@@ -126,27 +116,15 @@ class HabitWizardViewModel(
 
     fun updateTriggerEnvironment(value: String) = _uiState.update { it.copy(triggerEnvironmentNote = value) }
 
-    fun updateTemptationBundle(value: String) = _uiState.update { it.copy(temptationBundle = value) }
-
-    fun updateMotivationRitual(value: String) = _uiState.update { it.copy(motivationRitual = value) }
-
     fun updateAvoidanceBenefit(value: String) = _uiState.update { it.copy(avoidanceBenefitLabel = value) }
 
     fun updateTwoMinuteVersion(value: String) = _uiState.update { it.copy(twoMinuteVersion = value) }
-
-    fun updateStage1(value: String) = _uiState.update { it.copy(stage1Text = value) }
-
-    fun updateStage2(value: String) = _uiState.update { it.copy(stage2Text = value) }
-
-    fun updateStage3(value: String) = _uiState.update { it.copy(stage3Text = value) }
 
     fun updateCommitmentNote(value: String) = _uiState.update { it.copy(commitmentNote = value) }
 
     fun updateMicroReward(value: String) = _uiState.update { it.copy(microRewardText = value) }
 
     fun updateContractPartner(value: String) = _uiState.update { it.copy(contractPartnerName = value) }
-
-    fun updateContractConsequence(value: String) = _uiState.update { it.copy(contractConsequence = value) }
 
     fun applyTwoMinuteAutoSuggestion() {
         val proposal = TwoMinuteConverter.suggestForGoal(_uiState.value.title)

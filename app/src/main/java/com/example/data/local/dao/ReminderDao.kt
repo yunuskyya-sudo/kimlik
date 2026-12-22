@@ -4,7 +4,6 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
-import com.example.data.local.ReminderMode
 import com.example.data.local.entity.ReminderScheduleEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -30,9 +29,6 @@ interface ReminderDao {
 
     @Query("DELETE FROM reminder_schedules WHERE habitId = :habitId")
     suspend fun deleteScheduleForHabit(habitId: Long)
-
-    @Query("DELETE FROM reminder_schedules WHERE mode != :keepMode AND habitId IS NULL")
-    suspend fun clearOtherAwarenessSchedules(keepMode: ReminderMode)
 
     @Query("SELECT * FROM reminder_schedules ORDER BY id ASC")
     suspend fun getAllSchedulesOnce(): List<ReminderScheduleEntity>

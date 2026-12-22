@@ -334,10 +334,6 @@ class PlanAndInsightsRepository(
     // --- 21-Day Monk Mode, Daily Time Blocks & Cookie Jar (Personal Handbook Protocols) ---
     fun observeUserPreferences(): Flow<UserPreferences> = preferencesStore.preferencesFlow
 
-    suspend fun startMonkModeToday() {
-        preferencesStore.setMonkModeStartEpochDay(LocalDayHelper.todayEpochDay())
-    }
-
     suspend fun resetMonkMode() {
         preferencesStore.setMonkModeStartEpochDay(0L)
     }

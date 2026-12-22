@@ -430,22 +430,6 @@ class UserPreferencesStore(private val context: Context) {
         context.userPreferencesDataStore.edit { it[Keys.INITIAL_SAMPLE_HANDLED] = handled }
     }
 
-    suspend fun setHandbookNotesSeeded(seeded: Boolean) {
-        context.userPreferencesDataStore.edit { it[Keys.HANDBOOK_NOTES_SEEDED] = seeded }
-    }
-
-    suspend fun setSampleGoalsSeeded(seeded: Boolean) {
-        context.userPreferencesDataStore.edit { it[Keys.SAMPLE_GOALS_SEEDED] = seeded }
-    }
-
-    suspend fun setSampleHabitsAutoSeededV2(seeded: Boolean) {
-        context.userPreferencesDataStore.edit { it[Keys.SAMPLE_HABITS_AUTO_SEEDED_V2] = seeded }
-    }
-
-    suspend fun setProtocolContentSeededV1(seeded: Boolean) {
-        context.userPreferencesDataStore.edit { it[Keys.PROTOCOL_CONTENT_SEEDED_V1] = seeded }
-    }
-
     suspend fun setSmokingSavingsConfig(
         packPriceTl: Double,
         cigarettesPerPack: Int,
@@ -816,7 +800,7 @@ class UserPreferencesStore(private val context: Context) {
             saltAndBlock[salt.size + 3] = 1
             var u = mac.doFinal(saltAndBlock)
             val out = u.copyOf()
-            for (i in 2..iterations) {
+            repeat(iterations - 1) {
                 u = mac.doFinal(u)
                 for (j in out.indices) {
                     out[j] = (out[j].toInt() xor u[j].toInt()).toByte()

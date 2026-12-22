@@ -281,7 +281,6 @@ object PersonalHabitsCsvImporter {
                     if (cols.size < 3) continue
                     val name = cols.getOrNull(1)?.trim().orEmpty()
                     if (name.isBlank()) continue
-                    val typeCol = cols.getOrNull(2)?.trim().orEmpty()
                     val question = cols.getOrNull(3)?.trim().orEmpty()
                     val description = cols.getOrNull(4)?.trim().orEmpty()
                     val freqNum = cols.getOrNull(5)?.trim()?.toIntOrNull() ?: 1

@@ -1,7 +1,6 @@
 package com.example.ui.today
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -12,8 +11,6 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,8 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
@@ -35,19 +30,13 @@ import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Remove
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -65,13 +54,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
-import kotlinx.coroutines.delay
 import com.example.data.local.HabitLogStatus
 import com.example.data.local.HabitType
 import com.example.data.preferences.CardDesignStyle
@@ -964,175 +950,4 @@ fun NumericHabitTodayControl(
             }
         }
     }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun QuickNumericInputDialog(
-    item: HabitDashboardItem,
-    onDismiss: () -> Unit,
-    onAutoSave: (value: Double, note: String) -> Unit
-) {
-    val unit = item.habit.targetUnit.ifBlank { "adet" }
-    val target = item.habit.targetValue
-    var valueText by remember(item.habit.id) {
-        mutableStateOf(
-            item.todayMeasuredValue?.let { LocalDayHelper.formatDecimalCompact(it) }.orEmpty()
-        )
-    }
-    var noteText by remember(item.habit.id) { mutableStateOf(item.todayNote) }
-    var lastSavedPair by remember(item.habit.id) {
-        mutableStateOf(item.todayMeasuredValue to item.todayNote.trim())
-    }
-    var autoSavedOnce by remember(item.habit.id) { mutableStateOf(false) }
-
-    val quickPresets = remember { listOf(5.0, 15.0, 30.0) }
-
-    fun persistNumericNow(value: Double, note: String) {
-        val clamped = value.coerceAtLeast(0.0)
-        val cleanNote = note.trim()
-        val pair = clamped to cleanNote
-        if (pair != lastSavedPair) {
-            lastSavedPair = pair
-            autoSavedOnce = true
-            onAutoSave(clamped, cleanNote)
-        }
-    }
-
-    fun flushAndDismiss() {
-        val parsed = valueText.replace(",", ".").toDoubleOrNull()
-        if (parsed != null) {
-            persistNumericNow(parsed, noteText)
-        }
-        onDismiss()
-    }
-
-    LaunchedEffect(valueText, noteText) {
-        val parsed = valueText.replace(",", ".").toDoubleOrNull() ?: return@LaunchedEffect
-        if ((parsed.coerceAtLeast(0.0) to noteText.trim()) == lastSavedPair) return@LaunchedEffect
-        delay(280)
-        persistNumericNow(parsed, noteText)
-    }
-
-    AlertDialog(
-        onDismissRequest = ::flushAndDismiss,
-        title = {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(item.habit.title, style = MaterialTheme.typography.titleLarge)
-                if (target != null) {
-                    val sign = if (item.habit.type == HabitType.BAD) "≤" else "≥"
-                    Text(
-                        text = "Günlük hedef: $sign ${LocalDayHelper.formatDecimalCompact(target)} $unit",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    FilledTonalIconButton(
-                        onClick = {
-                            val current = valueText.replace(",", ".").toDoubleOrNull() ?: 0.0
-                            val next = (current - 1.0).coerceAtLeast(0.0)
-                            valueText = LocalDayHelper.formatDecimalCompact(next)
-                            persistNumericNow(next, noteText)
-                        },
-                        modifier = Modifier.size(46.dp)
-                    ) {
-                        Icon(Icons.Rounded.Remove, contentDescription = "1 azalt")
-                    }
-
-                    OutlinedTextField(
-                        value = valueText,
-                        onValueChange = { valueText = it },
-                        label = { Text("Bugünkü değer ($unit)") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Decimal,
-                            imeAction = ImeAction.Done
-                        ),
-                        keyboardActions = KeyboardActions(
-                            onDone = { flushAndDismiss() }
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("dialog_numeric_value_input")
-                    )
-
-                    FilledTonalIconButton(
-                        onClick = {
-                            val current = valueText.replace(",", ".").toDoubleOrNull() ?: 0.0
-                            val next = current + 1.0
-                            valueText = LocalDayHelper.formatDecimalCompact(next)
-                            persistNumericNow(next, noteText)
-                        },
-                        modifier = Modifier.size(46.dp)
-                    ) {
-                        Icon(Icons.Rounded.Add, contentDescription = "1 artır")
-                    }
-                }
-
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    quickPresets.forEach { preset ->
-                        val label = "${LocalDayHelper.formatDecimalCompact(preset)} $unit"
-                        FilterChip(
-                            selected = valueText.replace(",", ".").toDoubleOrNull() == preset,
-                            onClick = {
-                                valueText = LocalDayHelper.formatDecimalCompact(preset)
-                                persistNumericNow(preset, noteText)
-                            },
-                            label = { Text(label) }
-                        )
-                    }
-                }
-
-                OutlinedTextField(
-                    value = noteText,
-                    onValueChange = { noteText = it },
-                    label = { Text("Günlük not (isteğe bağlı)") },
-                    placeholder = { Text("Bugün nasıl geçti?") },
-                    minLines = 2,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("dialog_numeric_note_input")
-                )
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Check,
-                        contentDescription = null,
-                        tint = if (autoSavedOnce) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Text(
-                        text = if (autoSavedOnce) "Otomatik kaydedildi" else "Değer girince otomatik kaydedilir",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (autoSavedOnce) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            FilledTonalButton(
-                onClick = ::flushAndDismiss,
-                modifier = Modifier.testTag("dialog_numeric_save_btn")
-            ) {
-                Text("Tamam")
-            }
-        }
-    )
 }

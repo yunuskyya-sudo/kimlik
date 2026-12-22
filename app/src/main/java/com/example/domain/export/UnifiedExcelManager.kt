@@ -111,7 +111,7 @@ object UnifiedExcelManager {
         habits.forEach { h ->
             val identityTitle = h.identityId?.let { identities[it]?.title }.orEmpty()
             val targetStr = if (h.targetValue != null) {
-                "${LocalDayHelper.formatDecimalCompact(h.targetValue)} ${h.targetUnit}".trim()
+                "${formatCsvNumber(h.targetValue)} ${h.targetUnit}".trim()
             } else {
                 ""
             }
@@ -143,12 +143,12 @@ object UnifiedExcelManager {
                 HabitLogStatus.SKIPPED -> "Hayır"
             }
             val valueAndStatus = if (log.measuredValue != null) {
-                "${LocalDayHelper.formatDecimalCompact(log.measuredValue)} ($statusTr)"
+                "${formatCsvNumber(log.measuredValue)} ($statusTr)"
             } else {
                 statusTr
             }
             val targetStr = if (habit.targetValue != null) {
-                "${LocalDayHelper.formatDecimalCompact(habit.targetValue)} ${habit.targetUnit}".trim()
+                "${formatCsvNumber(habit.targetValue)} ${habit.targetUnit}".trim()
             } else {
                 ""
             }
@@ -343,20 +343,6 @@ object UnifiedExcelManager {
             )
         }
     }
-
-    suspend fun writeAllDataCsvToUri(
-        context: Context,
-        uri: Uri,
-        database: KimlikIzDatabase,
-        awarenessEntries: List<AwarenessEntrySummary>? = null
-    ): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
-            val csvBody = buildAllDataCsv(database, awarenessEntries)
-            context.contentResolver.openOutputStream(uri)?.use { out ->
-                out.write(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()))
-                out.write(csvBody.toByteArray(Charsets.UTF_8))
-            } ?: error("Hedef dosya açılamadı")
-        }
     }
 
     suspend fun writeSampleTemplateToUri(
@@ -721,7 +707,8 @@ object UnifiedExcelManager {
                 targetValue: Double?,
                 targetUnit: String,
                 identityId: Long?,
-                twoMinute: String
+                twoMinute: String,
+                createdAt: Long? = null
             ): HabitEntity {
                 val cleanTitle = title.trim().take(160)
                 val key = cleanTitle.lowercase(TR_LOCALE)
@@ -744,7 +731,8 @@ object UnifiedExcelManager {
                     commitmentNote = tpl.commitmentNote,
                     microRewardText = tpl.microReward,
                     drivingReasons = tpl.drivingReasons,
-                    obstaclePlan = tpl.obstaclePlan
+                    obstaclePlan = tpl.obstaclePlan,
+                    createdAt = createdAt ?: System.currentTimeMillis()
                 )
                 val newId = habitDao.insertHabit(entity)
                 val saved = entity.copy(id = newId)
@@ -784,7 +772,10 @@ object UnifiedExcelManager {
                                 targetValue = tVal,
                                 targetUnit = tUnit,
                                 identityId = identityId,
-                                twoMinute = noteOrContent
+                                twoMinute = noteOrContent,
+                                // Olusturulma tarihi puan hesabini etkiler; dosyada varsa korunur
+                                createdAt = parseDateTimeMillis(dateStr, timeStr)
+                                    ?.coerceAtMost(System.currentTimeMillis())
                             )
                         }
 
@@ -802,7 +793,8 @@ object UnifiedExcelManager {
                                 identityId = identityId,
                                 twoMinute = ""
                             )
-                            val numericVal = extractLeadingNumber(valueStatus)
+                            // Yalin "2 dk" bir durum etiketidir, olcum degeri degildir ("5 (2 dk)" ise 5'tir)
+                            val numericVal = if (lowerVal == "2 dk") null else extractLeadingNumber(valueStatus)
                             val status = when {
                                 lowerVal.contains("korundu") || lowerVal.contains("avoided") -> HabitLogStatus.AVOIDED
                                 lowerVal.contains("2 dk") || lowerVal.contains("two_minute") -> HabitLogStatus.TWO_MINUTE
@@ -1204,6 +1196,10 @@ object UnifiedExcelManager {
         val unit = match.groupValues[2].trim()
         return num to unit
     }
+
+    /** Ondalik kismi yuvarlamadan, Turkce Excel'in okudugu virgullu bicimde yazar (12.25 -> "12,25"). */
+    private fun formatCsvNumber(value: Double): String =
+        java.math.BigDecimal.valueOf(value).stripTrailingZeros().toPlainString().replace('.', ',')
 
     private fun extractLeadingNumber(raw: String): Double? {
         val match = Regex("([0-9]+(?:[.,][0-9]+)?)").find(raw.trim()) ?: return null

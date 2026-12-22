@@ -67,7 +67,6 @@ import com.example.ui.components.identityStageSurface
 import com.example.ui.components.rememberAnimatedStageVisualSpec
 import com.example.ui.components.rememberAnimationsAllowed
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector

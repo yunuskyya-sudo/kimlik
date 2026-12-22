@@ -121,9 +121,6 @@ interface HabitDao {
     @Query("SELECT * FROM habit_logs WHERE habitId = :habitId ORDER BY dateEpochDay DESC")
     fun observeLogsForHabit(habitId: Long): Flow<List<HabitLogEntity>>
 
-    @Query("SELECT * FROM habit_logs WHERE dateEpochDay >= :sinceEpochDay ORDER BY dateEpochDay DESC")
-    fun observeLogsSince(sinceEpochDay: Long): Flow<List<HabitLogEntity>>
-
     @Query("SELECT * FROM habit_logs WHERE habitId = :habitId AND dateEpochDay = :dateEpochDay LIMIT 1")
     suspend fun getLogForDate(habitId: Long, dateEpochDay: Long): HabitLogEntity?
 
@@ -155,8 +152,6 @@ interface HabitDao {
     }
 
     // --- Contracts ---
-    @Query("SELECT * FROM contracts ORDER BY signedAt DESC")
-    fun observeContracts(): Flow<List<ContractEntity>>
 
     @Query("SELECT * FROM contracts WHERE habitId = :habitId ORDER BY signedAt DESC LIMIT 1")
     fun observeContractForHabit(habitId: Long): Flow<ContractEntity?>

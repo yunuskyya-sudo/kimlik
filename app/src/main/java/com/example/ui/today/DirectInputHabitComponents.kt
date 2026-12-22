@@ -90,59 +90,6 @@ private val CheckPopEase = CubicBezierEasing(0.3f, 1.6f, 0.5f, 1f)
 private val TurkishLocale = Locale.forLanguageTag("tr-TR")
 
 /**
- * Liste ust basligi.
- */
-@Composable
-fun DirectInputListHeader(
-    completedCount: Int,
-    totalCount: Int,
-    modifier: Modifier = Modifier,
-    onOpenRoutines: (() -> Unit)? = null
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 6.dp, vertical = 2.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(
-                text = "ALIŞKANLIK ($completedCount/$totalCount)",
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.8.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            if (onOpenRoutines != null) {
-                Text(
-                    text = "▶ Rutin",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f))
-                        .clickable(onClick = onOpenRoutines)
-                        .padding(horizontal = 8.dp, vertical = 3.dp)
-                        .testTag("today_quick_routine_pill")
-                )
-            }
-        }
-        Text(
-            text = "BUGÜNKÜ İŞARET",
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 0.8.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-}
-
-/**
  * Ortak aliskanlik seviye karti (5 tarzda ayni iskelet):
  * Soldan saga: Amblem (60dp) | Metin sutunu (6dp aralik) | Yuvarlak isaret dugmesi (48dp).
  * Arka planda 170x132 dp sahne gorseli, dis cercevede seviyeyle guclenen sweep-gradient isik cercevesi.

@@ -55,7 +55,6 @@ import com.example.domain.model.ScorePoint
 import com.example.domain.model.WeekdayStat
 import com.example.domain.model.WeeklyBarStat
 import kotlin.math.max
-import kotlin.math.roundToInt
 
 private enum class ScoreRange(val label: String, val days: Int?) {
     DAYS_30("30 Gün", 30),

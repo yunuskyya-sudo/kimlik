@@ -19,7 +19,6 @@ import com.example.data.repository.PlanAndInsightsRepository
 import com.example.data.repository.SmokingSavingsSummary
 import com.example.domain.model.AwarenessDayBonusInfo
 import com.example.domain.model.HabitDashboardItem
-import com.example.domain.model.HabitMasteryEngine
 import com.example.domain.model.HabitMasteryTier
 import com.example.domain.model.IdentityEvolutionEngine
 import com.example.domain.model.IdentityEvolutionSnapshot
@@ -467,14 +466,6 @@ class TodayViewModel(
         selectedDateEpochDayFlow.value = LocalDayHelper.todayEpochDay()
     }
 
-    fun clearHabitLogForSelectedDate(habitId: Long) {
-        val targetDay = selectedDateEpochDayFlow.value
-        viewModelScope.launch {
-            habitRepository.clearHabitLogForDay(habitId, targetDay)
-            showPositiveToast("Günün kaydı temizlendi")
-        }
-    }
-
     fun completeNowHabitFull(item: HabitDashboardItem) {
         val today = LocalDayHelper.todayEpochDay()
         viewModelScope.launch {
@@ -675,10 +666,6 @@ class TodayViewModel(
         comebackBannerStageTitle.value = null
     }
 
-    fun selectIdentityFilter(identityId: Long?) {
-        selectedIdentityFilter.value = if (selectedIdentityFilter.value == identityId) null else identityId
-    }
-
     fun highlightHabitFromDeepLink(habitId: Long?) {
         highlightedHabit.value = habitId
     }
@@ -860,12 +847,6 @@ class TodayViewModel(
         currentIds.add(toIdx, moved)
         viewModelScope.launch {
             preferencesStore.setHabitSortOrderIds(currentIds)
-        }
-    }
-
-    fun saveCustomHabitOrder(orderedIds: List<Long>) {
-        viewModelScope.launch {
-            preferencesStore.setHabitSortOrderIds(orderedIds)
         }
     }
 

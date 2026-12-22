@@ -6,7 +6,6 @@ import androidx.core.content.FileProvider
 import com.example.data.local.HabitLogStatus
 import com.example.data.local.HabitType
 import com.example.domain.model.AwarenessEntrySummary
-import com.example.domain.model.HabitLogExportRow
 import com.example.domain.model.LocalDayHelper
 import java.io.File
 import java.io.FileOutputStream
@@ -102,15 +101,6 @@ object AwarenessExcelExporter {
         )
     }
 
-    fun exportHabitLogsAndShareCsv(
-        context: Context,
-        logs: List<HabitLogExportRow>
-    ): Result<File> = runCatching {
-        val trLocale = Locale("tr", "TR")
-        val dateFmt = SimpleDateFormat("dd.MM.yyyy", trLocale)
-        val dayNameFmt = SimpleDateFormat("EEEE", trLocale)
-        val timeFmt = SimpleDateFormat("HH:mm", trLocale)
-
         val sb = StringBuilder()
         sb.appendLine(
             listOf(
@@ -160,15 +150,6 @@ object AwarenessExcelExporter {
             summaryText = "Toplam ${logs.size} alışkanlık kaydı Excel uyumlu UTF-8 CSV olarak dışa aktarıldı."
         )
     }
-
-    fun exportFullBackupCsv(
-        context: Context,
-        awarenessEntries: List<AwarenessEntrySummary>,
-        habitLogs: List<HabitLogExportRow>
-    ): Result<File> = runCatching {
-        val trLocale = Locale("tr", "TR")
-        val dateFmt = SimpleDateFormat("dd.MM.yyyy", trLocale)
-        val timeFmt = SimpleDateFormat("HH:mm", trLocale)
 
         val sb = StringBuilder()
         sb.appendLine(

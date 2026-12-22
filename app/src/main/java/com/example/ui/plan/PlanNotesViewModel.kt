@@ -492,12 +492,6 @@ class PlanNotesViewModel(
     }
 
     // --- Protokol Araclari (Rahip Modu, Gunluk Bloklar, Kurabiye Kavanozu) ---
-    fun startMonkMode() {
-        viewModelScope.launch {
-            repository.startMonkModeToday()
-            _feedback.value = "21 Günlük Rahip Modu bugün (Gün 1) başlatıldı."
-        }
-    }
 
     fun resetMonkMode() {
         viewModelScope.launch {
