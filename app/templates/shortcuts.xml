@@ -8,7 +8,7 @@
         android:shortcutLongLabel="@string/shortcut_urge_long">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetPackage="com.aistudio.kimlikiz.vktmpr"
+            android:targetPackage="@APPLICATION_ID@"
             android:targetClass="com.example.MainActivity">
             <extra
                 android:name="extra_deep_link_dest"
@@ -24,7 +24,7 @@
         android:shortcutLongLabel="@string/shortcut_awareness_long">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetPackage="com.aistudio.kimlikiz.vktmpr"
+            android:targetPackage="@APPLICATION_ID@"
             android:targetClass="com.example.MainActivity">
             <extra
                 android:name="extra_deep_link_dest"
@@ -40,7 +40,7 @@
         android:shortcutLongLabel="@string/shortcut_routine_long">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetPackage="com.aistudio.kimlikiz.vktmpr"
+            android:targetPackage="@APPLICATION_ID@"
             android:targetClass="com.example.MainActivity">
             <extra
                 android:name="extra_deep_link_dest"

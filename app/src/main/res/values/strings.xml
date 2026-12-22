@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Kimlik &amp; İz</string>
+    <!-- app_name derleme sirasinda uretilir: app/build.gradle.kts > GenerateAppIdentityResources -->
 
     <!-- Navigation -->
     <string name="nav_today">Bugün</string>

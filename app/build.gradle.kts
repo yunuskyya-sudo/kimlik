@@ -8,6 +8,14 @@ plugins {
   alias(libs.plugins.google.services)
 }
 
+// Surum: ad elle (gradle.properties), kod her CI derlemesinde GITHUB_RUN_NUMBER ile artar.
+val appVersionName: String = providers.gradleProperty("kimlikiz.versionName").get()
+val appVersionCode: Int = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.toIntOrNull() ?: 1
+
+// Debug paketi release ile ayni telefonda yan yana kurulabilsin diye ek alir (varsayilan ".debug").
+val debugIdSuffix: String = providers.gradleProperty("kimlikiz.debugSuffix").getOrElse(".debug")
+val debugAppName: String = providers.gradleProperty("kimlikiz.debugName").getOrElse("Kimlik & İz Deneme")
+
 android {
   namespace = "com.example"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
@@ -16,8 +24,8 @@ android {
     applicationId = "com.aistudio.kimlikiz.vktmpr"
     minSdk = 24
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+    versionCode = appVersionCode
+    versionName = appVersionName
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -43,13 +51,16 @@ android {
   buildTypes {
     release {
       isCrunchPngs = false
-      isMinifyEnabled = false
+      isMinifyEnabled = true
+      isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
-      signingConfig = signingConfigs.getByName("release")
+      // Anahtar dosyasi yoksa APK imzasiz uretilir; anahtar hicbir zaman depoya yazilmaz.
+      signingConfig = signingConfigs.getByName("release").takeIf { it.storeFile?.exists() == true }
     }
     debug {
+      applicationIdSuffix = debugIdSuffix
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       signingConfig = signingConfigs.getByName("debugConfig")
@@ -74,9 +85,55 @@ android {
       }
     }
   }
+  lint {
+    // Hata duzeyindeki her lint bulgusu derlemeyi durdurur.
+    abortOnError = true
+    textReport = true
+  }
   dependenciesInfo {
     includeInApk = false
     includeInBundle = true
+  }
+}
+
+// Room sema gecmisi: her surumun JSON'u app/schemas altinda saklanir, sonraki migration'lar buna gore denetlenir.
+ksp { arg("room.schemaLocation", "$projectDir/schemas") }
+
+/** Paket adina bagli kaynaklari (uygulama adi, kisayollar) her derleme turu icin uretir. */
+@CacheableTask
+abstract class GenerateAppIdentityResources : DefaultTask() {
+  @get:Input abstract val applicationId: Property<String>
+
+  @get:Input abstract val appName: Property<String>
+
+  @get:InputFile
+  @get:PathSensitive(PathSensitivity.NONE)
+  abstract val shortcutsTemplate: RegularFileProperty
+
+  @get:OutputDirectory abstract val outputDir: DirectoryProperty
+
+  @TaskAction
+  fun generate() {
+    val root = outputDir.get().asFile
+    val escapedName = appName.get().replace("&", "&amp;").replace("<", "&lt;")
+    root.resolve("values").apply { mkdirs() }.resolve("app_identity.xml").writeText(
+      "<resources>\n    <string name=\"app_name\">$escapedName</string>\n</resources>\n"
+    )
+    root.resolve("xml").apply { mkdirs() }.resolve("shortcuts.xml").writeText(
+      shortcutsTemplate.get().asFile.readText().replace("@APPLICATION_ID@", applicationId.get())
+    )
+  }
+}
+
+androidComponents {
+  onVariants { variant ->
+    val taskName = "generate${variant.name.replaceFirstChar { it.uppercase() }}AppIdentityResources"
+    val identityTask = tasks.register<GenerateAppIdentityResources>(taskName) {
+      applicationId.set(variant.applicationId)
+      appName.set(if (variant.buildType == "debug") debugAppName else "Kimlik & İz")
+      shortcutsTemplate.set(layout.projectDirectory.file("templates/shortcuts.xml"))
+    }
+    variant.sources.res?.addGeneratedSourceDirectory(identityTask, GenerateAppIdentityResources::outputDir)
   }
 }
 
