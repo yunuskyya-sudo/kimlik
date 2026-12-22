@@ -1,5 +1,8 @@
 package com.example.data.preferences
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.datastore.preferences.core.MutablePreferences
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -260,6 +263,14 @@ class UserPreferencesStore(private val context: Context) {
         val CELEBRATED_HABIT_MASTERY_KEYS = stringPreferencesKey("celebrated_habit_mastery_keys")
     }
 
+    /**
+     * Tum yazmalar arka planda yurur. DataStore yazmayi cagiranin is parcaciginda calistirir;
+     * ana is parcacigi mesgulse siradaki butun yazmalar beklerdi.
+     */
+    private suspend fun editPreferences(transform: suspend (MutablePreferences) -> Unit) {
+        withContext(Dispatchers.IO) { context.userPreferencesDataStore.edit(transform) }
+    }
+
     val preferencesFlow: Flow<UserPreferences> = context.userPreferencesDataStore.data
         .catch { emit(emptyPreferences()) }
         .map { prefs ->
@@ -374,66 +385,66 @@ class UserPreferencesStore(private val context: Context) {
     }
 
     suspend fun setOnboardingCompleted(completed: Boolean) {
-        context.userPreferencesDataStore.edit { it[Keys.ONBOARDING_COMPLETED] = completed }
+        editPreferences { it[Keys.ONBOARDING_COMPLETED] = completed }
     }
 
     suspend fun setThemePreference(theme: ThemePreference) {
-        context.userPreferencesDataStore.edit { it[Keys.THEME_PREFERENCE] = theme.name }
+        editPreferences { it[Keys.THEME_PREFERENCE] = theme.name }
     }
 
     suspend fun setColorPalette(palette: AppColorPalette) {
-        context.userPreferencesDataStore.edit {
+        editPreferences {
             it[Keys.COLOR_PALETTE] = palette.name
             it[Keys.DYNAMIC_COLOR] = false
         }
     }
 
     suspend fun setHabitLayoutStyle(layout: HabitLayoutStyle) {
-        context.userPreferencesDataStore.edit { it[Keys.HABIT_LAYOUT_STYLE] = layout.name }
+        editPreferences { it[Keys.HABIT_LAYOUT_STYLE] = layout.name }
     }
 
     suspend fun setCardDesignStyle(style: CardDesignStyle) {
-        context.userPreferencesDataStore.edit { it[Keys.CARD_DESIGN_STYLE] = style.name }
+        editPreferences { it[Keys.CARD_DESIGN_STYLE] = style.name }
     }
 
     suspend fun setTodayCardStyle(style: TodayCardStyle) {
-        context.userPreferencesDataStore.edit { it[Keys.TODAY_CARD_STYLE] = style.name }
+        editPreferences { it[Keys.TODAY_CARD_STYLE] = style.name }
     }
 
     suspend fun setLevelEffects(mode: LevelEffectsMode) {
-        context.userPreferencesDataStore.edit { it[Keys.LEVEL_EFFECTS] = mode.name }
+        editPreferences { it[Keys.LEVEL_EFFECTS] = mode.name }
     }
 
     suspend fun setHabitVisualStyle(style: HabitVisualStyle) {
-        context.userPreferencesDataStore.edit { it[Keys.HABIT_VISUAL_STYLE] = style.name }
+        editPreferences { it[Keys.HABIT_VISUAL_STYLE] = style.name }
     }
 
     suspend fun setRankCardExpanded(expanded: Boolean) {
-        context.userPreferencesDataStore.edit { it[Keys.RANK_CARD_EXPANDED] = expanded }
+        editPreferences { it[Keys.RANK_CARD_EXPANDED] = expanded }
     }
 
     suspend fun setDynamicColorEnabled(enabled: Boolean) {
-        context.userPreferencesDataStore.edit { it[Keys.DYNAMIC_COLOR] = enabled }
+        editPreferences { it[Keys.DYNAMIC_COLOR] = enabled }
     }
 
     suspend fun setScreenPrivacyEnabled(enabled: Boolean) {
-        context.userPreferencesDataStore.edit { it[Keys.SCREEN_PRIVACY] = enabled }
+        editPreferences { it[Keys.SCREEN_PRIVACY] = enabled }
     }
 
     suspend fun setHapticFeedbackEnabled(enabled: Boolean) {
-        context.userPreferencesDataStore.edit { it[Keys.HAPTIC_FEEDBACK] = enabled }
+        editPreferences { it[Keys.HAPTIC_FEEDBACK] = enabled }
     }
 
     suspend fun setAutoBackupEnabled(enabled: Boolean) {
-        context.userPreferencesDataStore.edit { it[Keys.AUTO_BACKUP_ENABLED] = enabled }
+        editPreferences { it[Keys.AUTO_BACKUP_ENABLED] = enabled }
     }
 
     suspend fun setLastBackupAtMillis(timestampMillis: Long) {
-        context.userPreferencesDataStore.edit { it[Keys.LAST_BACKUP_AT] = timestampMillis }
+        editPreferences { it[Keys.LAST_BACKUP_AT] = timestampMillis }
     }
 
     suspend fun setInitialSampleHandled(handled: Boolean) {
-        context.userPreferencesDataStore.edit { it[Keys.INITIAL_SAMPLE_HANDLED] = handled }
+        editPreferences { it[Keys.INITIAL_SAMPLE_HANDLED] = handled }
     }
 
     suspend fun setSmokingSavingsConfig(
@@ -441,7 +452,7 @@ class UserPreferencesStore(private val context: Context) {
         cigarettesPerPack: Int,
         baselinePerDay: Int
     ) {
-        context.userPreferencesDataStore.edit {
+        editPreferences {
             it[Keys.CIGARETTE_PACK_PRICE_TL] = packPriceTl.coerceIn(10.0, 1000.0)
             it[Keys.CIGARETTES_PER_PACK] = cigarettesPerPack.coerceIn(5, 40)
             it[Keys.SMOKING_BASELINE_PER_DAY] = baselinePerDay.coerceIn(1, 60)
@@ -449,13 +460,13 @@ class UserPreferencesStore(private val context: Context) {
     }
 
     suspend fun setMonkModeStartEpochDay(epochDay: Long) {
-        context.userPreferencesDataStore.edit {
+        editPreferences {
             it[Keys.MONK_MODE_START_EPOCH_DAY] = epochDay
         }
     }
 
     suspend fun toggleDailyBlock(todayEpochDay: Long, blockBitIndex: Int) {
-        context.userPreferencesDataStore.edit { prefs ->
+        editPreferences { prefs ->
             val storedDay = prefs[Keys.DAILY_BLOCKS_EPOCH_DAY] ?: 0L
             val currentMask = if (storedDay == todayEpochDay) (prefs[Keys.DAILY_BLOCKS_MASK] ?: 0) else 0
             val bit = 1 shl blockBitIndex
@@ -465,14 +476,14 @@ class UserPreferencesStore(private val context: Context) {
     }
 
     suspend fun setNextRankRewardText(text: String) {
-        context.userPreferencesDataStore.edit {
+        editPreferences {
             it[Keys.NEXT_RANK_REWARD_TEXT] = text.trim()
         }
     }
 
     suspend fun toggleRestDay(todayEpochDay: Long, weekStartEpochDay: Long): Boolean {
         var markedToday = false
-        context.userPreferencesDataStore.edit { prefs ->
+        editPreferences { prefs ->
             val cutoff = todayEpochDay - 35L
             val existing = (prefs[Keys.REST_DAY_EPOCH_DAYS] ?: "")
                 .split(",")
@@ -497,15 +508,15 @@ class UserPreferencesStore(private val context: Context) {
     }
 
     suspend fun setTransition1730Enabled(enabled: Boolean) {
-        context.userPreferencesDataStore.edit { it[Keys.TRANSITION_1730_ENABLED] = enabled }
+        editPreferences { it[Keys.TRANSITION_1730_ENABLED] = enabled }
     }
 
     suspend fun setTransition2230Enabled(enabled: Boolean) {
-        context.userPreferencesDataStore.edit { it[Keys.TRANSITION_2230_ENABLED] = enabled }
+        editPreferences { it[Keys.TRANSITION_2230_ENABLED] = enabled }
     }
 
     suspend fun setAdvancedFeaturesEnabled(enabled: Boolean) {
-        context.userPreferencesDataStore.edit { it[Keys.ADVANCED_FEATURES_ENABLED] = enabled }
+        editPreferences { it[Keys.ADVANCED_FEATURES_ENABLED] = enabled }
     }
 
     suspend fun setupPinLock(pin: String) {
@@ -514,7 +525,7 @@ class UserPreferencesStore(private val context: Context) {
             "PIN 4 ile 6 haneli rakamlardan oluşmalıdır."
         }
         val hash = hashPassword("pin_lock", cleanPin)
-        context.userPreferencesDataStore.edit {
+        editPreferences {
             it[Keys.LOCK_PIN_HASH] = hash
             it[Keys.LOGIN_ENABLED] = true
             it[Keys.LOGIN_USERNAME] = ""
@@ -525,7 +536,7 @@ class UserPreferencesStore(private val context: Context) {
     }
 
     suspend fun enableBiometricLockOnly() {
-        context.userPreferencesDataStore.edit {
+        editPreferences {
             it[Keys.LOGIN_ENABLED] = true
             it[Keys.BIOMETRIC_UNLOCK_ENABLED] = true
             it[Keys.LOGIN_ACCOUNT_CLEARED] = false
@@ -536,7 +547,7 @@ class UserPreferencesStore(private val context: Context) {
     suspend fun setupLoginAccount(username: String, password: String) {
         val cleanUser = username.trim()
         val hash = hashPassword(cleanUser, password)
-        context.userPreferencesDataStore.edit {
+        editPreferences {
             it[Keys.LOGIN_USERNAME] = cleanUser
             it[Keys.LOGIN_PASSWORD_HASH] = hash
             it[Keys.LOGIN_ENABLED] = true
@@ -546,7 +557,7 @@ class UserPreferencesStore(private val context: Context) {
     }
 
     suspend fun setLoggedIn(loggedIn: Boolean) {
-        context.userPreferencesDataStore.edit {
+        editPreferences {
             it[Keys.IS_LOGGED_IN] = loggedIn
         }
     }
@@ -554,7 +565,7 @@ class UserPreferencesStore(private val context: Context) {
     suspend fun updateLoginPassword(username: String, newPassword: String) {
         val cleanUser = username.trim()
         val hash = hashPassword(cleanUser, newPassword)
-        context.userPreferencesDataStore.edit {
+        editPreferences {
             it[Keys.LOGIN_USERNAME] = cleanUser
             it[Keys.LOGIN_PASSWORD_HASH] = hash
             it[Keys.LOGIN_ENABLED] = true
@@ -564,7 +575,7 @@ class UserPreferencesStore(private val context: Context) {
     }
 
     suspend fun disableLoginAccount() {
-        context.userPreferencesDataStore.edit {
+        editPreferences {
             it[Keys.LOGIN_ENABLED] = false
             it[Keys.LOGIN_USERNAME] = ""
             it[Keys.LOGIN_PASSWORD_HASH] = ""
@@ -577,13 +588,13 @@ class UserPreferencesStore(private val context: Context) {
     }
 
     suspend fun dismissLegacyLockPrompt() {
-        context.userPreferencesDataStore.edit {
+        editPreferences {
             it[Keys.LEGACY_LOCK_PROMPT_DISMISSED] = true
         }
     }
 
     suspend fun markRootHabitNotified(habitId: Long) {
-        context.userPreferencesDataStore.edit { prefs ->
+        editPreferences { prefs ->
             val current = (prefs[Keys.NOTIFIED_ROOT_HABIT_IDS] ?: "")
                 .split(",")
                 .mapNotNull { it.trim().toLongOrNull() }
@@ -594,43 +605,43 @@ class UserPreferencesStore(private val context: Context) {
     }
 
     suspend fun dismissOverSevenSuggestion() {
-        context.userPreferencesDataStore.edit {
+        editPreferences {
             it[Keys.OVER_SEVEN_SUGGESTION_DISMISSED] = true
         }
     }
 
     suspend fun setBiometricUnlockEnabled(enabled: Boolean) {
-        context.userPreferencesDataStore.edit {
+        editPreferences {
             it[Keys.BIOMETRIC_UNLOCK_ENABLED] = enabled
         }
     }
 
     suspend fun setPersonalManifesto(text: String) {
-        context.userPreferencesDataStore.edit {
+        editPreferences {
             it[Keys.PERSONAL_MANIFESTO] = text.trim().take(400)
         }
     }
 
     suspend fun setHabitSortOrderIds(orderedIds: List<Long>) {
-        context.userPreferencesDataStore.edit {
+        editPreferences {
             it[Keys.HABIT_SORT_ORDER_IDS] = orderedIds.distinct().joinToString(",")
         }
     }
 
     suspend fun setPersistentRepeatNotificationsEnabled(enabled: Boolean) {
-        context.userPreferencesDataStore.edit {
+        editPreferences {
             it[Keys.PERSISTENT_REPEAT_NOTIFICATIONS] = enabled
         }
     }
 
     suspend fun setNotificationRepeatIntervalMinutes(minutes: Int) {
-        context.userPreferencesDataStore.edit {
+        editPreferences {
             it[Keys.NOTIFICATION_REPEAT_INTERVAL_MIN] = minutes.coerceIn(1, 30)
         }
     }
 
     suspend fun markStageCelebrated(level: Int) {
-        context.userPreferencesDataStore.edit { prefs ->
+        editPreferences { prefs ->
             val current = (prefs[Keys.CELEBRATED_STAGE_LEVELS] ?: "")
                 .split(",")
                 .mapNotNull { it.trim().toIntOrNull() }
@@ -645,14 +656,14 @@ class UserPreferencesStore(private val context: Context) {
     }
 
     suspend fun setLastKnownStageLevel(level: Int) {
-        context.userPreferencesDataStore.edit {
+        editPreferences {
             it[Keys.LAST_KNOWN_STAGE_LEVEL] = level.coerceAtLeast(1)
         }
     }
 
     suspend fun recordEarnedMilestones(ids: Set<String>) {
         if (ids.isEmpty()) return
-        context.userPreferencesDataStore.edit { prefs ->
+        editPreferences { prefs ->
             val current = (prefs[Keys.EARNED_MILESTONE_IDS] ?: "")
                 .split("|")
                 .map { it.trim() }
@@ -664,43 +675,43 @@ class UserPreferencesStore(private val context: Context) {
     }
 
     suspend fun setLastFullDayBadgeEpochDay(epochDay: Long) {
-        context.userPreferencesDataStore.edit {
+        editPreferences {
             it[Keys.LAST_FULL_DAY_BADGE_EPOCH_DAY] = epochDay
         }
     }
 
     suspend fun setCelebrationsEnabled(enabled: Boolean) {
-        context.userPreferencesDataStore.edit { it[Keys.CELEBRATIONS_ENABLED] = enabled }
+        editPreferences { it[Keys.CELEBRATIONS_ENABLED] = enabled }
     }
 
     suspend fun setWeeklySummaryEnabled(enabled: Boolean) {
-        context.userPreferencesDataStore.edit { it[Keys.WEEKLY_SUMMARY_ENABLED] = enabled }
+        editPreferences { it[Keys.WEEKLY_SUMMARY_ENABLED] = enabled }
     }
 
     suspend fun setSmartEveningReminderEnabled(enabled: Boolean) {
-        context.userPreferencesDataStore.edit { it[Keys.SMART_EVENING_REMINDER_ENABLED] = enabled }
+        editPreferences { it[Keys.SMART_EVENING_REMINDER_ENABLED] = enabled }
     }
 
     suspend fun setSmartEveningReminderMinute(minuteOfDay: Int) {
-        context.userPreferencesDataStore.edit {
+        editPreferences {
             it[Keys.SMART_EVENING_REMINDER_MINUTE] = minuteOfDay.coerceIn(7 * 60, 22 * 60 + 59)
         }
     }
 
     suspend fun setDefaultSnoozeMinutes(minutes: Int) {
-        context.userPreferencesDataStore.edit {
+        editPreferences {
             it[Keys.DEFAULT_SNOOZE_MINUTES] = minutes.coerceIn(5, 180)
         }
     }
 
     suspend fun setDisplayName(name: String) {
-        context.userPreferencesDataStore.edit {
+        editPreferences {
             it[Keys.DISPLAY_NAME] = name.trim().take(40)
         }
     }
 
     suspend fun setProfilePhotoPath(path: String?) {
-        context.userPreferencesDataStore.edit {
+        editPreferences {
             if (path.isNullOrBlank()) {
                 it.remove(Keys.PROFILE_PHOTO_PATH)
             } else {
@@ -711,7 +722,7 @@ class UserPreferencesStore(private val context: Context) {
 
     suspend fun markHabitMasteryCelebrated(habitId: Long, tierLevel: Int) {
         val key = "${habitId}_$tierLevel"
-        context.userPreferencesDataStore.edit { prefs ->
+        editPreferences { prefs ->
             val current = (prefs[Keys.CELEBRATED_HABIT_MASTERY_KEYS] ?: "")
                 .split("|")
                 .map { it.trim() }
@@ -730,7 +741,7 @@ class UserPreferencesStore(private val context: Context) {
         maxPerDay: Int = 3
     ): Boolean {
         var allowed = false
-        context.userPreferencesDataStore.edit { prefs ->
+        editPreferences { prefs ->
             val storedDay = prefs[Keys.DAILY_NOTIF_COUNT_EPOCH_DAY] ?: 0L
             val currentCount = if (storedDay == todayEpochDay) {
                 prefs[Keys.DAILY_NOTIF_SENT_COUNT] ?: 0
@@ -837,7 +848,7 @@ class UserPreferencesStore(private val context: Context) {
         hapticFeedbackEnabled: Boolean,
         habitVisualStyle: HabitVisualStyle = HabitVisualStyle.TREE
     ) {
-        context.userPreferencesDataStore.edit {
+        editPreferences {
             it[Keys.THEME_PREFERENCE] = themePreference.name
             it[Keys.COLOR_PALETTE] = colorPalette.name
             it[Keys.HABIT_LAYOUT_STYLE] = habitLayoutStyle.name
