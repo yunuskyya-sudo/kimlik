@@ -121,7 +121,13 @@ enum class TodayCardStyle(
     COMPACT("Sade", "Tek satır; en hızlı işaretleme, en az yer."),
     DETAILED("Detaylı", "2 dakikalık adım, seri, 28 gün ve sonraki seviye."),
     LEVEL("Seviye odaklı", "Solda seviye sütunu, bir sonraki seviyeye ilerleme çubuğu."),
-    CHAIN("Zinciri kırma", "Son 14 günün zinciri ve seri; zinciri kırmamaya odaklan.");
+    CHAIN("Zinciri kırma", "Son 14 günün zinciri ve seri; zinciri kırmamaya odaklan."),
+    GRID("Izgara", "İki sütun kutu; yapılanlar alışkanlık renginde dolar."),
+    TIMELINE("Gün akışı", "Yaptıkların ve kalanlar saat sırasıyla tek çizgide."),
+    FOCUS("Odak", "Sıradaki alışkanlık büyük kartta, diğerleri altta."),
+    RINGS("Halkalar", "Büyük halkalar; dokununca tamamlanır."),
+    FILL("Dolan satır", "Satıra dokun, alışkanlığın rengiyle dolsun."),
+    WEEK("Hafta tablosu", "Son 7 gün yan yana; bugünü en sağda işaretle.");
 
     companion object {
         fun fromStoredName(raw: String?): TodayCardStyle {

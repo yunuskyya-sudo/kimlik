@@ -80,6 +80,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -156,7 +157,7 @@ fun buildCalmGroups(
     return groups to done
 }
 
-private fun counterStep(target: Double?): Double = when {
+internal fun counterStep(target: Double?): Double = when {
     target == null -> 1.0
     target >= 5.0 -> 1.0
     target >= 1.0 -> 0.5
@@ -174,143 +175,65 @@ internal fun tierAccent(tier: HabitMasteryTier): Color {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Ozet karti: gunun ilerlemesi + siradaki + ince evre satiri
+// Gunun ilerlemesi: tek satir + ince cubuk (dokununca evre yol haritasi)
 // ---------------------------------------------------------------------------------------------
 
 @Composable
-fun CalmTodaySummaryCard(
+fun CalmTodayProgress(
     completedCount: Int,
     totalCount: Int,
     nextLine: String,
-    stageRoman: String,
-    stageTitle: String,
-    stageProgress: Float,
-    stageEtaText: String,
     onOpenRoadmap: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val cs = MaterialTheme.colorScheme
-    val dayFraction = if (totalCount > 0) (completedCount.toFloat() / totalCount).coerceIn(0f, 1f) else 0f
-    val dayPercent = (dayFraction * 100).toInt()
-
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
+    val fraction = if (totalCount > 0) (completedCount.toFloat() / totalCount).coerceIn(0f, 1f) else 0f
+    val allDone = totalCount > 0 && completedCount >= totalCount
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .testTag("calm_summary_card")
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClickLabel = "Evre yol haritasını aç", onClick = onOpenRoadmap)
+            .heightIn(min = 48.dp)
+            .testTag("calm_summary_card"),
+        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(52.dp)
-                        .semantics { contentDescription = "Bugün yüzde $dayPercent tamam" },
-                    contentAlignment = Alignment.Center
-                ) {
-                    val track = cs.outlineVariant.copy(alpha = 0.5f)
-                    val accent = cs.primary
-                    Canvas(modifier = Modifier.size(52.dp)) {
-                        val stroke = 4.dp.toPx()
-                        val inset = stroke / 2f
-                        val arcSize = Size(
-                            (size.width - stroke).coerceAtLeast(0f),
-                            (size.height - stroke).coerceAtLeast(0f)
-                        )
-                        drawArc(track, 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
-                        drawArc(
-                            accent, -90f, 360f * dayFraction, false, Offset(inset, inset), arcSize,
-                            style = Stroke(stroke, cap = StrokeCap.Round)
-                        )
-                    }
-                    Text(
-                        text = "%$dayPercent",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = cs.onSurface
-                    )
-                }
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = "Bugün $completedCount/$totalCount tamam",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurface,
-                        maxLines = 1
-                    )
-                    if (nextLine.isNotBlank()) {
-                        Text(
-                            text = nextLine,
-                            fontSize = 13.sp,
-                            color = cs.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-
-            HorizontalDivider(
-                modifier = Modifier.padding(top = 14.dp),
-                color = cs.outlineVariant.copy(alpha = 0.5f)
+        Row(
+            modifier = Modifier.padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = "$completedCount/$totalCount tamam",
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = cs.onSurface,
+                maxLines = 1
             )
-
-            Row(
+            Text(
+                text = nextLine,
+                fontSize = 13.sp,
+                color = cs.onSurfaceVariant,
+                textAlign = TextAlign.End,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(cs.outlineVariant.copy(alpha = 0.5f))
+        ) {
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 44.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable(onClickLabel = "Evre yol haritasını aç", onClick = onOpenRoadmap)
-                    .padding(top = 10.dp)
-                    .testTag("calm_stage_row"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(cs.primaryContainer.copy(alpha = 0.6f))
-                        .padding(horizontal = 7.dp, vertical = 3.dp)
-                ) {
-                    Text(
-                        text = stageRoman,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = cs.onPrimaryContainer
-                    )
-                }
-                Text(
-                    text = stageTitle,
-                    fontSize = 13.sp,
-                    color = cs.onSurface,
-                    maxLines = 1
-                )
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(cs.outlineVariant.copy(alpha = 0.45f))
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(stageProgress.coerceIn(0f, 1f))
-                            .fillMaxHeight()
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(cs.primary)
-                    )
-                }
-                Text(
-                    text = stageEtaText,
-                    fontSize = 12.sp,
-                    color = cs.onSurfaceVariant,
-                    maxLines = 1
-                )
-            }
+                    .fillMaxWidth(fraction)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(if (allDone) cs.tertiary else cs.primary)
+            )
         }
     }
 }
@@ -323,16 +246,10 @@ fun CalmTodaySummaryCard(
 fun CalmHabitGroupCard(
     group: CalmHabitGroup,
     visualStyle: HabitVisualStyle,
-    onToggle: (HabitDashboardItem) -> Unit,
-    onSetCounterValue: (HabitDashboardItem, Double) -> Unit,
-    onOpenQuickModal: (HabitDashboardItem) -> Unit,
-    onOpenDetail: (HabitDashboardItem) -> Unit,
+    actions: CalmHabitActions,
     modifier: Modifier = Modifier,
-    onOpenLevel: (HabitDashboardItem) -> Unit = {},
     levelEffects: LevelEffectsMode = LevelEffectsMode.SUBTLE,
-    cardStyle: TodayCardStyle = TodayCardStyle.COMPACT,
-    onTwoMinute: (HabitDashboardItem) -> Unit = onToggle,
-    onSkip: (HabitDashboardItem) -> Unit = {}
+    cardStyle: TodayCardStyle = TodayCardStyle.COMPACT
 ) {
     val cs = MaterialTheme.colorScheme
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -344,56 +261,62 @@ fun CalmHabitGroupCard(
         ) {
             Text(
                 text = group.part.title,
-                fontSize = 13.sp,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = cs.onSurfaceVariant,
                 modifier = Modifier.weight(1f)
             )
             Text(
                 text = "${group.items.size} kaldı",
-                fontSize = 12.sp,
-                color = cs.onSurfaceVariant.copy(alpha = 0.8f)
+                fontSize = 13.sp,
+                color = cs.onSurfaceVariant
             )
         }
-        if (cardStyle != TodayCardStyle.COMPACT) {
-            Column(
-                modifier = Modifier.testTag("calm_group_${group.part.name}"),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
+        val body = Modifier.testTag("calm_group_${group.part.name}")
+        when {
+            cardStyle.isCollection -> CalmHabitCollection(
+                entries = group.items.map { calmEntryOf(it, actions) },
+                cardStyle = cardStyle,
+                visualStyle = visualStyle,
+                levelEffects = levelEffects,
+                modifier = body
+            )
+
+            cardStyle != TodayCardStyle.COMPACT -> Column(modifier = body, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 group.items.forEach { item ->
                     CalmStyledHabitCardFor(
                         item = item,
                         cardStyle = cardStyle,
                         visualStyle = visualStyle,
                         levelEffects = levelEffects,
-                        onToggle = { onToggle(item) },
-                        onTwoMinute = { onTwoMinute(item) },
-                        onSetCounterValue = { v -> onSetCounterValue(item, v) },
-                        onOpenQuickModal = { onOpenQuickModal(item) },
-                        onOpenDetail = { onOpenDetail(item) },
-                        onOpenLevel = { onOpenLevel(item) },
-                        onSkip = { onSkip(item) }
+                        onToggle = { actions.onToggle(item) },
+                        onTwoMinute = { actions.onTwoMinute(item) },
+                        onSetCounterValue = { v -> actions.onSetCounterValue(item, v) },
+                        onOpenQuickModal = { actions.onOpenQuickModal(item) },
+                        onOpenDetail = { actions.onOpenDetail(item) },
+                        onOpenLevel = { actions.onOpenLevel(item) },
+                        onSkip = { actions.onSkip(item) }
                     )
                 }
             }
-            return@Column
-        }
-        CalmGroupSurface(modifier = Modifier.testTag("calm_group_${group.part.name}")) {
-            group.items.forEachIndexed { index, item ->
-                if (index > 0) {
-                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+
+            else -> CalmGroupSurface(modifier = body) {
+                group.items.forEachIndexed { index, item ->
+                    if (index > 0) {
+                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+                    }
+                    CalmHabitRow(
+                        item = item,
+                        visualStyle = visualStyle,
+                        levelEffects = levelEffects,
+                        onToggle = { actions.onToggle(item) },
+                        onSetCounterValue = { v -> actions.onSetCounterValue(item, v) },
+                        onOpenQuickModal = { actions.onOpenQuickModal(item) },
+                        onOpenDetail = { actions.onOpenDetail(item) },
+                        onOpenLevel = { actions.onOpenLevel(item) },
+                        onSkip = { actions.onSkip(item) }
+                    )
                 }
-                CalmHabitRow(
-                    item = item,
-                    visualStyle = visualStyle,
-                    levelEffects = levelEffects,
-                    onToggle = { onToggle(item) },
-                    onSetCounterValue = { v -> onSetCounterValue(item, v) },
-                    onOpenQuickModal = { onOpenQuickModal(item) },
-                    onOpenDetail = { onOpenDetail(item) },
-                    onOpenLevel = { onOpenLevel(item) },
-                    onSkip = { onSkip(item) }
-                )
             }
         }
     }
@@ -877,29 +800,33 @@ private fun CalmStepButton(
 // Tamamlananlar
 // ---------------------------------------------------------------------------------------------
 
+/** Gunun yaptiklari: varsayilan acik, alisanligin kendi rengiyle; basliga dokununca gizlenir. */
 @Composable
 fun CalmCompletedSection(
     items: List<HabitDashboardItem>,
     expanded: Boolean,
     onToggleExpanded: () -> Unit,
-    onUndo: (HabitDashboardItem) -> Unit,
+    actions: CalmHabitActions,
     visualStyle: HabitVisualStyle,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    levelEffects: LevelEffectsMode = LevelEffectsMode.SUBTLE,
+    cardStyle: TodayCardStyle = TodayCardStyle.COMPACT,
+    title: String = "Bugün yaptıkların"
 ) {
     if (items.isEmpty()) return
     val cs = MaterialTheme.colorScheme
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val entries = items.map { calmEntryOf(it, actions) }.sortedBy { it.data.doneTime ?: "99" }
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .border(1.dp, cs.outlineVariant.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(12.dp))
                 .clickable(
-                    onClickLabel = if (expanded) "Tamamlananları gizle" else "Tamamlananları göster",
+                    onClickLabel = if (expanded) "Yapılanları gizle" else "Yapılanları göster",
                     onClick = onToggleExpanded
                 )
-                .padding(horizontal = 14.dp)
+                .padding(horizontal = 4.dp)
                 .testTag("calm_completed_toggle"),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -908,15 +835,16 @@ fun CalmCompletedSection(
                 imageVector = Icons.Rounded.Check,
                 contentDescription = null,
                 tint = cs.tertiary,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(20.dp)
             )
             Text(
-                text = "Tamamlananlar (${items.size})",
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                color = cs.onSurfaceVariant,
+                text = title,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = cs.tertiary,
                 modifier = Modifier.weight(1f)
             )
+            Text("${items.size} alışkanlık", fontSize = 13.sp, color = cs.onSurfaceVariant)
             Icon(
                 imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                 contentDescription = null,
@@ -928,62 +856,72 @@ fun CalmCompletedSection(
             enter = expandVertically() + fadeIn(),
             exit = shrinkVertically() + fadeOut()
         ) {
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = cs.surfaceContainerLowest,
-                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column {
-                    items.forEachIndexed { index, item ->
-                        if (index > 0) HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.35f))
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 56.dp)
-                                .padding(start = 14.dp, end = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-                                HabitTierEmblemIcon(
-                                    style = visualStyle,
-                                    tier = item.mastery.tier,
-                                    iconColor = cs.onSurfaceVariant.copy(alpha = 0.7f),
-                                    animationsEnabled = false,
-                                    iconSize = 16.dp
-                                )
-                            }
-                            Text(
-                                text = item.habit.title,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = cs.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            val label = "${item.habit.title} işaretini kaldır"
-                            Box(
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(CircleShape)
-                                    .background(cs.primaryContainer.copy(alpha = 0.6f))
-                                    .clickable(onClickLabel = label) { onUndo(item) }
-                                    .semantics { contentDescription = label },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Check,
-                                    contentDescription = null,
-                                    tint = cs.onPrimaryContainer,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
+            if (cardStyle.isCollection) {
+                CalmHabitCollection(entries, cardStyle, visualStyle, levelEffects)
+            } else {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = cs.surfaceContainerLow,
+                    border = BorderStroke(1.dp, cs.tertiary.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column {
+                        entries.forEachIndexed { index, entry ->
+                            if (index > 0) HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+                            CalmCompletedRow(entry, visualStyle)
                         }
                     }
                 }
             }
         }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun CalmCompletedRow(entry: CalmListEntry, visualStyle: HabitVisualStyle) {
+    val cs = MaterialTheme.colorScheme
+    val data = entry.data
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 60.dp)
+            .padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp)
+            .testTag("calm_done_${entry.id}"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        CalmTierEmblem(tier = data.tier, progress = data.levelProgress, visualStyle = visualStyle, tint = entry.tint)
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(8.dp))
+                .combinedClickable(
+                    onClickLabel = "Ayrıntılı giriş",
+                    onLongClickLabel = "Alışkanlık detayını aç",
+                    onClick = entry.onOpenQuickModal,
+                    onLongClick = entry.onOpenDetail
+                )
+        ) {
+            Text(
+                text = data.title,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = cs.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = listOfNotNull(
+                    data.doneTime?.let { "Saat $it" },
+                    if (data.streakDays > 0) "${data.streakDays} gün seri" else null
+                ).joinToString(" · ").ifEmpty { "Yapıldı" },
+                fontSize = 13.sp,
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        CalmUndoCheck(entry, entry.tint ?: tierAccent(data.tier))
     }
 }

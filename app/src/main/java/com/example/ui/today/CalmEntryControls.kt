@@ -269,11 +269,11 @@ fun CalmValueStepper(
 }
 
 @Composable
-private fun StepperButton(add: Boolean, label: String, enabled: Boolean, onClick: () -> Unit) {
+internal fun StepperButton(add: Boolean, label: String, enabled: Boolean, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     Box(
         modifier = Modifier
-            .size(44.dp)
+            .size(48.dp)
             .clip(CircleShape)
             .clickable(enabled = enabled, onClickLabel = label, onClick = onClick)
             .semantics { contentDescription = label },

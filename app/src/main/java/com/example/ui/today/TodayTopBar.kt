@@ -62,7 +62,7 @@ import com.example.ui.components.ProfileAvatar
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun TodayCollapsibleTopBar(
-    greetingLabel: String,
+    title: String,
     dateLabel: String,
     displayName: String,
     stageLevel: Int,
@@ -121,8 +121,8 @@ internal fun TodayCollapsibleTopBar(
                 verticalArrangement = Arrangement.Center
             ) {
                 Text(
-                    text = greetingLabel,
-                    style = MaterialTheme.typography.titleMedium,
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground,
                     maxLines = 1,

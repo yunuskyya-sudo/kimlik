@@ -1,5 +1,17 @@
 package com.example.ui.settings
 
+import com.example.ui.today.isCollection
+import com.example.ui.today.CalmTimeline
+import com.example.ui.today.CalmListEntry
+import com.example.ui.today.CalmHabitCollection
+import com.example.ui.today.CalmFocusCard
+import com.example.ui.components.resolve
+import com.example.ui.components.HabitColor
+import com.example.domain.model.LocalDayHelper
+import com.example.domain.model.ChainCellState
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import android.os.Build
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -223,17 +235,8 @@ fun AppearanceContent(
                     )
                 }
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    CalmStyledHabitCard(
-                        data = previewCard("Kendini sevmek", HabitMasteryTier.IDENTITY, 1f, "2 dk: Aynaya bak, 1 nazik cümle söyle", 70, 91, "Zirve", "En üst seviye", "07:30", previewDone[3] == true),
-                        cardStyle = prefs.todayCardStyle,
-                        visualStyle = prefs.habitVisualStyle,
-                        levelEffects = prefs.levelEffects,
-                        tint = null,
-                        onToggle = { previewDone[3] = !(previewDone[3] ?: false) },
-                        onTwoMinute = { previewDone[3] = !(previewDone[3] ?: false) },
-                        onSetCounterValue = {}, onOpenQuickModal = {}, onOpenDetail = {}, onOpenLevel = {}
-                    )
+                StylePreview(prefs = prefs, isDone = { previewDone[it] == true }) { key ->
+                    previewDone[key] = !(previewDone[key] ?: false)
                 }
             }
         }
@@ -450,6 +453,60 @@ private fun PreviewRow(
     )
 }
 
+/** Secilen gorunumun ornek verili, dokunulabilir onizlemesi. Uzun gorunumler kendi icinde kayar. */
+@Composable
+private fun StylePreview(prefs: UserPreferences, isDone: (Int) -> Boolean, onToggle: (Int) -> Unit) {
+    fun entry(key: Int, tint: Color?, data: CalmCardData) = CalmListEntry(
+        id = -key.toLong(),
+        data = data,
+        tint = tint,
+        onToggle = { onToggle(key) },
+        onTwoMinute = { onToggle(key) }
+    )
+    val move = entry(
+        1, HabitColor.GREEN.resolve(),
+        previewCard("Hareket", HabitMasteryTier.ROOT, 0.43f, "2 dk: Ayakkabını giy", 9, 64, "12 gün", "Gövde’ye 12 gün", "17:30", isDone(1))
+    )
+    val book = entry(
+        2, HabitColor.AMBER.resolve(),
+        previewCard("Kitap", HabitMasteryTier.SPROUT, 0.6f, "2 dk: Bir sayfa oku", 4, 50, "3 gün", "Kök’e 3 gün", "20:30", isDone(2))
+    )
+    val love = entry(
+        3, HabitColor.PINK.resolve(),
+        previewCard("Kendini sevmek", HabitMasteryTier.IDENTITY, 1f, "2 dk: 1 nazik cümle söyle", 70, 91, "Zirve", "En üst seviye", "07:30", isDone(3))
+    )
+    val style = prefs.todayCardStyle
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(max = 300.dp)
+            .verticalScroll(rememberScrollState())
+    ) {
+        when {
+            style.isCollection -> CalmHabitCollection(
+                entries = listOf(move, book, love),
+                cardStyle = style,
+                visualStyle = prefs.habitVisualStyle,
+                levelEffects = prefs.levelEffects
+            )
+
+            style == TodayCardStyle.TIMELINE -> CalmTimeline(
+                entries = listOf(love, move, book),
+                nowMinute = 15 * 60 + 50,
+                levelEffects = prefs.levelEffects
+            )
+
+            style == TodayCardStyle.FOCUS -> CalmFocusCard(move, prefs.habitVisualStyle, prefs.levelEffects, compact = true)
+
+            else -> CalmStyledHabitCard(
+                data = love.data, cardStyle = style, visualStyle = prefs.habitVisualStyle, levelEffects = prefs.levelEffects,
+                tint = love.tint, onToggle = love.onToggle, onTwoMinute = love.onTwoMinute,
+                onSetCounterValue = {}, onOpenQuickModal = {}, onOpenDetail = {}, onOpenLevel = {}
+            )
+        }
+    }
+}
+
 private fun previewCard(
     title: String, tier: HabitMasteryTier, progress: Float, step: String, streak: Int, rate: Int,
     nextShort: String, nextLong: String, time: String, done: Boolean
@@ -457,15 +514,16 @@ private fun previewCard(
     title = title, tier = tier, levelProgress = progress, detail = "$streak gün · $time", step = step,
     streakDays = streak, rate28Percent = rate, nextShort = nextShort, nextLong = nextLong, timeLabel = time,
     isCounter = false, counterValue = 0.0, counterTarget = 0.0, isDone = done, isSkipped = false, isBad = false,
-    chain = sampleChain
+    chain = sampleChain,
+    dayEpoch = LocalDayHelper.todayEpochDay()
 )
 
-private val sampleChain: List<com.example.domain.model.ChainCellState> = run {
-    val F = com.example.domain.model.ChainCellState.COMPLETED_FULL
-    val T = com.example.domain.model.ChainCellState.COMPLETED_TWO_MIN
-    val S = com.example.domain.model.ChainCellState.SKIPPED
-    val R = com.example.domain.model.ChainCellState.RECOVERY_PROTECTED
-    val E = com.example.domain.model.ChainCellState.EMPTY
+private val sampleChain: List<ChainCellState> = run {
+    val F = ChainCellState.COMPLETED_FULL
+    val T = ChainCellState.COMPLETED_TWO_MIN
+    val S = ChainCellState.SKIPPED
+    val R = ChainCellState.RECOVERY_PROTECTED
+    val E = ChainCellState.EMPTY
     List(14) { E } + listOf(F, F, S, E, F, F, T, F, R, F, F, F, F, E)
 }
 

@@ -1,5 +1,12 @@
 package com.example
 
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.lazy.LazyColumn
+import com.example.ui.today.calmTodayItems
+import com.example.ui.today.CalmTodayProgress
+import com.example.ui.today.CalmHabitActions
 import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -31,14 +38,11 @@ import com.example.domain.model.ChainCellState
 import com.example.domain.model.ChainDayCell
 import com.example.ui.settings.AppearanceContent
 import com.example.ui.theme.KimlikIzTheme
-import com.example.ui.today.CalmCompletedSection
 import com.example.ui.today.CalmGroupSurface
 import com.example.ui.today.CalmHabitRowContent
 import com.example.ui.components.HabitColor
 import com.example.ui.components.HabitColorPickerRow
 import com.example.ui.components.resolve
-import com.example.ui.today.CalmHabitGroupCard
-import com.example.ui.today.CalmTodaySummaryCard
 import com.example.ui.today.buildCalmGroups
 import org.junit.Rule
 import org.junit.Test
@@ -151,6 +155,8 @@ class ScreenshotGalleryTest {
         )
     }
 
+    private val noActions = CalmHabitActions({}, {}, {}, { _, _ -> }, {}, {}, {})
+
     @Composable
     private fun TodayMock(style: HabitVisualStyle, effects: LevelEffectsMode, cardStyle: TodayCardStyle = TodayCardStyle.COMPACT) {
         val (groups, done) = buildCalmGroups(sampleHabits)
@@ -161,46 +167,41 @@ class ScreenshotGalleryTest {
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                CalmTodaySummaryCard(
+                CalmTodayProgress(
                     completedCount = 3,
                     totalCount = 10,
                     nextLine = "Sıradaki · 17:30 Hareket",
-                    stageRoman = "II",
-                    stageTitle = "Uyanan",
-                    stageProgress = 0.4f,
-                    stageEtaText = "Gözlemci · 20 gün",
                     onOpenRoadmap = {}
                 )
-                groups.forEach { g ->
-                    CalmHabitGroupCard(
-                        group = g,
+                // Uygulamadaki liste oldugu gibi cizilir
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    calmTodayItems(
+                        groups = groups,
+                        done = done,
+                        cardStyle = cardStyle,
                         visualStyle = style,
-                        onToggle = {},
-                        onSetCounterValue = { _, _ -> },
-                        onOpenQuickModal = {},
-                        onOpenDetail = {},
                         levelEffects = effects,
-                        cardStyle = cardStyle
+                        actions = noActions,
+                        doneTitle = "Bugün yaptıkların",
+                        doneExpanded = true,
+                        onToggleDone = {},
+                        nowMinute = 15 * 60 + 50
                     )
                 }
-                CalmCompletedSection(
-                    items = done,
-                    expanded = false,
-                    onToggleExpanded = {},
-                    onUndo = {},
-                    visualStyle = style
-                )
             }
         }
     }
 
     private fun today(
         name: String, theme: ThemePreference, palette: AppColorPalette,
-        style: HabitVisualStyle = HabitVisualStyle.TREE, cardStyle: TodayCardStyle = TodayCardStyle.COMPACT
+        style: HabitVisualStyle = HabitVisualStyle.TREE, cardStyle: TodayCardStyle = TodayCardStyle.COMPACT,
+        fontScale: Float = 1f
     ) {
         composeRule.setContent {
             KimlikIzTheme(themePreference = theme, colorPalette = palette) {
-                TodayMock(style, LevelEffectsMode.SUBTLE, cardStyle)
+                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                    TodayMock(style, LevelEffectsMode.SUBTLE, cardStyle)
+                }
             }
         }
         save(name)
@@ -305,6 +306,55 @@ class ScreenshotGalleryTest {
     @Test
     @Config(qualifiers = "w400dp-h880dp-xhdpi")
     fun gorunum_detayli_koyu() = appearance("11_gorunum_detayli_koyu", ThemePreference.DARK, AppColorPalette.GLOBAL_SLATE, TodayCardStyle.DETAILED)
+
+    @Test
+    @Config(qualifiers = "w400dp-h1900dp-xhdpi")
+    fun bugun_izgara_koyu() = today("20_bugun_izgara_koyu", ThemePreference.DARK, AppColorPalette.GLOBAL_SLATE, cardStyle = TodayCardStyle.GRID)
+
+    @Test
+    @Config(qualifiers = "w400dp-h1100dp-xhdpi")
+    fun bugun_akis_koyu() = today("21_bugun_akis_koyu", ThemePreference.DARK, AppColorPalette.GLOBAL_SLATE, cardStyle = TodayCardStyle.TIMELINE)
+
+    @Test
+    @Config(qualifiers = "w400dp-h1500dp-xhdpi")
+    fun bugun_odak_koyu() = today("22_bugun_odak_koyu", ThemePreference.DARK, AppColorPalette.GLOBAL_SLATE, cardStyle = TodayCardStyle.FOCUS)
+
+    @Test
+    @Config(qualifiers = "w400dp-h1300dp-xhdpi")
+    fun bugun_halkalar_koyu() = today("23_bugun_halkalar_koyu", ThemePreference.DARK, AppColorPalette.GLOBAL_SLATE, cardStyle = TodayCardStyle.RINGS)
+
+    @Test
+    @Config(qualifiers = "w400dp-h1200dp-xhdpi")
+    fun bugun_dolan_koyu() = today("24_bugun_dolan_koyu", ThemePreference.DARK, AppColorPalette.GLOBAL_SLATE, cardStyle = TodayCardStyle.FILL)
+
+    @Test
+    @Config(qualifiers = "w400dp-h1200dp-xhdpi")
+    fun bugun_hafta_koyu() = today("25_bugun_hafta_koyu", ThemePreference.DARK, AppColorPalette.GLOBAL_SLATE, cardStyle = TodayCardStyle.WEEK)
+
+    // Telefon uyumu: dar ekran, buyuk yazi, acik tema ve katlanir/tablet genisligi
+    @Test
+    @Config(qualifiers = "w320dp-h2600dp-xhdpi")
+    fun uyum_dar_izgara() = today("30_uyum_320_izgara", ThemePreference.DARK, AppColorPalette.GLOBAL_SLATE, cardStyle = TodayCardStyle.GRID)
+
+    @Test
+    @Config(qualifiers = "w320dp-h1300dp-xhdpi")
+    fun uyum_dar_hafta() = today("31_uyum_320_hafta", ThemePreference.LIGHT, AppColorPalette.GLOBAL_SLATE, cardStyle = TodayCardStyle.WEEK)
+
+    @Test
+    @Config(qualifiers = "w360dp-h1400dp-xhdpi")
+    fun uyum_360_halkalar() = today("32_uyum_360_halkalar_acik", ThemePreference.LIGHT, AppColorPalette.GLOBAL_SLATE, cardStyle = TodayCardStyle.RINGS)
+
+    @Test
+    @Config(qualifiers = "w360dp-h2000dp-xhdpi")
+    fun uyum_buyuk_yazi_akis() = today("33_uyum_buyuk_yazi_akis", ThemePreference.DARK, AppColorPalette.GLOBAL_SLATE, cardStyle = TodayCardStyle.TIMELINE, fontScale = 1.5f)
+
+    @Test
+    @Config(qualifiers = "w720dp-h1100dp-xhdpi")
+    fun uyum_genis_izgara() = today("34_uyum_720_izgara", ThemePreference.DARK, AppColorPalette.GLOBAL_SLATE, cardStyle = TodayCardStyle.GRID)
+
+    @Test
+    @Config(qualifiers = "w400dp-h880dp-xhdpi")
+    fun gorunum_akis() = appearance("35_gorunum_akis_koyu", ThemePreference.DARK, AppColorPalette.GLOBAL_SLATE, TodayCardStyle.TIMELINE)
 
     private fun sidebar(name: String, theme: ThemePreference) {
         composeRule.setContent {

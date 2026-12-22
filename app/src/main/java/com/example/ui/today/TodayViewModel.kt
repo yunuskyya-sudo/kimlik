@@ -241,7 +241,8 @@ class TodayViewModel(
                 item.copy(
                     todayStatus = dayLog?.status,
                     todayMeasuredValue = dayLog?.measuredValue,
-                    todayNote = dayLog?.note.orEmpty()
+                    todayNote = dayLog?.note.orEmpty(),
+                    chainCells = item.chainCells.filter { it.epochDay <= editingDay }
                 )
             }
         }

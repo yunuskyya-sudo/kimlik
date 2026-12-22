@@ -82,8 +82,22 @@ data class CalmCardData(
     val isBad: Boolean,
     val unit: String = "",
     /** En eskiden bugune; son eleman bugundur. */
-    val chain: List<ChainCellState> = emptyList()
+    val chain: List<ChainCellState> = emptyList(),
+    /** Zincirin son gunu (gosterilen gun). */
+    val dayEpoch: Long = 0L,
+    /** O gun isaretlendiyse saati (orn. 07:20). */
+    val doneTime: String? = null
 )
+
+/** Kayit gosterilen gunun icinde girildiyse saatini verir; sonradan girilen kayitta bos kalir. */
+private fun doneTimeOf(item: HabitDashboardItem, day: Long): String? {
+    val completedAt = item.allLogs.firstOrNull { it.dateEpochDay == day }?.completedAt ?: return null
+    if (LocalDayHelper.todayEpochDay(completedAt) != day) return null
+    val cal = java.util.Calendar.getInstance().apply { timeInMillis = completedAt }
+    return LocalDayHelper.formatMinuteOfDay(
+        cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE)
+    )
+}
 
 private fun tierDative(tier: HabitMasteryTier): String = when (tier.level) {
     2 -> "${tier.title}’e"
@@ -114,6 +128,8 @@ fun calmCardDataOf(item: HabitDashboardItem): CalmCardData {
     }.joinToString(" · ")
     val next = mastery.nextTier
     val days = mastery.daysToNextTier.coerceAtLeast(1)
+    val day = item.chainCells.lastOrNull()?.epochDay ?: LocalDayHelper.todayEpochDay()
+    val isDone = isCalmDone(item)
     val step = when {
         isBad && isCounter -> "Sınır: günde en fazla ${LocalDayHelper.formatDecimalCompact(item.habit.targetValue ?: 0.0)} ${item.habit.targetUnit}".trim()
         isBad -> item.habit.avoidanceBenefitLabel.ifBlank { "Bugün de uzak dur" }
@@ -133,11 +149,13 @@ fun calmCardDataOf(item: HabitDashboardItem): CalmCardData {
         isCounter = isCounter,
         counterValue = item.todayMeasuredValue ?: 0.0,
         counterTarget = item.habit.targetValue ?: 0.0,
-        isDone = isCalmDone(item),
+        isDone = isDone,
         isSkipped = isSkipped,
         isBad = isBad,
         unit = item.habit.targetUnit,
-        chain = item.chainCells.map { it.state }
+        chain = item.chainCells.map { it.state },
+        dayEpoch = day,
+        doneTime = if (isDone) doneTimeOf(item, day) else null
     )
 }
 
@@ -178,6 +196,8 @@ fun CalmStyledHabitCard(
             data, visualStyle, levelEffects, tint, onToggle, onSetCounterValue,
             onOpenQuickModal, onOpenDetail, onOpenLevel, modifier, onSkip
         )
+        TodayCardStyle.GRID, TodayCardStyle.RINGS, TodayCardStyle.FILL, TodayCardStyle.WEEK,
+        TodayCardStyle.TIMELINE, TodayCardStyle.FOCUS -> error("$cardStyle toplu görünümdür; CalmListStyles çizer")
         TodayCardStyle.CHAIN -> CalmChainCard(
             data, visualStyle, levelEffects, tint, onToggle, onSkip, onSetCounterValue,
             onOpenQuickModal, onOpenDetail, onOpenLevel, modifier
