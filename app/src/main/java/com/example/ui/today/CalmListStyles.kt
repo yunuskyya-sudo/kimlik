@@ -787,7 +787,7 @@ private fun CalmTimelineRow(entry: CalmListEntry, highlighted: Boolean, overdue:
             maxLines = 1,
             softWrap = false,
             modifier = Modifier
-                .width(with(LocalDensity.current) { 46.sp.toDp() })
+                .width((44f * LocalDensity.current.fontScale).dp)
                 .padding(top = 20.dp)
         )
         Canvas(

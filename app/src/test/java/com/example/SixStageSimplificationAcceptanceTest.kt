@@ -118,17 +118,17 @@ class SixStageSimplificationAcceptanceTest {
             currentMinuteProvider = { 17 * 60 }
         )
 
-        val initialState = vm.uiState.first { it.allActiveHabits.isNotEmpty() }
+        val initialState = vm.uiState.awaitOnMain { it.allActiveHabits.isNotEmpty() }
         assertEquals(0, initialState.evolution.positiveVotes28)
         assertFalse(initialState.isEditingPastDay)
 
         vm.selectEditingDate(yesterday)
-        val pastState = vm.uiState.first { it.isEditingPastDay && it.selectedDateEpochDay == yesterday }
+        val pastState = vm.uiState.awaitOnMain { it.isEditingPastDay && it.selectedDateEpochDay == yesterday }
         val itemOnYesterday = pastState.habits.first { it.habit.id == habitId }
         assertNull(itemOnYesterday.todayStatus)
 
         vm.toggleHabit(itemOnYesterday, HabitLogStatus.FULL)
-        val afterToggle = vm.uiState.first { state ->
+        val afterToggle = vm.uiState.awaitOnMain { state ->
             state.selectedDateEpochDay == yesterday &&
                 state.habits.firstOrNull { it.habit.id == habitId }?.todayStatus == HabitLogStatus.FULL
         }
@@ -136,7 +136,7 @@ class SixStageSimplificationAcceptanceTest {
         assertTrue(afterToggle.evolution.accumulationDays > 0.0)
 
         vm.returnToToday()
-        val backToday = vm.uiState.first { !it.isEditingPastDay && it.selectedDateEpochDay == today }
+        val backToday = vm.uiState.awaitOnMain { !it.isEditingPastDay && it.selectedDateEpochDay == today }
         assertEquals(today, backToday.selectedDateEpochDay)
     }
 
@@ -353,7 +353,7 @@ class SixStageSimplificationAcceptanceTest {
         )
 
         // 4a: Saat 17:00'de bırakma alışkanlığı hariç 17:30 Hareket seçilmeli
-        val state1 = vm.uiState.first { it.nowCardState is NowCardState.Actionable }
+        val state1 = vm.uiState.awaitOnMain { it.nowCardState is NowCardState.Actionable }
         val card1 = state1.nowCardState as NowCardState.Actionable
         assertEquals(movementId, card1.item.habit.id)
         assertEquals("Hareket", card1.item.habit.title)
@@ -361,7 +361,7 @@ class SixStageSimplificationAcceptanceTest {
 
         // 4b: "Yaptım"a basınca puan güncellenir ve sıradaki alışkanlığa (Kitap Oku) geçer
         vm.completeNowHabitFull(card1.item)
-        val state2 = vm.uiState.first {
+        val state2 = vm.uiState.awaitOnMain {
             val now = it.nowCardState
             now is NowCardState.Actionable && now.item.habit.id == readingId
         }
@@ -370,7 +370,7 @@ class SixStageSimplificationAcceptanceTest {
         // 4c: Tüm inşa alışkanlıkları tamamlanınca AllDone görünür (bırakma alışkanlığı beklemede olsa bile)
         val card2 = state2.nowCardState as NowCardState.Actionable
         vm.completeNowHabitFull(card2.item)
-        val state3 = vm.uiState.first { it.nowCardState is NowCardState.AllDone }
+        val state3 = vm.uiState.awaitOnMain { it.nowCardState is NowCardState.AllDone }
         val doneCard = state3.nowCardState as NowCardState.AllDone
         assertEquals(2, doneCard.completedCount)
         assertEquals(2, doneCard.totalCount)
@@ -427,7 +427,7 @@ class SixStageSimplificationAcceptanceTest {
             habitRepository = habitRepo,
             preferencesStore = app.container.preferencesStore
         )
-        val promptState = vm.uiState.first { it.pendingRootPromotion != null }
+        val promptState = vm.uiState.awaitOnMain { it.pendingRootPromotion != null }
         val prompt = promptState.pendingRootPromotion
         assertNotNull(prompt)
         assertEquals(firstHabitId, prompt!!.rootHabit.id)
@@ -437,7 +437,7 @@ class SixStageSimplificationAcceptanceTest {
         )
 
         vm.acceptRootQueuePromotion()
-        val afterAccept = vm.uiState.first { state ->
+        val afterAccept = vm.uiState.awaitOnMain { state ->
             state.queuedHabits.isEmpty() && state.allActiveHabits.any { it.habit.id == queuedId }
         }
         assertEquals(8, afterAccept.allActiveHabits.size)
