@@ -79,6 +79,8 @@ jobs:
   build:
     needs: kalite
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # yalnizca "sade-son" on surumunu guncellemek icin
     steps:
       - name: Kodu indir
         uses: actions/checkout@v5
@@ -141,6 +143,21 @@ jobs:
         with:
           name: KimlikIz-apk
           path: app/build/outputs/apk/debug/*.apk
+
+      # Telefondan dogrudan indirilebilsin: baglanti hep ayni kalir, dosya her derlemede yenilenir.
+      - name: Dogrudan indirme baglantisini guncelle
+        if: startsWith(github.ref_name, 'claude/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/*.apk KimlikIz-Sade.apk
+          NOT="Derleme ${GITHUB_RUN_NUMBER} (${GITHUB_SHA::7}). Kimlik & İz Sade deneme sürümü; öncekinin üstüne kurulur, veriler kalır."
+          if gh release view sade-son > /dev/null 2>&1; then
+            gh release edit sade-son --notes "$NOT" --target "$GITHUB_SHA"
+          else
+            gh release create sade-son --prerelease --title "Kimlik & İz Sade (son deneme sürümü)" --notes "$NOT" --target "$GITHUB_SHA"
+          fi
+          gh release upload sade-son KimlikIz-Sade.apk --clobber
 
   # 3) Kucultulmus release APK: derlenir, emulatorde acilir; Secrets tanimliysa imzalanip yuklenir.
   release:
