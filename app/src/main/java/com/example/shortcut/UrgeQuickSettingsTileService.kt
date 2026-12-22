@@ -1,5 +1,6 @@
 package com.example.shortcut
 
+import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.Intent
 import android.os.Build
@@ -27,6 +28,8 @@ class UrgeQuickSettingsTileService : TileService() {
         }
     }
 
+    // Intent alan eski cagri yalnizca Android 14 oncesinde calisir; yenilerde PendingIntent kullanilir.
+    @SuppressLint("StartActivityAndCollapseDeprecated")
     override fun onClick() {
         super.onClick()
         val intent = Intent(this, MainActivity::class.java).apply {

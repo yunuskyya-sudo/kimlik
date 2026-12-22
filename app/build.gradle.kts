@@ -1,3 +1,4 @@
+import java.time.Duration
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
 
 plugins {
@@ -79,7 +80,7 @@ android {
       isIncludeAndroidResources = true
       all {
         // Takilan bir test CI'yi suresiz bekletmesin; gunlukte hangi testin calistigi gorunsun.
-        it.timeout.set(java.time.Duration.ofMinutes(12))
+        it.timeout.set(Duration.ofMinutes(12))
         it.testLogging { events("started", "failed") }
         it.systemProperty(
           "robolectric.dependency.repo.url",

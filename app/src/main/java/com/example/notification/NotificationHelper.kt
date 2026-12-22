@@ -1,5 +1,6 @@
 package com.example.notification
 
+import android.annotation.SuppressLint
 import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
@@ -22,6 +23,8 @@ import com.example.MainActivity
 import com.example.R
 import com.example.domain.model.NowHabitSelector
 
+// Her gosterim oncesi hasNotificationPermission() denetlenir; notify ayrica runCatching icindedir.
+@SuppressLint("MissingPermission")
 object NotificationHelper {
     // v4 kanallari: yuksek oncelikli, kesin sesli (USAGE_NOTIFICATION), titresimli ve turuncu isikli kanallar
     const val CHANNEL_HABITS = "kimlik_iz_habits_alert_v4"
