@@ -1,0 +1,23 @@
+name: Tani
+on: { push: { branches: ['tani/**'] } }
+permissions: { contents: read }
+jobs:
+  tani:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '21' }
+      - uses: gradle/actions/setup-gradle@v5
+        with: { gradle-version: '9.3.1' }
+      - run: |
+          keytool -genkeypair -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          gradle compileDebugUnitTestKotlin -q || true
+          for n in 1 2 3 4 5; do
+            echo "TUR $n"
+            (sleep 130; for p in $(jps -l | grep -i GradleWorkerMain | cut -d' ' -f1); do echo "=== $p"; jstack $p > /tmp/js.txt; awk 'BEGIN{RS="";ORS="\n\n"} /example|androidx|SDK|arch_disk|kotlinx/' /tmp/js.txt | grep -v "org.gradle\|org.junit\|DirectMethod\|LambdaForm" | head -260; pkill -f GradleWorkerMain; touch /tmp/takildi; done) & W=$!
+            gradle testDebugUnitTest --rerun --tests "*SixStageSimplificationAcceptanceTest" --tests "*RemindersProfileMasteryAcceptanceTest" --no-configuration-cache 2>&1 | grep "STARTED\|FAILED\|BUILD" || true
+            [ -f /tmp/takildi ] && break
+            kill $W || true
+          done
