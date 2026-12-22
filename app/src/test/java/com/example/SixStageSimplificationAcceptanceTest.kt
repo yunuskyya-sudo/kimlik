@@ -472,11 +472,15 @@ class SixStageSimplificationAcceptanceTest {
     @Test
     fun `stage 6 - clean install and neutral CSV template contain zero personal seed data`() = runBlocking {
         val app = ApplicationProvider.getApplicationContext<KimlikIzApplication>()
-        app.container.clearAllUserData()
-        app.container.loadSampleData(onlyIfEmpty = true)
+        app.container.loadSampleData(onlyIfEmpty = false)
+        assertTrue(app.container.database.habitDao().getAllHabitsOnce().isNotEmpty())
 
+        // "Tum Verileri Sifirla" ekranda soyledigi her seyi silmeli
+        app.container.clearAllUserData()
         assertTrue(app.container.database.habitDao().getAllHabitsOnce().isEmpty())
+        assertTrue(app.container.database.habitDao().getAllLogsOnce().isEmpty())
         assertTrue(app.container.database.planAndReviewDao().getAllNotesOnce().isEmpty())
+        assertTrue(app.container.database.planAndReviewDao().getAllGoalsOnce().isEmpty())
 
         val templateCsv = UnifiedExcelManager.buildSampleExcelTemplateCsv(context)
         assertTrue(templateCsv.contains("Sabah Yürüyüşü"))

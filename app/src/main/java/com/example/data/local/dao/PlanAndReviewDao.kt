@@ -145,4 +145,22 @@ interface PlanAndReviewDao {
 
     @Query("DELETE FROM reward_vault_entries WHERE id = :entryId")
     suspend fun deleteRewardVaultEntry(entryId: Long)
+
+    @Query("DELETE FROM daily_plan_tasks")
+    suspend fun clearAllDailyTasks()
+
+    @Query("DELETE FROM weekly_reviews")
+    suspend fun clearAllWeeklyReviews()
+
+    @Query("DELETE FROM cookie_jar_entries")
+    suspend fun clearAllCookieJarEntries()
+
+    @Query("DELETE FROM goals")
+    suspend fun clearAllGoals()
+
+    @Query("DELETE FROM habit_routines")
+    suspend fun clearAllRoutines()
+
+    @Query("DELETE FROM reward_vault_entries")
+    suspend fun clearAllRewardVaultEntries()
 }

@@ -563,6 +563,15 @@ object SampleDataSeeder {
         habitDao.clearAllHabits()
         habitDao.clearAllIdentities()
         habitDao.clearAllScorecardItems()
+        database.planAndReviewDao().run {
+            clearAllNotes()
+            clearAllDailyTasks()
+            clearAllWeeklyReviews()
+            clearAllCookieJarEntries()
+            clearAllGoals()
+            clearAllRoutines()
+            clearAllRewardVaultEntries()
+        }
         DefaultCatalogSeeder.seedIfNeeded(database)
     }
 }
